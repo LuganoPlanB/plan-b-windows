@@ -14,6 +14,8 @@ namespace CairoDesktop.Tests
 {
     public class FolderViewTests
     {
+        private readonly Xunit.Abstractions.ITestOutputHelper output;
+        public FolderViewTests(Xunit.Abstractions.ITestOutputHelper output) { this.output = output; }
         private static readonly DateTime Epoch = new DateTime(2025, 1, 2, 12, 0, 0, DateTimeKind.Utc);
 
         [Fact]
@@ -556,6 +558,47 @@ namespace CairoDesktop.Tests
                         File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(-1));
                         first.Refresh();
                         WaitFor(() => Names(view).SequenceEqual(new[] { "b.txt", "a.txt" }));
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void RealAsyncEnumerationRetainsItsInitialResetAndBatchesAppendEvents()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    for (int i = 0; i < 24; i++) directory.AddFile(i.ToString("D2") + ".txt", Epoch.AddSeconds(i));
+                    using (var folder = new ShellFolder(directory.Path, IntPtr.Zero, true, false))
+                    {
+                        var source = folder.Files;
+                        int reads = 0, resets = 0, adds = 0, appendAdds = 0, delayedAdds = 0, forwarded = 0;
+                        using (var view = new FolderView(folder, path => { reads++; return FolderView.ReadDateModified(path); }, true))
+                        {
+                            ((System.Collections.Specialized.INotifyCollectionChanged)view.DisplayItems).CollectionChanged += (_, args) => {
+                                if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add) forwarded++;
+                            };
+                            source.CollectionChanged += (_, args) => {
+                                if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++;
+                                if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
+                                {
+                                    adds++;
+                                    if (args.NewStartingIndex == source.Count - 1) appendAdds++;
+                                    if (view.DisplayItems.Cast<ShellFile>().Count() < source.Count) delayedAdds++;
+                                }
+                            };
+                            WaitFor(() => source.Count == 24 && view.DisplayItems.Cast<ShellFile>().Count() == 24);
+                            Assert.Equal(1, resets);
+                            Assert.Equal(24, adds);
+                            Assert.Equal(24, appendAdds);
+                            Assert.Equal(24, forwarded);
+                            Assert.True(delayedAdds > 0);
+                            Assert.Equal(24, reads);
+                            Assert.Equal(Enumerable.Range(0, 24).Reverse().Select(i => i.ToString("D2") + ".txt"), Names(view));
+                            output.WriteLine("Real async initial enumeration: resets={0}, adds={1}, appendAdds={2}, delayedAdds={3}, forwardedAdds={4}, metadataReads={5}", resets, adds, appendAdds, delayedAdds, forwarded, reads);
+                        }
                     }
                 }
             });

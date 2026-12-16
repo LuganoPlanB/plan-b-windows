@@ -16,6 +16,36 @@ namespace CairoDesktop.Tests
     public class FolderViewInitialAddTests
     {
         [Fact]
+        public void EmptyEnumerationResetBeforeTheFirstAddPreservesInitialBuffering()
+        {
+            Sta(() => {
+                var source = new ObservableCollection<object>(); var view = Create(source);
+                int resets = 0;
+                ((INotifyCollectionChanged)view).CollectionChanged += (_, args) => { if (args.Action == NotifyCollectionChangedAction.Reset) resets++; };
+                // ManagedShell.ShellFolder.Enumerate begins with Files.Clear(), even empty.
+                source.Clear();
+                Assert.Equal(1, resets);
+                source.Add("a"); source.Add("b");
+                Assert.Equal(1, view.Count);
+                PumpUntil(() => view.Count == 2);
+                view.Close();
+            });
+        }
+
+        [Fact]
+        public void BindingAnEmptyInitialViewBeforeItsFirstAddPreservesFrameBuffering()
+        {
+            Sta(() => {
+                var source = new ObservableCollection<object>(); var view = Create(source);
+                var control = new System.Windows.Controls.ItemsControl { ItemsSource = view };
+                source.Add("a"); source.Add("b");
+                Assert.Equal(1, view.Count);
+                PumpUntil(() => view.Count == 2);
+                control.ItemsSource = null; view.Close();
+            });
+        }
+
+        [Fact]
         public void FirstItemIsImmediateAndFrameReplayPreservesAddIdentityCurrencyAndDuplicates()
         {
             Sta(() => {

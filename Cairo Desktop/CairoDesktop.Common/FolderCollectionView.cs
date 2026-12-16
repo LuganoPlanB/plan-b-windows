@@ -18,7 +18,7 @@ namespace CairoDesktop.Common
         private readonly List<NotifyCollectionChangedEventArgs> pending = new List<NotifyCollectionChangedEventArgs>();
         private DispatcherTimer timer;
         private DispatcherOperation quietOperation;
-        private bool closed, initialAdds, firstAdded;
+        private bool closed, initialAdds, firstAdded, initialEmptyReset;
         private int revision;
         private long lastAdd;
 
@@ -31,7 +31,7 @@ namespace CairoDesktop.Common
 
         protected override void RefreshOverride()
         {
-            StopInitialAdds();
+            if (!initialEmptyReset || firstAdded) StopInitialAdds();
             if (closed || (BeforeRefresh != null && !BeforeRefresh())) return;
             base.RefreshOverride();
         }
@@ -41,6 +41,16 @@ namespace CairoDesktop.Common
             if (closed || (BeforeChange != null && !BeforeChange(args))) return;
             if (initialAdds)
             {
+                if (!firstAdded && args.Action == NotifyCollectionChangedAction.Reset &&
+                    SourceCollection is IList empty && empty.Count == 0 && Count == 0)
+                {
+                    // ManagedShell starts asynchronous enumeration by clearing its
+                    // empty collection. Preserve that Reset without ending startup.
+                    initialEmptyReset = true;
+                    try { Forward(args); }
+                    finally { initialEmptyReset = false; }
+                    return;
+                }
                 if (args.Action != NotifyCollectionChangedAction.Add || args.NewItems.Count != 1 ||
                     !(SourceCollection is IList source) || args.NewStartingIndex != source.Count - 1)
                 {
