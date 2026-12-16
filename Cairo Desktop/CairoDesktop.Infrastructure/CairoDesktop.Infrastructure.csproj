@@ -23,4 +23,7 @@
     <ProjectReference Include="..\CairoDesktop.Common\CairoDesktop.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CairoDesktop.Tests" />
+  </ItemGroup>
 </Project>

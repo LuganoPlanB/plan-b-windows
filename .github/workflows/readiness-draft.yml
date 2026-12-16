@@ -36,13 +36,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 449f9416e900cc22050b18e388ed33cda66116d5') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 75a9f3f433f76472a9833a1b34dbc71186052029') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'd65a9ad29ac7fcef0d67f93ff78db266c4357b51') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne '6cecb6f036a44d47140af632c4025cf0ef3da6b3') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -74,13 +74,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 449f9416e900cc22050b18e388ed33cda66116d5') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 75a9f3f433f76472a9833a1b34dbc71186052029') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'd65a9ad29ac7fcef0d67f93ff78db266c4357b51') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne '6cecb6f036a44d47140af632c4025cf0ef3da6b3') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -89,22 +89,14 @@ jobs:
           global-json-file: global.json
       - name: Build AMD64 and verify .NET 10 tests
         run: ./build.ps1 -Target Verify
-      - name: Verify the StacksPersistenceTests cases
+      - name: Verify the WindowManager cases
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet test 'Cairo Desktop/Tests/CairoDesktop.FolderView.Tests/CairoDesktop.FolderView.Tests.csproj' -c Release -f net10.0-windows --no-build --no-restore --artifacts-path 'artifacts/tests/CairoDesktop.FolderView.Tests' --filter 'FullyQualifiedName~StacksPersistenceTests' --logger 'trx;LogFileName=stacks.trx' --results-directory artifacts/stacks-focus
-          if ($LASTEXITCODE) { throw 'StacksPersistenceTests failed' }
-          [xml]$result = Get-Content -Raw -LiteralPath 'artifacts/stacks-focus/stacks.trx'
+          dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows --no-build --no-restore --artifacts-path 'artifacts/tests/Cairo Desktop.Tests' --filter 'FullyQualifiedName~WindowManager' --logger 'trx;LogFileName=windowmanager.trx' --results-directory artifacts/windowmanager-focus
+          if ($LASTEXITCODE) { throw 'WindowManager failed' }
+          [xml]$result = Get-Content -Raw -LiteralPath 'artifacts/windowmanager-focus/windowmanager.trx'
           $tests = @($result.TestRun.Results.UnitTestResult)
-          if ($tests.Count -ne 15 -or @($tests | Where-Object outcome -ne 'Passed').Count) { throw 'Unexpected StacksPersistenceTests test count or outcome' }
-      - name: Verify the AppGrabberPersistenceTests cases
-        run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows --no-build --no-restore --artifacts-path 'artifacts/tests/Cairo Desktop.Tests' --filter 'FullyQualifiedName~AppGrabberPersistenceTests' --logger 'trx;LogFileName=appgrabber.trx' --results-directory artifacts/appgrabber-focus
-          if ($LASTEXITCODE) { throw 'AppGrabberPersistenceTests failed' }
-          [xml]$result = Get-Content -Raw -LiteralPath 'artifacts/appgrabber-focus/appgrabber.trx'
-          $tests = @($result.TestRun.Results.UnitTestResult)
-          if ($tests.Count -ne 26 -or @($tests | Where-Object outcome -ne 'Passed').Count) { throw 'Unexpected AppGrabber test count or outcome' }
+          if ($tests.Count -ne 12 -or @($tests | Where-Object outcome -ne 'Passed').Count) { throw 'Unexpected WindowManager test count or outcome' }
       - name: Render an off-screen WPF list bound to production FolderView
         run: pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftFolderView.ps1
       - name: Validate virtual Control Panel name ordering and zero timestamp reads
@@ -165,7 +157,6 @@ jobs:
           path: |
             artifacts/runs/**
             artifacts/draft-wpf/**
-            artifacts/stacks-focus/**
-            artifacts/appgrabber-focus/**
+            artifacts/windowmanager-focus/**
           if-no-files-found: error
           retention-days: 7
