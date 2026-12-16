@@ -95,3 +95,38 @@ jobs:
             artifacts/draft-wpf/**
           if-no-files-found: error
           retention-days: 7
+
+  desktop_create:
+    name: Explorer and display modes on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216'
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check the interactive desktop and create the profile marker
+        run: ./.github/scripts/Test-DraftDesktop.ps1 -Phase Create
+
+  desktop_verify:
+    name: Fresh profile on ${{ matrix.image }}
+    needs: desktop_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216'
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check the interactive desktop and confirm the previous marker is absent
+        run: ./.github/scripts/Test-DraftDesktop.ps1 -Phase Verify
