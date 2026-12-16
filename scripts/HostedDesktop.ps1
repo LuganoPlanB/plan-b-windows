@@ -53,7 +53,7 @@ function Get-DesktopObservation {
         remoteSession = ([HostedDesktopNative]::GetSystemMetrics(0x1000) -ne 0)
         explorer = (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0)
         shell = ([HostedDesktopNative]::GetShellWindow() -ne [IntPtr]::Zero)
-        taskbarVisible = [HostedDesktopNative]::IsWindowVisible($bar); taskbarUnoccluded = [HostedDesktopNative]::TaskbarUnoccluded(); monitors = [HostedDesktopNative]::GetSystemMetrics(80)
+        taskbarVisible = [HostedDesktopNative]::IsWindowVisible($bar); taskbarUnoccluded = [HostedDesktopNative]::TaskbarUnoccluded(); desktopUnoccluded = [HostedDesktopNative]::DesktopUnoccluded(); monitors = [HostedDesktopNative]::GetSystemMetrics(80)
     }
 }
 function Find-SettingsWindow {
@@ -110,8 +110,17 @@ function Set-DesktopScale([int]$DisplayPercent, [int]$TextPercent) {
 }
 
 $before = Get-DesktopObservation
-try { Assert-HostedDesktopObservation $before }
+$preparedShell = $null
+try {
+    Assert-HostedDesktopObservation $before
+    $preparedShell = New-Object -ComObject Shell.Application
+    $preparedShell.MinimizeAll()
+    Start-Sleep -Seconds 1
+    $before = Get-DesktopObservation
+    Assert-HostedDesktopObservation $before -RequireClearDesktop
+}
 catch {
+    if ($preparedShell) { $preparedShell.UndoMinimizeAll() }
     New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
     @{status='blocked';before=$before;failure=@{stage='initial-desktop';reason='No unoccluded normal local Explorer desktop'} } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json')
     throw 'Hosted desktop preflight blocked; no display change or screenshot was attempted.'
@@ -123,7 +132,7 @@ if ([HostedDesktopNative]::Resolution($width, $height, $true) -ne 0) { throw 'Re
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $report = [ordered]@{ status = 'failed'; phase = $Phase; scale = $Scale; before = $before; source = @{ repository = $TrustedRepository; head = $ReviewedHeadSha; run = $context.RunId; attempt = $context.RunAttempt; job = $context.Job }; os = [Environment]::OSVersion.Version.ToString(); architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
 $resolutionChanged = $false; $scaleChanged = $false
-$shell = $null; $stage = 'marker'
+$shell = $preparedShell; $stage = 'marker'
 try {
     $marker = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$($context.RunId)-$($context.RunAttempt).marker"
     $report.marker = Write-HostedMarker -Phase $Phase -Path $marker
@@ -137,15 +146,13 @@ try {
     $after = Get-DesktopObservation
     $dpi = if ($Scale -eq 'Low') { 96 } else { 144 }
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
-    Assert-HostedDesktopObservation -Observation $after -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent
+    Assert-HostedDesktopObservation -Observation $after -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent -RequireClearDesktop
     $report.after = $after
     $stage = 'clean-appearance'
-    $shell = New-Object -ComObject Shell.Application
-    $shell.MinimizeAll()
     Start-Sleep -Seconds 2
     $stage = 'capture'
     $report.captureObservation = Get-DesktopObservation
-    Assert-HostedDesktopObservation -Observation $report.captureObservation -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent
+    Assert-HostedDesktopObservation -Observation $report.captureObservation -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent -RequireClearDesktop
     $name = "explorer-clean-$width`x$height-$($dpi * 100 / 96)-$textPercent.png"
     $oldAwareness = [HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($oldAwareness -eq [IntPtr]::Zero) { throw 'Physical-pixel capture awareness unavailable.' }

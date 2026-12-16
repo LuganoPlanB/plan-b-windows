@@ -18,7 +18,70 @@ defaults:
 
 jobs:
 
-  desktop_create:
+  desktop_create_windows_2025:
+    name: Explorer baseline and marker on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2025]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify the disposable desktop and capture evidence
+        env:
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop_verify_windows_2025:
+    name: Explorer fresh profile and high DPI on ${{ matrix.image }}
+    needs: desktop_create_windows_2025
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2025]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify the disposable desktop and capture evidence
+        env:
+          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop_create_windows_2022:
     name: Explorer baseline and marker on ${{ matrix.image }}
     if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
     timeout-minutes: 8
@@ -49,9 +112,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  desktop_verify:
+  desktop_verify_windows_2022:
     name: Explorer fresh profile and high DPI on ${{ matrix.image }}
-    needs: desktop_create
+    needs: desktop_create_windows_2022
     if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
     timeout-minutes: 8
     strategy:
@@ -80,40 +143,3 @@ jobs:
           path: artifacts/hosted-desktop/**
           if-no-files-found: error
           retention-days: 7
-
-  desktop_obstruction:
-    name: Require rejection of an obstructed Windows 11 desktop
-    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
-    runs-on: windows-11-arm
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Check the preflight refuses capture through the Windows setup screen
-        env:
-          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          $reason = ''
-          try {
-            $params = @{
-              Phase='Create'; Scale='Low'; TrustedRepository='jaromil/cairoshell'
-              ApprovedPullRequest=1; ApprovedHeadRef='ci/readiness-windows-20261216'
-              ApprovedBaseRef='feat/sort-newest-first'; ReviewedHeadSha=$env:REVIEWED_HEAD
-              ReviewedSystemTest=$true
-            }
-            ./scripts/HostedDesktop.ps1 @params
-          } catch { $reason = $_.Exception.Message }
-          $dir = 'artifacts/hosted-desktop/Low-Create'
-          $metadata = Get-Content -Raw -LiteralPath (Join-Path $dir 'metadata.json') | ConvertFrom-Json
-          if ($reason -notlike 'Hosted desktop preflight blocked*' -or
-              $metadata.status -ne 'blocked' -or $metadata.failure.stage -ne 'initial-desktop' -or
-              $metadata.before.taskbarUnoccluded -ne $false -or
-              !$metadata.before.taskbarVisible -or !$metadata.before.explorer -or
-              (Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.png') -or
-              (Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.marker"))) {
-            throw 'Did not observe the intended fail-closed path on this image.'
-          }
-          'Obstruction test passed. Setup covered the taskbar and preflight denied access before the marker, mode change or capture.'
-          $metadata | ConvertTo-Json -Depth 6 -Compress

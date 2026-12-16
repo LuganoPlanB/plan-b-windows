@@ -25,11 +25,12 @@ function Assert-HostedDesktopContext {
 }
 
 function Assert-HostedDesktopObservation {
-    param($Observation, [int]$Width, [int]$Height, [int]$Dpi, [int]$TextPercent)
+    param($Observation, [int]$Width, [int]$Height, [int]$Dpi, [int]$TextPercent, [switch]$RequireClearDesktop)
     if (-not $Observation.interactive -or -not $Observation.nonzeroSession -or $Observation.remoteSession -or
         -not $Observation.explorer -or -not $Observation.shell -or -not $Observation.taskbarVisible -or -not $Observation.taskbarUnoccluded -or $Observation.monitors -ne 1) {
         throw 'A normal local interactive Explorer desktop with one monitor and visible taskbar is required.'
     }
+    if ($RequireClearDesktop -and -not $Observation.desktopUnoccluded) { throw 'An overlay still occludes the Explorer desktop.' }
     if ($Width -and ($Observation.width -ne $Width -or $Observation.height -ne $Height -or $Observation.displayDpi -ne $Dpi -or $Observation.textPercent -ne $TextPercent)) {
         throw 'Requested physical resolution, effective DPI or WinRT text scale was not observed.'
     }

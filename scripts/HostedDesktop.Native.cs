@@ -1,6 +1,7 @@
 // Test tooling only. Every call is gated by HostedDesktop.ps1's hosted-job checks.
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class HostedDesktopNative
 {
@@ -31,6 +32,7 @@ public static class HostedDesktopNative
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
 
     public static Mode Current()
     {
@@ -59,6 +61,23 @@ public static class HostedDesktopNative
                 point.y = rect.top + (width >= height ? height / 2 : height * fraction / 8);
                 IntPtr hit = WindowFromPoint(point);
                 if (hit == IntPtr.Zero || GetAncestor(hit, 2) != bar) return false;
+            }
+            return true;
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    public static bool DesktopUnoccluded()
+    {
+        IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (old == IntPtr.Zero) return false;
+        try {
+            Mode mode = Current();
+            foreach (int x in new int[] { 1, 4, 7 }) foreach (int y in new int[] { 1, 4, 7 }) {
+                Point point = new Point(); point.x = (int)mode.w * x / 8; point.y = (int)mode.h * y / 8;
+                IntPtr hit = WindowFromPoint(point);
+                if (hit == IntPtr.Zero) return false;
+                StringBuilder cls = new StringBuilder(64);
+                if (GetClassName(GetAncestor(hit, 2), cls, cls.Capacity) == 0) return false;
+                if (cls.ToString() != "Progman" && cls.ToString() != "WorkerW") return false;
             }
             return true;
         } finally { SetThreadDpiAwarenessContext(old); }
