@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [ValidateSet('missing-sdk', 'failed-command', 'empty-discovery', 'missing-trx', 'publish-path', 'nested-artifacts', 'missing-coverage', 'unmapped-coverage', 'failed-test-report', 'invalid-profile')]
+    [ValidateSet('missing-sdk', 'failed-command', 'empty-discovery', 'missing-trx', 'publish-path', 'nested-artifacts', 'missing-coverage', 'unmapped-coverage', 'failed-test-report', 'invalid-profile', 'invalid-x86-profile', 'invalid-arm64-profile')]
     [string]$Scenario,
     [string]$FixtureRoot,
     [string]$ArtifactsDirectory = 'artifacts'
@@ -11,6 +11,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 if ($Scenario) {
     # This function exists only in the isolated fixture process.
     function global:dotnet {
+        if ($Scenario -like 'invalid-*') { throw 'Invalid profile launched dotnet.' }
         $arguments = @($args)
         $global:LASTEXITCODE = 0
         if ($arguments[0] -eq '--version') {
@@ -47,8 +48,9 @@ if ($Scenario) {
             [IO.File]::WriteAllText((Join-Path $staging '.fixture-asset'), 'fixture hidden asset')
         }
     }
-    if ($Scenario -eq 'invalid-profile') {
-        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile retired
+    if ($Scenario -like 'invalid-*') {
+        $rejected = switch ($Scenario) { invalid-x86-profile {'x86'} invalid-arm64-profile {'arm64'} default {'retired'} }
+        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile $rejected
     } elseif ($Scenario -eq 'publish-path') {
         & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64
     } elseif ($Scenario -eq 'nested-artifacts') {
@@ -71,6 +73,8 @@ $expectations = @{
     'unmapped-coverage' = 'Coverage lacks mapped production'
     'failed-test-report' = 'dotnet test failed with exit 1'
     'invalid-profile' = 'does not belong to the set'
+    'invalid-x86-profile' = 'does not belong to the set'
+    'invalid-arm64-profile' = 'does not belong to the set'
 }
 $checks = @()
 foreach ($case in $expectations.Keys | Sort-Object) {
@@ -89,7 +93,7 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     $code = $LASTEXITCODE
     $summaries = @(Get-ChildItem -LiteralPath (Join-Path $fixture 'artifacts/runs') -Recurse -Filter summary.json |
         Where-Object { $_.Directory.Parent.Name -eq 'runs' })
-    if ($case -in @('nested-artifacts','invalid-profile')) {
+    if ($case -eq 'nested-artifacts' -or $case -like 'invalid-*') {
         $message = Get-Content -LiteralPath $log -Raw
         if ($code -eq 0 -or $message -notlike "*$($expectations[$case])*" -or
             (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Nested artifacts were not rejected before work: $log" }

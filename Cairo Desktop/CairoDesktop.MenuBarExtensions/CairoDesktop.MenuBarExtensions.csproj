@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(CairoTargetFrameworks)</TargetFrameworks>
-    <Platforms>x64;AnyCPU;ARM64</Platforms>
+    <Platforms>x64</Platforms>
     <UseWPF>True</UseWPF>
     <UseWindowsForms>True</UseWindowsForms>
   </PropertyGroup>

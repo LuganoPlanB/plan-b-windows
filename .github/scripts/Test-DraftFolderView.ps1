@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$ArtifactsDirectory = 'artifacts',
-    [ValidateSet('x64', 'arm64')][string]$Profile = 'x64'
+    [ValidateSet('x64')][string]$Profile = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Run this WPF check in a Windows STA.' }
@@ -11,7 +11,7 @@ $arch = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToStri
 $osArch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 if ($arch -ne $Profile -or $osArch -ne $Profile) { throw "Expected native $Profile. OS $osArch, PowerShell $arch." }
 $bin = Join-Path $artifacts "build/$Profile/bin/Cairo Desktop/release_net10.0-windows_win-$Profile"
-$machine = if ($Profile -eq 'arm64') { 'Arm64' } else { 'Amd64' }
+$machine = 'Amd64'
 foreach ($file in 'CairoDesktop.exe','CairoDesktop.Common.dll') {
     $stream = [IO.File]::OpenRead((Join-Path $bin $file))
     try {

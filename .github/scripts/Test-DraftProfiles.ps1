@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('x64','x86','arm64')][string]$Profile)
+param([Parameter(Mandatory)][ValidateSet('x64')][string]$Profile)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or
@@ -9,18 +9,18 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'
     $env:REVIEWED_HEAD -notmatch '^[a-f0-9]{40}$' -or (git rev-parse HEAD) -cne $env:REVIEWED_HEAD) {
     throw 'Use the reviewed draft on a clean hosted runner.'
 }
-$machine=@{x86='I386';x64='Amd64';arm64='Arm64'}[$Profile]
+$machine='Amd64'
 $rid="win-$Profile"
-$folder=@{x86='x86';x64='x64';arm64='ARM64'}[$Profile]
+$folder='x64'
 $root=Join-Path $env:GITHUB_WORKSPACE 'Cairo Desktop/Cairo Desktop'
 $publish=Join-Path $root "bin/Release/net10.0-windows/publish-$folder"
 $out=Join-Path $env:GITHUB_WORKSPACE 'artifacts/profile-check'
 if((Test-Path -LiteralPath $publish) -or (Test-Path -LiteralPath $out)){throw 'Expected a new build tree.'}
 $profileRoot=Join-Path $root 'Properties/PublishProfiles'
 $profiles=@(Get-ChildItem -LiteralPath $profileRoot -File -Filter '*.pubxml'|ForEach-Object { $_.BaseName })
-if (Compare-Object $profiles @('x64','x86','arm64')){throw 'Unexpected publish profile list.'}
+if (Compare-Object $profiles @('x64')){throw 'Unexpected publish profile list.'}
 $wrappers=@(Get-ChildItem -LiteralPath Installer -File -Filter 'CairoShell_*.nsi'|ForEach-Object { $_.BaseName })
-if (Compare-Object $wrappers @('CairoShell_x64','CairoShell_x86','CairoShell_arm64')){throw 'Unexpected launcher matrix.'}
+if (Compare-Object $wrappers @('CairoShell_x64')){throw 'Unexpected launcher matrix.'}
 [xml]$profileXml=Get-Content -LiteralPath (Join-Path $profileRoot "$Profile.pubxml") -Raw
 $props=$profileXml.Project.PropertyGroup
 if ($props.RuntimeIdentifier -ne $rid -or $props.SelfContained -ne 'True' -or
@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Path $out | Out-Null
 function Get-StagedInventory([string]$Pass){
     $work=Join-Path $env:GITHUB_WORKSPACE "artifacts/profile-$Pass"
     if(Test-Path -LiteralPath $work){throw 'Fresh intermediates required.'}
-    & pwsh -NoProfile -NonInteractive -File ./build.ps1 -Target Publish -Profile $Profile -ArtifactsDirectory $work
+    & pwsh -NoProfile -NonInteractive -File ./build.ps1 -Target Publish -Profile $Profile -ArtifactsDirectory $work | Out-Host
     if($LASTEXITCODE){throw "Publish failed for $Profile $Pass"}
     $rows=@(Get-ChildItem -LiteralPath (Join-Path $work 'runs') -Recurse -File -Filter summary.json)
     if($rows.Count -ne 1){throw 'Missing or duplicate publish receipt.'}
@@ -76,6 +76,7 @@ function Get-StagedInventory([string]$Pass){
 }
 $a=Get-StagedInventory first
 $b=Get-StagedInventory second
+if($a -is [array] -or $b -is [array] -or $a.pass -ne 'first' -or $b.pass -ne 'second'){throw 'Expected exactly one receipt per publish.'}
 if((Compare-Object @($a.files.Keys) @($b.files.Keys)) -or $a.sdk -ne $b.sdk){throw 'Repeated builds changed inventory or SDK.'}
 $changed=@($a.files.Keys|Where-Object {$a.files[$_] -cne $b.files[$_]})
 $clean=git status --porcelain --untracked-files=all

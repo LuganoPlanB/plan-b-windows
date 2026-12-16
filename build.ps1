@@ -3,7 +3,7 @@
 param(
     [ValidateSet('Restore', 'Build', 'Test', 'Verify', 'Publish')]
     [string]$Target = 'Verify',
-    [ValidateSet('x64', 'x86', 'arm64')]
+    [ValidateSet('x64')]
     [string]$Profile,
     [string]$ArtifactsDirectory = 'artifacts'
 )
@@ -19,9 +19,7 @@ $summary = [ordered]@{
 }
 $app = 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj'
 $matrix = @(
-    @{ profile = 'x64'; platform = 'x64'; framework = 'net10.0-windows'; directory = 'publish-x64' },
-    @{ profile = 'x86'; platform = 'AnyCPU'; framework = 'net10.0-windows'; directory = 'publish-x86' },
-    @{ profile = 'arm64'; platform = 'ARM64'; framework = 'net10.0-windows'; directory = 'publish-ARM64' }
+    @{ profile = 'x64'; platform = 'x64'; framework = 'net10.0-windows'; directory = 'publish-x64' }
 )
 $suites = @(
     @{ name = 'CairoDesktop.FolderView.Tests'; minimum = 10 },
