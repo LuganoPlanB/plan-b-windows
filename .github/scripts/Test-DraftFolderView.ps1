@@ -79,7 +79,6 @@ try {
         managedShell=[ManagedShell.ShellFolders.ShellFolder].Assembly.GetName().Version.ToString()
         os=[Environment]::OSVersion.Version.ToString()
         desktopSession=[Environment]::UserInteractive
-        virtualBoxPresent=(Test-Path -LiteralPath 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe')
         realGuestTest=$false
     }
     $details | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'results.json')
