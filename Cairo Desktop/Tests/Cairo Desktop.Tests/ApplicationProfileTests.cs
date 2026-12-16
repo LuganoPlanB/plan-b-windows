@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using CairoDesktop.Common;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using Xunit;
 
 namespace CairoDesktop.Tests

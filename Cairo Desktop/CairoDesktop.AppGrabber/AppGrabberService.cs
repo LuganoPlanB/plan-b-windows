@@ -6,6 +6,7 @@ using ManagedShell.Common.Logging;
 using ManagedShell.ShellFolders;
 using ManagedShell.ShellFolders.Interfaces;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;

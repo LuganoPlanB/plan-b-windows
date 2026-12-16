@@ -7,6 +7,7 @@ using ManagedShell;
 using ManagedShell.WindowsTray;
 using Microsoft.Win32;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
 using System.IO;
