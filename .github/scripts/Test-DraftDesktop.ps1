@@ -89,3 +89,85 @@ Write-Output ('DesktopEvidence ' + ($result | ConvertTo-Json -Compress))
 if (!$result.interactive -or !$result.nonzeroSession -or !$result.explorerInSession -or !$result.desktopShell -or !$result.taskbarVisible) {
     throw 'No active Explorer desktop with a visible taskbar.'
 }
+
+if ($Phase -eq 'Create') {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    function Get-SettingsSurface {
+        $top=[Windows.Automation.AutomationElement]::RootElement
+        $windows=$top.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)
+        foreach($w in $windows) {
+            try {
+                if ($w.Current.Name -ne 'Settings') { continue }
+                $process=(Get-Process -Id $w.Current.ProcessId -ErrorAction Stop).ProcessName
+                if ($process -in @('SystemSettings','ApplicationFrameHost')) { return $w }
+            } catch { continue }
+        }
+    }
+    function Get-SafeChoice([Windows.Automation.AutomationElement]$Item) {
+        $name=$Item.Current.Name
+        if ($name -match '^\s*\d{2,3}\s*%(?:\s*\(Recommended\))?\s*$') { return $name }
+        if ($name -match '^\s*(Apply|Save|Scale|Change the size of text, apps, and other items|Text size|Make text bigger|Display resolution|Make everything bigger)\s*$') { return $name }
+        return ''
+    }
+    function Read-SettingsInventory([string]$Page,$Window) {
+        $entries=@()
+        foreach($e in $Window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)) {
+            try {
+                $type=$e.Current.ControlType.ProgrammaticName.Replace('ControlType.','')
+                $id=$e.Current.AutomationId
+                $label=Get-SafeChoice $e
+                if ($type -notin 'ComboBox','Slider','Button','Hyperlink','ListItem','Thumb','Custom','Edit','Text') { continue }
+                if ($id -notmatch 'Scale|TextSize|TextScale|Dpi|Apply|Save|Resolution|Magnification|FontSize|MakeTextBigger' -and
+                    $type -notin 'ComboBox','Slider' -and !$label) { continue }
+                if ($id -notmatch '^[A-Za-z0-9_.:-]{0,145}$') { continue }
+                $pats=@($e.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName.Replace('PatternIdentifiers.Pattern','').Replace('Pattern','') })
+                $entry=[ordered]@{id=$id;type=$type;label=$label;enabled=$e.Current.IsEnabled;offscreen=$e.Current.IsOffscreen;patterns=$pats}
+                if ($pats -contains 'RangeValue') {
+                    $range=$e.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current
+                    $entry.range=@($range.Minimum,$range.Maximum,$range.Value,$range.SmallChange)
+                }
+                if ($pats -contains 'Selection') {
+                    $sel=$e.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+                    $entry.selection=@($sel | ForEach-Object { Get-SafeChoice $_ } | Where-Object { $_ })
+                }
+                if ($type -eq 'ComboBox' -and ($id -match 'Scale|Dpi|Magnification|MakeEverything' -or ($entry.selection -join '') -match '%') -and
+                    $entry.enabled -and $pats -contains 'ExpandCollapse') {
+                    $expand=$e.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+                    try {
+                        $expand.Expand()
+                        Start-Sleep -Milliseconds 400
+                        $items=$Window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+                        $entry.percentChoices=@($items | ForEach-Object { Get-SafeChoice $_ } | Where-Object {$_ -match '%'} | Sort-Object -Unique)
+                    } finally { $expand.Collapse() }
+                }
+                $entries+=[pscustomobject]$entry
+            } catch {
+                if ($id -match '^[A-Za-z0-9_.:-]{1,145}$' -and $id -match 'Scale|Dpi|Apply|Resolution|TextSize') {
+                    $entries+=[pscustomobject]@{id=$id;error=$_.Exception.GetType().Name}
+                }
+            }
+        }
+        return $entries
+    }
+    foreach ($page in 'display','easeofaccess-display') {
+        Start-Process -FilePath ("ms-settings:"+$page) -WindowStyle Hidden
+        $found=@()
+        for($i=0;$i -lt 8;$i++) {
+            Start-Sleep -Seconds 2
+            $window=Get-SettingsSurface
+            if (!$window) {continue}
+            $found=@(Read-SettingsInventory $page $window)
+            if (($page -eq 'display' -and $found.type -contains 'ComboBox') -or
+                ($page -ne 'display' -and $found.type -contains 'Slider')) {break}
+        }
+        Write-Output "SettingsPage $page count=$($found.Count)"
+        foreach ($row in ($found | Select-Object -First 38)) {
+            Write-Output ('Setting ' + $page + ' ' + ($row | ConvertTo-Json -Compress -Depth 5))
+        }
+    }
+    $window=Get-SettingsSurface
+    if ($window) {
+        $p=$window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
+        $p.Close()
+    }
+}
