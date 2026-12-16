@@ -35,6 +35,29 @@ public static class HostedDesktopNative
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
+    [DllImport("user32.dll")] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+    public static uint[] DisplayCapacity()
+    {
+        uint active, activeModes, all, allModes;
+        int a = GetDisplayConfigBufferSizes(2, out active, out activeModes);
+        int b = GetDisplayConfigBufferSizes(1, out all, out allModes);
+        if (a != 0 || b != 0) throw new InvalidOperationException("Display path capacity unavailable.");
+        return new uint[] { active, all };
+    }
+
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern bool SystemParametersInfo(uint action, uint value, out Rect rect, uint flags);
+    public static int[] WorkArea()
+    {
+        Rect rect;
+        if (!SystemParametersInfo(0x30, 0, out rect, 0)) throw new InvalidOperationException("Work area observation failed.");
+        return new int[] { rect.left, rect.top, rect.right, rect.bottom };
+    }
+    public static bool OwnsPoint(IntPtr window, int x, int y)
+    {
+        Point point = new Point(); point.x = x; point.y = y;
+        return GetAncestor(WindowFromPoint(point), 2) == window;
+    }
     public static Mode Current()
     {
         Mode mode = new Mode(); mode.size = (ushort)Marshal.SizeOf(typeof(Mode));

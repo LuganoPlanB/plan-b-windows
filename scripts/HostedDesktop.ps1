@@ -15,6 +15,7 @@ param(
     [string]$AfterBin,
     [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold',
     [switch]$IncludeCandidateCold,
+    [switch]$DisplayTransitions,
     [switch]$SettingsUpdates
 )
 $ErrorActionPreference = 'Stop'
@@ -41,7 +42,9 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($SettingsUpdates) {
+if ($DisplayTransitions) {
+    if ($SettingsUpdates -or $ComponentHost -or $BeforeBin -or $IncludeCandidateCold -or -not $AfterBin -or -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.exe') -PathType Leaf)) { throw 'Display mode requires candidate application binaries only.' }
+} elseif ($SettingsUpdates) {
     if ($IncludeCandidateCold -or $ComponentLoadMode -ne 'cold') { throw 'Settings updates requires cold mode without supplementary scenarios.' }
     if (-not $ComponentHost -or -not $AfterBin -or $BeforeBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Settings mode requires a compiled host and reviewed candidate binaries only.' }
@@ -172,6 +175,23 @@ try {
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
     $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
+    if ($DisplayTransitions) {
+        $stage = 'display-transitions'
+        Import-Module (Join-Path $PSScriptRoot 'HostedDisplay.psm1') -Force
+        $scaleImplementation = ${function:Set-DesktopScale}
+        $findImplementation = ${function:Find-SettingsWindow}
+        $openImplementation = ${function:Open-SettingsControl}
+        $scaleCallback = {
+            param($displayPercent,$textPercent)
+            ${function:Find-SettingsWindow} = $findImplementation
+            ${function:Open-SettingsControl} = $openImplementation
+            & $scaleImplementation $displayPercent $textPercent
+        }.GetNewClosure()
+        $observeCallback = ${function:Get-DesktopObservation}.GetNewClosure()
+        $report.display = Invoke-HostedDisplayTransitions -AfterBin $AfterBin -OutputDirectory $OutputDirectory -Scale $Scale -SetScale $scaleCallback -Observe $observeCallback -HostContext $context -Approval @{ TrustedRepository=$TrustedRepository; ReviewedHeadSha=$ReviewedHeadSha; ApprovedPullRequest=$ApprovedPullRequest; ApprovedHeadRef=$ApprovedHeadRef; ApprovedBaseRef=$ApprovedBaseRef; ReviewedSystemTest=[bool]$ReviewedSystemTest }
+        # Explorer was restarted; retain a fresh automation object for cleanup.
+        $shell = New-Object -ComObject Shell.Application
+    }
     if ($ComponentHost) {
         $stage = 'components'
         $report.components = @()
