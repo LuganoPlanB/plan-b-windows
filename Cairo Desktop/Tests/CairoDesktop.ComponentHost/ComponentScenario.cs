@@ -83,6 +83,7 @@ namespace CairoDesktop.Testing
             settings.ShowStacksRemovableDrives = false;
             var app = new WpfApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
+            app.DispatcherUnhandledException += (_, args) => { eventFaults.Enqueue(Failure(args.Exception)); args.Handled = true; };
             TaskScheduler.UnobservedTaskException += (_, args) =>
             {
                 Exception error = args.Exception.GetBaseException();
@@ -99,6 +100,7 @@ namespace CairoDesktop.Testing
             window.Content = grid;
             ShellFolder folder = null;
             NavigationManager navigation = null;
+            System.ComponentModel.PropertyChangedEventHandler navigationHandler = null;
             FrameworkElement component;
             ItemsControl items;
             stage = "construct-" + options["component"];
@@ -111,6 +113,9 @@ namespace CairoDesktop.Testing
                 typeof(DesktopManager).GetProperty(nameof(DesktopManager.NavigationManager)).SetValue(manager, navigation);
                 var desktop = new DesktopIcons(manager, new NoCommands(), settings);
                 typeof(DesktopManager).GetProperty(nameof(DesktopManager.DesktopIconsControl)).SetValue(manager, desktop);
+                navigationHandler = (System.ComponentModel.PropertyChangedEventHandler)Delegate.CreateDelegate(typeof(System.ComponentModel.PropertyChangedEventHandler), manager,
+                    typeof(DesktopManager).GetMethod("NavigationManager_PropertyChanged", BindingFlags.NonPublic | BindingFlags.Instance));
+                navigation.PropertyChanged += navigationHandler;
                 component = desktop;
                 folder = desktop.Location;
                 if (!SamePath(folder.Path, fixtures)) throw new InvalidOperationException("Desktop fixture guard");
@@ -143,17 +148,40 @@ namespace CairoDesktop.Testing
                     stage = "ready";
                     var readiness = new List<object>();
                     var readyClock = Stopwatch.StartNew();
+                    // Diagnostic only. The draft job checks the original 90-second deadline after collecting the samples.
+                    report["metReadyDeadline"] = true;
+                    report["deadlineSeconds"] = 90;
+                    int lastSourceCount = -1;
+                    var liveProgress = Stopwatch.StartNew();
+                    double nextSample = 0;
                     bool Ready() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null;
                     while (!Ready())
                     {
-                        if (readiness.Count < 20) readiness.Add(Readiness(folder, component, items, fixtures));
-                        report["readinessSamples"] = readiness;
-                        report["lastReadiness"] = Readiness(folder, component, items, fixtures);
-                        if (readyClock.Elapsed.TotalSeconds >= 90) throw new TimeoutException();
-                        await Task.Delay(1000);
+                        if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
+                        if (readyClock.Elapsed.TotalSeconds >= nextSample)
+                        {
+                            if (readiness.Count < 260) readiness.Add(Readiness(folder, component, items, fixtures));
+                            report["readinessSamples"] = readiness;
+                            report["lastReadiness"] = Readiness(folder, component, items, fixtures);
+                            nextSample += 1;
+                        }
+                        if (folder.Files.Count > lastSourceCount)
+                        {
+                            lastSourceCount = folder.Files.Count;
+                            liveProgress.Restart();
+                        }
+                        if (readyClock.Elapsed.TotalSeconds >= 90 && !report.ContainsKey("timeoutObservation"))
+                        {
+                            report["metReadyDeadline"] = false;
+                            report["timeoutObservation"] = Readiness(folder, component, items, fixtures);
+                        }
+                        if (liveProgress.Elapsed.TotalSeconds >= 90 || readyClock.Elapsed.TotalSeconds >= 240) throw new TimeoutException();
+                        await Task.Delay(100);
                     }
                     report["lastReadiness"] = Readiness(folder, component, items, fixtures);
                     report["readyMilliseconds"] = started.Elapsed.TotalMilliseconds;
+                    report["readyLoopMilliseconds"] = readyClock.Elapsed.TotalMilliseconds;
+                    if (readyClock.Elapsed.TotalSeconds >= 90) report["metReadyDeadline"] = false;
                     window.Activate();
                     AssertOrder(items, expected);
                     ScrollViewer scroll = Find<ScrollViewer>(items) ?? throw new InvalidOperationException("Scroll viewer");
@@ -222,6 +250,42 @@ namespace CairoDesktop.Testing
                     }
                     report["lifecycle"] = new { reload, settingsReload };
                     if (options["variant"] == "after" && (!reload || !settingsReload)) throw new InvalidOperationException("Reload lifecycle");
+                    stage = "navigation";
+                    string nextRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-next-" + Guid.NewGuid().ToString("N"));
+                    string[] nextOrder = CreateFixtures(nextRoot, 3);
+                    ShellFile obsolete = folder.Files[0];
+                    bool rebound, clearedWhileUnloaded = true, borrowedSourceAlive = true, managerNavigation = true;
+                    using (var nextFolder = new ShellFolder(nextRoot, IntPtr.Zero, false, false))
+                    {
+                        if (component is StacksScroller stacks)
+                        {
+                            grid.Children.Remove(stacks);
+                            await Task.Delay(100);
+                            stacks.DataContext = nextFolder;
+                            clearedWhileUnloaded = items.ItemsSource == null && ((ListView)items).SelectedItem == null;
+                            grid.Children.Add(stacks);
+                        }
+                        else ((DesktopIcons)component).Location = nextFolder;
+                        await Task.Delay(150);
+                        await Task.Run(() => obsolete.Refresh());
+                        await Task.Delay(150);
+                        rebound = items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(nextOrder);
+                        if (component is DesktopIcons desktopIcons)
+                        {
+                            desktopIcons.Location = folder;
+                            borrowedSourceAlive = nextFolder.Files.Count == 3;
+                            string thirdRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-navigation-" + Guid.NewGuid().ToString("N"));
+                            string[] thirdOrder = CreateFixtures(thirdRoot, 3);
+                            navigation.NavigateTo(thirdRoot);
+                            folder = desktopIcons.Location;
+                            await WaitFor(() => items.Items.Count == thirdOrder.Length, 10);
+                            managerNavigation = items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(thirdOrder);
+                        }
+                        else ((StacksScroller)component).DataContext = null;
+                    }
+                    report["navigation"] = new { rebound, clearedWhileUnloaded, borrowedSourceAlive, managerNavigation, obsoleteNotificationSent = true };
+                    if (options["variant"] == "after" && (!rebound || !clearedWhileUnloaded || !borrowedSourceAlive || !managerNavigation)) throw new InvalidOperationException("Navigation lifecycle");
+                    if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
                     report["status"] = "passed";
                     exit = 0;
                 }
@@ -232,6 +296,7 @@ namespace CairoDesktop.Testing
                     grid.Children.Clear();
                     (component as IDisposable)?.Dispose();
                     folder.Dispose();
+                    if (navigationHandler != null) navigation.PropertyChanged -= navigationHandler;
                     navigation?.Dispose();
                     report["images"] = images;
                     report["eventFaults"] = eventFaults.ToArray();
@@ -332,6 +397,7 @@ namespace CairoDesktop.Testing
         private static void Capture(Window window, string output, string name, int dpi, string resolution)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
+            if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
             if (HostedDesktopNative.GetDpiForWindow(handle) != dpi || !HostedDesktopNative.TaskbarUnoccluded() || !HostedDesktopNative.WindowUnoccluded(handle)) throw new InvalidOperationException("Unoccluded component capture");
             var mode = HostedDesktopNative.Current();
             if (mode.w + "x" + mode.h != resolution) throw new InvalidOperationException("Physical resolution");
