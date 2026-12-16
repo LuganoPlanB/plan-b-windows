@@ -317,6 +317,225 @@ namespace CairoDesktop.Tests
             return view.DisplayItems.Cast<ShellFile>().Select(file => Path.GetFileName(file.Path)).ToArray();
         }
 
+        [Fact]
+        public void RemovingOneDuplicateReferenceKeepsBothViewsObservedAndReadsEachPathOnce()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    string a = directory.AddFile("a.txt", Epoch);
+                    directory.AddFile("b.txt", Epoch.AddSeconds(1));
+                    directory.AddFile("c.txt", Epoch.AddSeconds(2));
+                    using (var folder = directory.Open())
+                    {
+                        int firstReads = 0, secondReads = 0;
+                        using (var first = new FolderView(folder, path => { firstReads++; return FolderView.ReadDateModified(path); }))
+                        using (var second = new FolderView(folder, path => { secondReads++; return FolderView.ReadDateModified(path); }))
+                        {
+                            ShellFile retained = folder.Files.Single(file => file.Path == a);
+                            File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(4));
+                            retained.Refresh();
+                            WaitFor(() => Names(first).First() == "a.txt" && Names(second).First() == "a.txt");
+                            folder.Files.Add(retained);
+                            folder.Files.RemoveAt(folder.Files.Count - 1);
+                            File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(-1));
+                            retained.Refresh();
+                            WaitFor(() => Names(first).Last() == "a.txt" && Names(second).Last() == "a.txt");
+                            folder.Files.Add(retained);
+                            firstReads = secondReads = 0;
+                            first.DisplayItems.Refresh();
+                            second.DisplayItems.Refresh();
+                            Assert.Equal(3, firstReads);
+                            Assert.Equal(3, secondReads);
+                            Assert.Equal(4, Names(first).Length);
+                            folder.Files.RemoveAt(folder.Files.Count - 1);
+                        }
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void DistinctWrappersShareOneTimestampReadAndRetainIndependentNotifications()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    string a = directory.AddFile("a.txt", Epoch);
+                    directory.AddFile("b.txt", Epoch.AddSeconds(1));
+                    using (var folder = directory.Open())
+                    {
+                        int reads = 0;
+                        using (var view = new FolderView(folder, path => { reads++; return FolderView.ReadDateModified(path); }))
+                        using (var alias = new ShellFile(folder, a))
+                        {
+                            folder.Files.Add(alias);
+                            reads = 0;
+                            view.DisplayItems.Refresh();
+                            Assert.Equal(2, reads);
+                            folder.Files.Remove(alias);
+                            File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(3));
+                            folder.Files.Single(file => file.Path == a).Refresh();
+                            WaitFor(() => Names(view).SequenceEqual(new[] { "a.txt", "b.txt" }));
+                        }
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void IncrementalInsertReplaceMoveAndRemovePrepareKeysBeforeWpfComparison()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    directory.AddFile("old.txt", Epoch);
+                    using (var folder = directory.Open())
+                    {
+                        int reads = 0;
+                        using (var view = new FolderView(folder, path => { reads++; return FolderView.ReadDateModified(path); }))
+                        {
+                            var inserted = new ShellFile(folder, directory.AddFile("inserted.txt", Epoch.AddSeconds(2)));
+                            reads = 0;
+                            folder.Files.Insert(0, inserted);
+                            Assert.Equal(new[] { "inserted.txt", "old.txt" }, Names(view));
+                            Assert.Equal(1, reads);
+                            var replacement = new ShellFile(folder, directory.AddFile("replacement.txt", Epoch.AddSeconds(4)));
+                            reads = 0;
+                            folder.Files[0] = replacement;
+                            Assert.Equal(new[] { "replacement.txt", "old.txt" }, Names(view));
+                            Assert.Equal(1, reads);
+                            inserted.Dispose();
+                            reads = 0;
+                            folder.Files.Move(0, 1);
+                            Assert.Equal(new[] { "replacement.txt", "old.txt" }, Names(view));
+                            Assert.Equal(0, reads);
+                            folder.Files.Remove(replacement);
+                            Assert.Equal(new[] { "old.txt" }, Names(view));
+                            Assert.Equal(0, reads);
+                            replacement.Dispose();
+                        }
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void WorkerPropertyBurstCoalescesAndDisposedCallbacksDoNoMetadataWork()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    string a = directory.AddFile("a.txt", Epoch);
+                    directory.AddFile("b.txt", Epoch.AddSeconds(1));
+                    using (var folder = directory.Open())
+                    {
+                        int reads = 0;
+                        var view = new FolderView(folder, path => { reads++; return FolderView.ReadDateModified(path); });
+                        ShellFile file = folder.Files.Single(item => item.Path == a);
+                        reads = 0;
+                        File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(4));
+                        Task.Run(() => { for (int i = 0; i < 30; i++) file.Refresh(); }).GetAwaiter().GetResult();
+                        Assert.Equal(0, reads);
+                        WaitFor(() => Names(view).First() == "a.txt");
+                        Assert.Equal(2, reads);
+                        reads = 0;
+                        Task.Run(() => file.Refresh()).GetAwaiter().GetResult();
+                        view.Dispose();
+                        PumpIdle();
+                        file.Refresh();
+                        view.DisplayItems.Refresh();
+                        PumpIdle();
+                        Assert.Equal(0, reads);
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void SlowInvalidatedRefreshDiscardsItsPartialFrameAndPublishesLatestKeys()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    string a = directory.AddFile("a.txt", Epoch);
+                    directory.AddFile("b.txt", Epoch.AddSeconds(1));
+                    using (var folder = directory.Open())
+                    {
+                        ShellFile changed = folder.Files.Single(file => file.Path == a);
+                        int reads = 0;
+                        bool invalidate = false;
+                        using (var view = new FolderView(folder, path =>
+                        {
+                            reads++;
+                            if (invalidate)
+                            {
+                                invalidate = false;
+                                Thread.Sleep(10);
+                                File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(4));
+                                for (int i = 0; i < 20; i++) changed.Refresh();
+                            }
+                            return FolderView.ReadDateModified(path);
+                        }))
+                        {
+                            reads = 0;
+                            invalidate = true;
+                            view.DisplayItems.Refresh();
+                            Assert.Equal(1, reads);
+                            Assert.Equal("b.txt", Names(view).First());
+                            WaitFor(() => Names(view).First() == "a.txt");
+                            Assert.Equal(3, reads);
+                        }
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void AbandonedViewDoesNotRetainItsReaderThroughDispatcherShutdown()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                {
+                    directory.AddFile("a.txt", Epoch);
+                    WeakReference reader = CreateAbandonedReader(directory);
+                    for (int i = 0; i < 5 && reader.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        PumpIdle();
+                        GC.Collect();
+                    }
+                    Assert.False(reader.IsAlive);
+                }
+            });
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference CreateAbandonedReader(TestDirectory directory)
+        {
+            using (var folder = directory.Open())
+            {
+                object sentinel = new object();
+                var view = new FolderView(folder, path => { GC.KeepAlive(sentinel); return FolderView.ReadDateModified(path); });
+                var weak = new WeakReference(sentinel);
+                GC.KeepAlive(view);
+                return weak;
+            }
+        }
+
+        private static void PumpIdle()
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+        }
+
         private static void WaitFor(Func<bool> condition)
         {
             var frame = new DispatcherFrame();

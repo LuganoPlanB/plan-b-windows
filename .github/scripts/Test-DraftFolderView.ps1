@@ -73,6 +73,9 @@ try {
     $stream = [IO.File]::Create((Join-Path $out 'folder-list.png'))
     try { $encoder.Save($stream) } finally { $stream.Dispose() }
     $details = [ordered]@{
+        common=(Get-FileHash -LiteralPath (Join-Path $bin 'CairoDesktop.Common.dll')).Hash
+        managed=(Get-FileHash -LiteralPath (Join-Path $bin 'ManagedShell.ShellFolders.dll')).Hash
+        head=(git rev-parse HEAD)
         processArchitecture=$arch; osArchitecture=$osArch; productionMachine=$machine
         target='net10.0-windows'; surface='Off-screen WPF ListBox bound to production FolderView'
         orderChecks=$names.Count; first=$names[0]; last=$names[-1]

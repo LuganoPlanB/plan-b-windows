@@ -2,8 +2,8 @@
   "version": 1,
   "targets": ["net10.0-windows"],
   "minimumLinePercent": 80,
-  "newLogic": [],
-  "scopeReason": "The coverage baseline introduces tooling without new deterministic production C# sources. Register every new or extracted deterministic source here before accepting its change, including sorting, identity, persistence recovery, display and lifecycle decisions.",
+  "newLogic": ["Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs", "Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs", "Cairo Desktop/CairoDesktop.Common/FolderPropertyChangeListener.cs"],
+  "scopeReason": "Per-refresh immutable sort keys and the single-query timestamp reader require at least 80% executed source lines on the maintained target.",
   "exclusions": [
     "Existing production coverage debt is measured separately, without a blanket threshold.",
     "WPF presentation, COM and native interop require isolated Windows guest scenarios; extracted deterministic decisions must be registered in newLogic."

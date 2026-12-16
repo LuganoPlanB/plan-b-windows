@@ -29,7 +29,7 @@ function Run-Dotnet([string[]]$Arguments, [string]$Log) {
 }
 try {
     $sources = @('global.json','Directory.Build.props','Directory.Packages.props','scripts/Measure-FolderView.ps1','Cairo Desktop/CairoDesktop.Common/FolderView.cs','Cairo Desktop/CairoDesktop.Common/CairoDesktop.Common.csproj','Cairo Desktop/CairoDesktop.Common/packages.lock.json','Cairo Desktop/Tests/CairoDesktop.FolderView.Benchmarks/Program.cs','Cairo Desktop/Tests/CairoDesktop.FolderView.Benchmarks/CairoDesktop.FolderView.Benchmarks.csproj','Cairo Desktop/Tests/CairoDesktop.FolderView.Benchmarks/packages.lock.json')
-    foreach ($optional in @('Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs','Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs')) {
+    foreach ($optional in @('Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs','Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs','Cairo Desktop/CairoDesktop.Common/FolderPropertyChangeListener.cs')) {
         if (Test-Path -LiteralPath (Join-Path $repo $optional) -PathType Leaf) { $sources += $optional }
     }
     $inventory = @($sources | ForEach-Object { @{ path=$_; sha256=(Get-FileHash -LiteralPath (Join-Path $repo $_)).Hash } })
