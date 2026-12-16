@@ -162,8 +162,12 @@ namespace CairoDesktop.Testing
                     var readyClock = Stopwatch.StartNew();
                     double nextSample = 0;
                     bool Ready() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null;
-                    while (!Ready())
+                    while (true)
                     {
+                        CheckDeadline(readyClock, 90_000, "Component readiness deadline");
+                        bool ready = Ready();
+                        CheckDeadline(readyClock, 90_000, "Component readiness deadline");
+                        if (ready) break;
                         if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
                         if (readyClock.Elapsed.TotalSeconds >= nextSample)
                         {
@@ -172,7 +176,6 @@ namespace CairoDesktop.Testing
                             report["lastReadiness"] = Readiness(folder, component, items, fixtures);
                             nextSample += 1;
                         }
-                        if (readyClock.Elapsed.TotalSeconds >= 90) throw new TimeoutException();
                         await Task.Delay(100);
                     }
                     report["lastReadiness"] = Readiness(folder, component, items, fixtures);
@@ -230,8 +233,9 @@ namespace CairoDesktop.Testing
                     double initialOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
                     var wheelClock = Stopwatch.StartNew();
                     items.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
-                    double nextInputTurn = await window.Dispatcher.InvokeAsync(() => wheelClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input);
-                    await WaitFor(() => (desktop ? scroll.VerticalOffset : scroll.HorizontalOffset) > initialOffset, 5, 10);
+                    double nextInputTurn = await AwaitWithin(window.Dispatcher.InvokeAsync(() => wheelClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input).Task,
+                        wheelClock, 5_000, "Wheel observation deadline");
+                    await WaitForUntil(() => (desktop ? scroll.VerticalOffset : scroll.HorizontalOffset) > initialOffset, wheelClock, 5_000, 10);
                     double movementMilliseconds = wheelClock.Elapsed.TotalMilliseconds;
                     window.UpdateLayout();
                     tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
@@ -419,21 +423,40 @@ namespace CairoDesktop.Testing
             return null;
         }
 
-        private static async Task WaitFor(Func<bool> condition, int seconds, int interval = 100)
+        private static Task WaitFor(Func<bool> condition, int seconds, int interval = 100)
         {
-            var elapsed = Stopwatch.StartNew();
-            while (!condition())
+            return WaitForUntil(condition, Stopwatch.StartNew(), seconds * 1000.0, interval);
+        }
+
+        private static async Task WaitForUntil(Func<bool> condition, Stopwatch elapsed, double milliseconds, int interval)
+        {
+            while (true)
             {
-                if (elapsed.Elapsed.TotalSeconds >= seconds) throw new TimeoutException();
+                CheckDeadline(elapsed, milliseconds, "Condition deadline");
+                bool ready = condition();
+                CheckDeadline(elapsed, milliseconds, "Condition deadline");
+                if (ready) return;
                 await Task.Delay(interval);
             }
         }
 
-        private static async Task<T> AwaitInput<T>(Task<T> operation, Stopwatch clock)
+        private static void CheckDeadline(Stopwatch clock, double milliseconds, string message)
         {
-            double remaining = 30_000 - clock.Elapsed.TotalMilliseconds;
-            if (remaining <= 0 || await Task.WhenAny(operation, Task.Delay(TimeSpan.FromMilliseconds(remaining))) != operation) throw new TimeoutException("Input observation deadline");
-            return await operation;
+            if (clock.Elapsed.TotalMilliseconds >= milliseconds) throw new TimeoutException(message);
+        }
+
+        private static Task<T> AwaitInput<T>(Task<T> operation, Stopwatch clock)
+        {
+            return AwaitWithin(operation, clock, 30_000, "Input observation deadline");
+        }
+
+        private static async Task<T> AwaitWithin<T>(Task<T> operation, Stopwatch clock, double milliseconds, string message)
+        {
+            double remaining = milliseconds - clock.Elapsed.TotalMilliseconds;
+            if (remaining <= 0 || await Task.WhenAny(operation, Task.Delay(TimeSpan.FromMilliseconds(remaining))) != operation) throw new TimeoutException(message);
+            T result = await operation;
+            CheckDeadline(clock, milliseconds, message);
+            return result;
         }
 
         private static async Task Present(Window window)
