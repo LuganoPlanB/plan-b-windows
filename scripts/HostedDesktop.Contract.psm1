@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 function Assert-HostedDesktopContext {
-    param([hashtable]$Context, [string]$TrustedRepository, [string]$ReviewedHeadSha, [switch]$ReviewedSystemTest)
+    param([hashtable]$Context, [string]$TrustedRepository, [string]$ReviewedHeadSha, [int]$ApprovedPullRequest, [string]$ApprovedHeadRef, [string]$ApprovedBaseRef, [switch]$ReviewedSystemTest)
     if (-not $ReviewedSystemTest) { throw 'Explicit reviewed system-test consent is required.' }
     if (-not $Context.Windows -or $Context.Actions -ne 'true' -or $Context.RunnerEnvironment -ne 'github-hosted' -or $Context.RunnerOS -ne 'Windows') {
         throw 'System actions require an ephemeral GitHub-hosted Windows job.'
@@ -11,12 +11,27 @@ function Assert-HostedDesktopContext {
         throw 'Repository trust checks failed.'
     }
     if ($Context.EventName -ne 'pull_request' -or $Context.Draft -ne $true) { throw 'A reviewed same-repository draft PR is required.' }
+    if ($ApprovedPullRequest -lt 1 -or $Context.PullRequest -ne $ApprovedPullRequest -or
+        [string]::IsNullOrWhiteSpace($ApprovedHeadRef) -or $Context.HeadRef -ne $ApprovedHeadRef -or
+        [string]::IsNullOrWhiteSpace($ApprovedBaseRef) -or $Context.BaseRef -ne $ApprovedBaseRef) { throw 'The explicitly approved PR and branch pair are required.' }
     if ($ReviewedHeadSha -notmatch '^[a-fA-F0-9]{40}$' -or $Context.HeadSha -ne $ReviewedHeadSha -or $Context.CheckoutSha -ne $ReviewedHeadSha) {
         throw 'The checked-out head must match the explicitly reviewed PR head.'
     }
     if ($Context.RunId -notmatch '^\d+$' -or $Context.RunAttempt -notmatch '^\d+$' -or
         [string]::IsNullOrWhiteSpace($Context.Job) -or [string]::IsNullOrWhiteSpace($Context.ImageOS) -or [string]::IsNullOrWhiteSpace($Context.ImageVersion)) {
         throw 'Hosted job identity or image metadata is missing.'
+    }
+    if ($Context.ToolsReady -ne $true) { throw 'Required hosted tools are unavailable.' }
+}
+
+function Assert-HostedDesktopObservation {
+    param($Observation, [int]$Width, [int]$Height, [int]$Dpi, [int]$TextPercent)
+    if (-not $Observation.interactive -or -not $Observation.nonzeroSession -or $Observation.remoteSession -or
+        -not $Observation.explorer -or -not $Observation.shell -or -not $Observation.taskbarVisible -or -not $Observation.taskbarUnoccluded -or $Observation.monitors -ne 1) {
+        throw 'A normal local interactive Explorer desktop with one monitor and visible taskbar is required.'
+    }
+    if ($Width -and ($Observation.width -ne $Width -or $Observation.height -ne $Height -or $Observation.displayDpi -ne $Dpi -or $Observation.textPercent -ne $TextPercent)) {
+        throw 'Requested physical resolution, effective DPI or WinRT text scale was not observed.'
     }
 }
 
@@ -45,4 +60,4 @@ function Write-HostedMarker {
     [pscustomobject]@{ phase = $Phase; absentOnEntry = $true; created = ($Phase -eq 'Create') }
 }
 
-Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedOutputPath, Write-HostedMarker
+Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedDesktopObservation, Assert-HostedOutputPath, Write-HostedMarker

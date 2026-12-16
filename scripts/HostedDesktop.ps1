@@ -5,6 +5,9 @@ param(
     [Parameter(Mandatory)][ValidateSet('Create','Verify')][string]$Phase,
     [Parameter(Mandatory)][string]$TrustedRepository,
     [Parameter(Mandatory)][string]$ReviewedHeadSha,
+    [Parameter(Mandatory)][int]$ApprovedPullRequest,
+    [Parameter(Mandatory)][string]$ApprovedHeadRef,
+    [Parameter(Mandatory)][string]$ApprovedBaseRef,
     [switch]$ReviewedSystemTest,
     [string]$OutputDirectory
 )
@@ -23,11 +26,13 @@ $context = @{
     Windows = ([Environment]::OSVersion.Platform -eq 'Win32NT'); Actions = $env:GITHUB_ACTIONS
     RunnerEnvironment = $env:RUNNER_ENVIRONMENT; RunnerOS = $env:RUNNER_OS; Repository = $env:GITHUB_REPOSITORY
     HeadRepository = $event.pull_request.head.repo.full_name; BaseRepository = $event.pull_request.base.repo.full_name
+    PullRequest = $event.pull_request.number; HeadRef = $event.pull_request.head.ref; BaseRef = $event.pull_request.base.ref
     EventName = $env:GITHUB_EVENT_NAME; Draft = $event.pull_request.draft; HeadSha = $event.pull_request.head.sha
     CheckoutSha = $head; RunId = $env:GITHUB_RUN_ID; RunAttempt = $env:GITHUB_RUN_ATTEMPT; Job = $env:GITHUB_JOB
     ImageOS = $env:ImageOS; ImageVersion = $env:ImageVersion
+    ToolsReady = $true
 }
-Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ReviewedSystemTest:$ReviewedSystemTest
+Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
 $winPs = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
 if (-not (Test-Path -LiteralPath $winPs -PathType Leaf)) { throw 'Windows PowerShell is required for effective WinRT text measurement.' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $env:GITHUB_WORKSPACE "artifacts/hosted-desktop/$Scale-$Phase" }
@@ -48,13 +53,7 @@ function Get-DesktopObservation {
         remoteSession = ([HostedDesktopNative]::GetSystemMetrics(0x1000) -ne 0)
         explorer = (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0)
         shell = ([HostedDesktopNative]::GetShellWindow() -ne [IntPtr]::Zero)
-        taskbarVisible = [HostedDesktopNative]::IsWindowVisible($bar); monitors = [HostedDesktopNative]::GetSystemMetrics(80)
-    }
-}
-function Assert-Ready($Observation) {
-    if (-not $Observation.interactive -or -not $Observation.nonzeroSession -or $Observation.remoteSession -or
-        -not $Observation.explorer -or -not $Observation.shell -or -not $Observation.taskbarVisible -or $Observation.monitors -ne 1) {
-        throw 'A normal local interactive Explorer desktop with one monitor and visible taskbar is required.'
+        taskbarVisible = [HostedDesktopNative]::IsWindowVisible($bar); taskbarUnoccluded = [HostedDesktopNative]::TaskbarUnoccluded(); monitors = [HostedDesktopNative]::GetSystemMetrics(80)
     }
 }
 function Find-SettingsWindow {
@@ -111,15 +110,20 @@ function Set-DesktopScale([int]$DisplayPercent, [int]$TextPercent) {
 }
 
 $before = Get-DesktopObservation
-Assert-Ready $before
+try { Assert-HostedDesktopObservation $before }
+catch {
+    New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+    @{status='blocked';before=$before;failure=@{stage='initial-desktop';reason='No unoccluded normal local Explorer desktop'} } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json')
+    throw 'Hosted desktop preflight blocked; no display change or screenshot was attempted.'
+}
 if ($before.displayDpi -ne 96 -or $before.textPercent -ne 100) { throw 'Fresh runner must begin at verified 100% display and text scale.' }
 $width = if ($Scale -eq 'Low') { 1366 } else { 1920 }
 $height = if ($Scale -eq 'Low') { 768 } else { 1080 }
 if ([HostedDesktopNative]::Resolution($width, $height, $true) -ne 0) { throw 'Requested physical resolution is not supported.' }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $report = [ordered]@{ status = 'failed'; phase = $Phase; scale = $Scale; before = $before; source = @{ repository = $TrustedRepository; head = $ReviewedHeadSha; run = $context.RunId; attempt = $context.RunAttempt; job = $context.Job }; os = [Environment]::OSVersion.Version.ToString(); architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
-$resolutionChanged = $false; $scaleChanged = $false; $appearanceChanged = $false
-$shell = $null; $icons = [IntPtr]::Zero; $wallpaper = $null; $stage = 'marker'
+$resolutionChanged = $false; $scaleChanged = $false
+$shell = $null; $stage = 'marker'
 try {
     $marker = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$($context.RunId)-$($context.RunAttempt).marker"
     $report.marker = Write-HostedMarker -Phase $Phase -Path $marker
@@ -131,23 +135,17 @@ try {
     if ($Scale -eq 'High') { $stage = 'settings-scale'; $scaleChanged = $true; Set-DesktopScale 150 125 }
     $stage = 'effective-measurement'
     $after = Get-DesktopObservation
-    Assert-Ready $after
     $dpi = if ($Scale -eq 'Low') { 96 } else { 144 }
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
-    if ($after.width -ne $width -or $after.height -ne $height -or $after.displayDpi -ne $dpi -or $after.textPercent -ne $textPercent) { throw 'Requested physical/effective values were not observed.' }
+    Assert-HostedDesktopObservation -Observation $after -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent
     $report.after = $after
     $stage = 'clean-appearance'
-    $wallpaper = [HostedDesktopNative]::Wallpaper()
-    $icons = [HostedDesktopNative]::DesktopIcons()
-    if ($icons -eq [IntPtr]::Zero) { throw 'Cannot isolate the desktop icon view for a privacy-safe capture.' }
-    $iconsVisible = [HostedDesktopNative]::IsWindowVisible($icons)
-    $appearanceChanged = $true
-    [HostedDesktopNative]::Wallpaper('')
-    [HostedDesktopNative]::ShowWindow($icons, 0) | Out-Null
     $shell = New-Object -ComObject Shell.Application
     $shell.MinimizeAll()
     Start-Sleep -Seconds 2
     $stage = 'capture'
+    $report.captureObservation = Get-DesktopObservation
+    Assert-HostedDesktopObservation -Observation $report.captureObservation -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent
     $name = "explorer-clean-$width`x$height-$($dpi * 100 / 96)-$textPercent.png"
     $oldAwareness = [HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($oldAwareness -eq [IntPtr]::Zero) { throw 'Physical-pixel capture awareness unavailable.' }
@@ -166,15 +164,11 @@ try {
     $report.failure = @{ stage = $stage; type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult }
 } finally {
     try {
-        if ($appearanceChanged) {
-            [HostedDesktopNative]::Wallpaper($wallpaper)
-            [HostedDesktopNative]::ShowWindow($icons, $(if ($iconsVisible) { 5 } else { 0 })) | Out-Null
-            if ($shell) { $shell.UndoMinimizeAll() }
-        }
+        if ($shell) { $shell.UndoMinimizeAll() }
         if ($scaleChanged) { Set-DesktopScale 100 100 }
         if ($resolutionChanged -and [HostedDesktopNative]::Resolution($before.width, $before.height, $false) -ne 0) { throw 'Original resolution restore failed.' }
         $restored = Get-DesktopObservation
-        $report.cleanup = @{ resolution = ($restored.width -eq $before.width -and $restored.height -eq $before.height); display = ($restored.displayDpi -eq $before.displayDpi); text = ($restored.textPercent -eq $before.textPercent); appearance = (-not $appearanceChanged -or ([HostedDesktopNative]::Wallpaper() -eq $wallpaper -and [HostedDesktopNative]::IsWindowVisible($icons) -eq $iconsVisible)); taskbar = $restored.taskbarVisible }
+        $report.cleanup = @{ resolution = ($restored.width -eq $before.width -and $restored.height -eq $before.height); display = ($restored.displayDpi -eq $before.displayDpi); text = ($restored.textPercent -eq $before.textPercent); taskbar = $restored.taskbarVisible; unoccluded = $restored.taskbarUnoccluded }
         if ($report.cleanup.Values -contains $false) { throw 'Effective desktop restoration failed.' }
     } catch { $report.status = 'failed'; $report.cleanupFailure = @{ type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult } }
     $report.completedAt = [DateTime]::UtcNow.ToString('o')
