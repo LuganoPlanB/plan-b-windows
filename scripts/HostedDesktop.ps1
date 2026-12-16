@@ -1,0 +1,184 @@
+#requires -Version 7.0
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('Low','High')][string]$Scale,
+    [Parameter(Mandatory)][ValidateSet('Create','Verify')][string]$Phase,
+    [Parameter(Mandatory)][string]$TrustedRepository,
+    [Parameter(Mandatory)][string]$ReviewedHeadSha,
+    [switch]$ReviewedSystemTest,
+    [string]$OutputDirectory
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'HostedDesktop.Contract.psm1') -Force
+# This check precedes native calls, Settings, markers, captures and profile changes.
+if (-not $ReviewedSystemTest -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'System actions require explicit review and an ephemeral GitHub-hosted Windows job.'
+}
+if (-not (Get-Command git -ErrorAction SilentlyContinue) -or -not (Test-Path -LiteralPath $env:GITHUB_EVENT_PATH -PathType Leaf)) { throw 'Hosted job tools or event payload missing.' }
+try { $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json } catch { throw 'Invalid hosted event payload.' }
+$head = & git -C $env:GITHUB_WORKSPACE rev-parse HEAD
+if ($LASTEXITCODE) { throw 'Cannot verify checked-out head.' }
+$context = @{
+    Windows = ([Environment]::OSVersion.Platform -eq 'Win32NT'); Actions = $env:GITHUB_ACTIONS
+    RunnerEnvironment = $env:RUNNER_ENVIRONMENT; RunnerOS = $env:RUNNER_OS; Repository = $env:GITHUB_REPOSITORY
+    HeadRepository = $event.pull_request.head.repo.full_name; BaseRepository = $event.pull_request.base.repo.full_name
+    EventName = $env:GITHUB_EVENT_NAME; Draft = $event.pull_request.draft; HeadSha = $event.pull_request.head.sha
+    CheckoutSha = $head; RunId = $env:GITHUB_RUN_ID; RunAttempt = $env:GITHUB_RUN_ATTEMPT; Job = $env:GITHUB_JOB
+    ImageOS = $env:ImageOS; ImageVersion = $env:ImageVersion
+}
+Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ReviewedSystemTest:$ReviewedSystemTest
+$winPs = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+if (-not (Test-Path -LiteralPath $winPs -PathType Leaf)) { throw 'Windows PowerShell is required for effective WinRT text measurement.' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $env:GITHUB_WORKSPACE "artifacts/hosted-desktop/$Scale-$Phase" }
+$OutputDirectory = Assert-HostedOutputPath -Workspace $env:GITHUB_WORKSPACE -OutputDirectory $OutputDirectory
+if (-not ('HostedDesktopNative' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'HostedDesktop.Native.cs') }
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+
+function Get-DesktopObservation {
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $bar = [HostedDesktopNative]::FindWindow('Shell_TrayWnd', $null)
+    $mode = [HostedDesktopNative]::Current()
+    $text = & $winPs -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop";$ProgressPreference="SilentlyContinue";$ui=[Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new();[int]($ui.TextScaleFactor*100)'
+    if ($LASTEXITCODE -ne 0 -or ($text -join '') -notmatch '^\d+$') { throw 'Effective Windows text scale unavailable.' }
+    [pscustomobject]@{
+        at = [DateTime]::UtcNow.ToString('o'); width = $mode.w; height = $mode.h
+        displayDpi = [HostedDesktopNative]::GetDpiForWindow($bar); textPercent = [int]($text -join '')
+        interactive = [Environment]::UserInteractive; nonzeroSession = ($session -gt 0)
+        remoteSession = ([HostedDesktopNative]::GetSystemMetrics(0x1000) -ne 0)
+        explorer = (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session).Count -gt 0)
+        shell = ([HostedDesktopNative]::GetShellWindow() -ne [IntPtr]::Zero)
+        taskbarVisible = [HostedDesktopNative]::IsWindowVisible($bar); monitors = [HostedDesktopNative]::GetSystemMetrics(80)
+    }
+}
+function Assert-Ready($Observation) {
+    if (-not $Observation.interactive -or -not $Observation.nonzeroSession -or $Observation.remoteSession -or
+        -not $Observation.explorer -or -not $Observation.shell -or -not $Observation.taskbarVisible -or $Observation.monitors -ne 1) {
+        throw 'A normal local interactive Explorer desktop with one monitor and visible taskbar is required.'
+    }
+}
+function Find-SettingsWindow {
+    $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
+    foreach ($window in $windows) {
+        if ($window.Current.Name -ne 'Settings') { continue }
+        $process = (Get-Process -Id $window.Current.ProcessId -ErrorAction Stop).ProcessName
+        if ($process -in @('SystemSettings','ApplicationFrameHost')) { return $window }
+    }
+}
+function Open-SettingsControl([string]$Page, [string]$Id) {
+    Start-Process ('ms-settings:' + $Page) -WindowStyle Hidden
+    $key = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
+    for ($i = 0; $i -lt 25; $i++) {
+        Start-Sleep -Seconds 1
+        $window = Find-SettingsWindow
+        if (-not $window) { continue }
+        $control = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $key)
+        if ($control -and $control.Current.IsEnabled) { return $control }
+    }
+    throw 'Required supported Windows Settings control unavailable.'
+}
+function Set-DesktopScale([int]$DisplayPercent, [int]$TextPercent) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $box = Open-SettingsControl display 'SystemSettings_Display_Scaling_ItemSizeOverride_ComboBox'
+    $box.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 750
+    $window = Find-SettingsWindow
+    $choices = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $target = @($choices | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem -and $_.Current.Name -match ("^$DisplayPercent\s*%(?:\s*\(Recommended\))?$") })
+    if ($target.Count -ne 1) { throw 'Requested supported display percentage is not uniquely available.' }
+    $target[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 3
+    $slider = Open-SettingsControl easeofaccess-display 'SystemSettings_EaseOfAccess_Experience_TextScalingDesktop_Slider'
+    $range = $slider.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+    if ($TextPercent -lt $range.Current.Minimum -or $TextPercent -gt $range.Current.Maximum) { throw 'Requested text scale outside supported range.' }
+    if ($range.Current.Value -ne $TextPercent) {
+        $range.SetValue($TextPercent)
+        Start-Sleep -Seconds 1
+        $key = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'SystemSettings_EaseOfAccess_Experience_TextScalingDesktop_ButtonRemove')
+        $apply = (Find-SettingsWindow).FindFirst([Windows.Automation.TreeScope]::Descendants, $key)
+        if (-not $apply -or -not $apply.Current.IsEnabled -or $apply.Current.Name -ne 'Apply') { throw 'Text scale Apply control unavailable.' }
+        $apply.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    for ($i = 0; $i -lt 12; $i++) {
+        Start-Sleep -Seconds 2
+        $reading = Get-DesktopObservation
+        if ($reading.displayDpi -eq (96 * $DisplayPercent / 100) -and $reading.textPercent -eq $TextPercent) {
+            (Find-SettingsWindow).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+            return
+        }
+    }
+    throw 'Effective display or WinRT text scale did not reach the requested values.'
+}
+
+$before = Get-DesktopObservation
+Assert-Ready $before
+if ($before.displayDpi -ne 96 -or $before.textPercent -ne 100) { throw 'Fresh runner must begin at verified 100% display and text scale.' }
+$width = if ($Scale -eq 'Low') { 1366 } else { 1920 }
+$height = if ($Scale -eq 'Low') { 768 } else { 1080 }
+if ([HostedDesktopNative]::Resolution($width, $height, $true) -ne 0) { throw 'Requested physical resolution is not supported.' }
+New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+$report = [ordered]@{ status = 'failed'; phase = $Phase; scale = $Scale; before = $before; source = @{ repository = $TrustedRepository; head = $ReviewedHeadSha; run = $context.RunId; attempt = $context.RunAttempt; job = $context.Job }; os = [Environment]::OSVersion.Version.ToString(); architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
+$resolutionChanged = $false; $scaleChanged = $false; $appearanceChanged = $false
+$shell = $null; $icons = [IntPtr]::Zero; $wallpaper = $null; $stage = 'marker'
+try {
+    $marker = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$($context.RunId)-$($context.RunAttempt).marker"
+    $report.marker = Write-HostedMarker -Phase $Phase -Path $marker
+    $stage = 'resolution'
+    $resolutionChanged = $true
+    $code = [HostedDesktopNative]::Resolution($width, $height, $false)
+    if ($code -ne 0) { throw 'Physical display change failed.' }
+    Start-Sleep -Seconds 2
+    if ($Scale -eq 'High') { $stage = 'settings-scale'; $scaleChanged = $true; Set-DesktopScale 150 125 }
+    $stage = 'effective-measurement'
+    $after = Get-DesktopObservation
+    Assert-Ready $after
+    $dpi = if ($Scale -eq 'Low') { 96 } else { 144 }
+    $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
+    if ($after.width -ne $width -or $after.height -ne $height -or $after.displayDpi -ne $dpi -or $after.textPercent -ne $textPercent) { throw 'Requested physical/effective values were not observed.' }
+    $report.after = $after
+    $stage = 'clean-appearance'
+    $wallpaper = [HostedDesktopNative]::Wallpaper()
+    $icons = [HostedDesktopNative]::DesktopIcons()
+    if ($icons -eq [IntPtr]::Zero) { throw 'Cannot isolate the desktop icon view for a privacy-safe capture.' }
+    $iconsVisible = [HostedDesktopNative]::IsWindowVisible($icons)
+    $appearanceChanged = $true
+    [HostedDesktopNative]::Wallpaper('')
+    [HostedDesktopNative]::ShowWindow($icons, 0) | Out-Null
+    $shell = New-Object -ComObject Shell.Application
+    $shell.MinimizeAll()
+    Start-Sleep -Seconds 2
+    $stage = 'capture'
+    $name = "explorer-clean-$width`x$height-$($dpi * 100 / 96)-$textPercent.png"
+    $oldAwareness = [HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    if ($oldAwareness -eq [IntPtr]::Zero) { throw 'Physical-pixel capture awareness unavailable.' }
+    try {
+        $bitmap = [Drawing.Bitmap]::new($width, $height)
+        try {
+            $graphics = [Drawing.Graphics]::FromImage($bitmap)
+            try { $graphics.CopyFromScreen(0, 0, 0, 0, [Drawing.Size]::new($width, $height), [Drawing.CopyPixelOperation]::SourceCopy) }
+            finally { $graphics.Dispose() }
+            $bitmap.Save((Join-Path $OutputDirectory $name), [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $bitmap.Dispose() }
+    } finally { [HostedDesktopNative]::SetThreadDpiAwarenessContext($oldAwareness) | Out-Null }
+    $report.png = @{ path = $name; sha256 = (Get-FileHash -LiteralPath (Join-Path $OutputDirectory $name)).Hash; width = $width; height = $height; source = 'real CopyFromScreen, no compositing or redaction' }
+    $report.status = 'passed'
+} catch {
+    $report.failure = @{ stage = $stage; type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult }
+} finally {
+    try {
+        if ($appearanceChanged) {
+            [HostedDesktopNative]::Wallpaper($wallpaper)
+            [HostedDesktopNative]::ShowWindow($icons, $(if ($iconsVisible) { 5 } else { 0 })) | Out-Null
+            if ($shell) { $shell.UndoMinimizeAll() }
+        }
+        if ($scaleChanged) { Set-DesktopScale 100 100 }
+        if ($resolutionChanged -and [HostedDesktopNative]::Resolution($before.width, $before.height, $false) -ne 0) { throw 'Original resolution restore failed.' }
+        $restored = Get-DesktopObservation
+        $report.cleanup = @{ resolution = ($restored.width -eq $before.width -and $restored.height -eq $before.height); display = ($restored.displayDpi -eq $before.displayDpi); text = ($restored.textPercent -eq $before.textPercent); appearance = (-not $appearanceChanged -or ([HostedDesktopNative]::Wallpaper() -eq $wallpaper -and [HostedDesktopNative]::IsWindowVisible($icons) -eq $iconsVisible)); taskbar = $restored.taskbarVisible }
+        if ($report.cleanup.Values -contains $false) { throw 'Effective desktop restoration failed.' }
+    } catch { $report.status = 'failed'; $report.cleanupFailure = @{ type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult } }
+    $report.completedAt = [DateTime]::UtcNow.ToString('o')
+    $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json')
+}
+Write-Output ('HostedDesktopEvidence ' + (@{ status = $report.status; phase = $Phase; scale = $Scale; metadata = 'metadata.json' } | ConvertTo-Json -Compress))
+if ($report.status -ne 'passed') { throw 'Hosted desktop scenario failed; inspect sanitized metadata.json.' }
