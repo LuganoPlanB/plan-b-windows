@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CairoDesktop.FolderView.Tests" />
+    <InternalsVisibleTo Include="CairoDesktop.FolderView.Benchmarks" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Resources\dialogIconCairo.png" />
     <Resource Include="Resources\dialogIconError.png" />
     <Resource Include="Resources\dialogIconInformation.png" />

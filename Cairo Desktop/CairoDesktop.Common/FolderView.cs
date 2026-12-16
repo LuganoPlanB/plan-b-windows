@@ -17,14 +17,20 @@ namespace CairoDesktop.Common
 
         private readonly bool isDesktop;
         private readonly string path;
+        private readonly Func<string, DateTime> readDateModified;
         private readonly HashSet<ShellFile> observedFiles = new HashSet<ShellFile>();
         private int refreshPending;
 
         private readonly string PublicDesktopPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory,
             Environment.SpecialFolderOption.DoNotVerify);
 
-        public FolderView(ShellFolder location)
+        public FolderView(ShellFolder location) : this(location, ReadDateModified)
         {
+        }
+
+        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified)
+        {
+            this.readDateModified = readDateModified ?? throw new ArgumentNullException(nameof(readDateModified));
             isDesktop = location?.IsDesktop == true;
             path = location?.Path;
             
@@ -49,7 +55,7 @@ namespace CairoDesktop.Common
                 if (location.IsFileSystem)
                 {
                     // ShellFile has no DateModified property to use in SortDescriptions.
-                    cvs.CustomSort = new DateModifiedComparer();
+                    cvs.CustomSort = new DateModifiedComparer(readDateModified);
                 }
                 else
                 {
@@ -150,11 +156,34 @@ namespace CairoDesktop.Common
             return true;
         }
 
+        // Internal seam counts real timestamp reads and simulates unavailable paths in tests.
+        // The collection view invokes this reader on its owning thread.
+        internal static DateTime ReadDateModified(string itemPath)
+        {
+            // UTC preserves chronological order across daylight-saving transitions.
+            if (!string.IsNullOrEmpty(itemPath) && File.Exists(itemPath))
+            {
+                return File.GetLastWriteTimeUtc(itemPath);
+            }
+            else if (!string.IsNullOrEmpty(itemPath) && Directory.Exists(itemPath))
+            {
+                return Directory.GetLastWriteTimeUtc(itemPath);
+            }
+            return DateTime.MinValue;
+        }
+
         /// <summary>
         /// Sort filesystem items by current modification time, newest first, then by name.
         /// </summary>
         private class DateModifiedComparer : IComparer
         {
+            private readonly Func<string, DateTime> readDateModified;
+
+            public DateModifiedComparer(Func<string, DateTime> readDateModified)
+            {
+                this.readDateModified = readDateModified;
+            }
+
             public int Compare(object x, object y)
             {
                 if (ReferenceEquals(x, y))
@@ -192,16 +221,7 @@ namespace CairoDesktop.Common
             {
                 try
                 {
-                    // UTC preserves chronological order across daylight-saving transitions.
-                    // Do not retain dates between comparisons: a write can change the order.
-                    if (!string.IsNullOrEmpty(file.Path) && File.Exists(file.Path))
-                    {
-                        return File.GetLastWriteTimeUtc(file.Path);
-                    }
-                    else if (!string.IsNullOrEmpty(file.Path) && Directory.Exists(file.Path))
-                    {
-                        return Directory.GetLastWriteTimeUtc(file.Path);
-                    }
+                    return readDateModified(file.Path);
                 }
                 catch (IOException)
                 {
