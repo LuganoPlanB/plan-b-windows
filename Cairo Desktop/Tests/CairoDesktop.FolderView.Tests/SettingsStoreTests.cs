@@ -17,8 +17,8 @@ namespace CairoDesktop.FolderView.Tests
         {
             public int Size { get; set; } = 42;
             public string Theme { get; set; } = "Default";
-            public string[] DesktopOverlayHotKey { get; set; } = { "Win", "Shift", "D" };
-            public string[] CairoMenuHotKey { get; set; } = { "Win", "Shift", "Z" };
+            public string[] DesktopOverlayHotKey { get; set; } = new[] { "Win", "Shift", "D" };
+            public string[] CairoMenuHotKey { get; set; } = new[] { "Win", "Shift", "Z" };
         }
 
         [Theory]
