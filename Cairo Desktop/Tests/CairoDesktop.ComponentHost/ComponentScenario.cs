@@ -131,8 +131,9 @@ namespace CairoDesktop.Testing
             if (options["load-mode"] == "cold") grid.Children.Add(component);
             var inputGaps = new List<double>();
             long previousTick = Stopwatch.GetTimestamp();
+            TaskCompletionSource<bool> awaitedTick = null;
             var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
-            timer.Tick += (_, _) => { long now = Stopwatch.GetTimestamp(); inputGaps.Add((now - previousTick) * 1000.0 / Stopwatch.Frequency); previousTick = now; };
+            timer.Tick += (_, _) => { long now = Stopwatch.GetTimestamp(); inputGaps.Add((now - previousTick) * 1000.0 / Stopwatch.Frequency); previousTick = now; awaitedTick?.TrySetResult(true); };
             timer.Start();
             int exit = 1;
             var started = Stopwatch.StartNew();
@@ -190,14 +191,31 @@ namespace CairoDesktop.Testing
                     await Task.Delay(100);
                     inputGaps.Clear(); previousTick = Stopwatch.GetTimestamp();
                     var refresh = new List<double>();
+                    var inputProbes = new List<object>();
+                    report["refreshMilliseconds"] = refresh;
+                    report["inputProbes"] = inputProbes;
+                    report["inputGapsMilliseconds"] = inputGaps;
+                    report["inputObservationDeadlineMilliseconds"] = 30_000;
                     for (int sample = 0; sample < 3; sample++)
                     {
+                        var probeReceipt = new Dictionary<string, object> { ["sample"] = sample, ["queuedBeforeRefresh"] = true, ["delivered"] = false, ["timerTickDelivered"] = false };
+                        inputProbes.Add(probeReceipt);
+                        var inclusiveClock = Stopwatch.StartNew();
+                        awaitedTick = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var inputProbe = window.Dispatcher.InvokeAsync(() => inclusiveClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input);
                         long start = Stopwatch.GetTimestamp();
                         view.Refresh();
                         refresh.Add((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
-                        await Task.Delay(100);
+                        double inputLatency = await AwaitInput(inputProbe.Task, inclusiveClock);
+                        probeReceipt["delivered"] = true;
+                        probeReceipt["inclusiveLatencyMilliseconds"] = inputLatency;
+                        await AwaitInput(awaitedTick.Task, inclusiveClock);
+                        probeReceipt["timerTickDelivered"] = true;
+                        awaitedTick = null;
                         AssertOrder(items, expected);
                     }
+                    report["inputProbes"] = inputProbes;
+                    if (inputProbes.Count != 3) throw new InvalidOperationException("Missing input probe");
                     report["refreshMilliseconds"] = refresh;
                     if (inputGaps.Count == 0) throw new InvalidOperationException("Input observer did not run");
                     report["inputGapCount"] = inputGaps.Count;
@@ -287,6 +305,10 @@ namespace CairoDesktop.Testing
                 finally
                 {
                     timer.Stop();
+                    if (!report.ContainsKey("inputGapCount")) report["inputGapCount"] = inputGaps.Count;
+                    if (!report.ContainsKey("maximumInputGapMilliseconds")) report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
+                    report["sceneInputGapCount"] = inputGaps.Count;
+                    report["sceneMaximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     grid.Children.Clear();
                     (component as IDisposable)?.Dispose();
                     folder.Dispose();
@@ -386,6 +408,13 @@ namespace CairoDesktop.Testing
                 if (elapsed.Elapsed.TotalSeconds >= seconds) throw new TimeoutException();
                 await Task.Delay(interval);
             }
+        }
+
+        private static async Task<T> AwaitInput<T>(Task<T> operation, Stopwatch clock)
+        {
+            double remaining = 30_000 - clock.Elapsed.TotalMilliseconds;
+            if (remaining <= 0 || await Task.WhenAny(operation, Task.Delay(TimeSpan.FromMilliseconds(remaining))) != operation) throw new TimeoutException("Input observation deadline");
+            return await operation;
         }
 
         private static void Capture(Window window, string output, string name, int dpi, string resolution)

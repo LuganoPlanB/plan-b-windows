@@ -116,4 +116,8 @@ try {
     Measure-Surface
     Start-Sleep -Seconds 6
     Measure-Surface
+    $current = Get-DesktopObservation
+    Assert-HostedDesktopObservation $current -RequireClearDesktop
+    if ($current.displayDpi -ne 96 -or $current.textPercent -ne 100) { throw 'Fresh desktop at 96 DPI and 100 percent text required.' }
+    Write-Host 'Clean desktop at the start of the job. The main test will verify the desktop again before any changes.'
 } finally { $shell.UndoMinimizeAll() }
