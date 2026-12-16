@@ -1,0 +1,65 @@
+name: Windows draft checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, converted_to_draft]
+    branches: ['feat/sort-newest-first']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-windows-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  contracts:
+    name: Build, coverage and VM helper contracts
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test guest helper with fake VirtualBox responses
+        run: ./.github/scripts/Test-Guest.ps1
+      - name: Test build failure handling
+        run: ./.github/scripts/Test-Build.ps1
+      - name: Test scoped coverage policy
+        run: ./.github/scripts/Test-CoveragePolicyFixtures.ps1
+
+  verify:
+    name: Release matrix, tests, coverage and WPF
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216'
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build five profiles and verify both test targets
+        run: ./build.ps1 -Target Verify
+      - name: Render an off-screen WPF list bound to production FolderView
+        run: pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftFolderView.ps1
+      - name: Preserve test, coverage and off-screen evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-draft-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/runs/**
+            artifacts/draft-wpf/**
+          if-no-files-found: error
+          retention-days: 7
