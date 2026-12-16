@@ -20,6 +20,8 @@ namespace CairoDesktop.Common
         };
 
         private string _fileName;
+        private bool _canSave;
+        private readonly Func<T, bool> _validate;
 
         private T _settings;
         public T Settings
@@ -27,41 +29,35 @@ namespace CairoDesktop.Common
             get => _settings;
             set
             {
+                if (value == null) throw new ArgumentNullException(nameof(value));
                 _settings = value;
                 OnPropertyChanged();
                 SaveToFile();
             }
         }
 
-        public SettingsFile(string fileName, T defaultSettings)
+        public SettingsFile(string fileName, T defaultSettings) : this(fileName, defaultSettings, null) { }
+
+        public SettingsFile(string fileName, T defaultSettings, Func<T, bool> validate)
         {
             _fileName = fileName;
             _settings = defaultSettings;
+            _validate = validate;
 
-            if (!LoadFromFile())
-            {
-                ShellLogger.Info("SettingsFile: Using default settings");
-            }
+            LoadFromFile();
         }
 
-        private bool LoadFromFile()
+        private void LoadFromFile()
         {
-            try
-            {
-                string jsonString = File.ReadAllText(_fileName);
-                _settings = JsonSerializer.Deserialize<T>(jsonString);
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                ShellLogger.Error($"SettingsFile: Error loading settings file: {ex.Message}");
-                return false;
-            }
+            var store = new SettingsStore<T>(_fileName, _settings, _validate);
+            _settings = store.Value;
+            _canSave = store.CanSave;
+            ShellLogger.Info($"SettingsFile: {store.Diagnostic}");
         }
 
         private void SaveToFile()
         {
+            if (!_canSave) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_fileName));
