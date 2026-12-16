@@ -31,7 +31,7 @@ jobs:
       - name: Test guest helper with fake VirtualBox responses
         run: ./.github/scripts/Test-Guest.ps1
       - name: Test build failure handling
-        run: ./.github/scripts/Test-Build.ps1
+        run: pwsh -NoProfile -File ./.github/scripts/Test-Build.ps1
       - name: Test scoped coverage policy
         run: ./.github/scripts/Test-CoveragePolicyFixtures.ps1
 
