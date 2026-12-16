@@ -82,4 +82,18 @@ public static class HostedDesktopNative
             return true;
         } finally { SetThreadDpiAwarenessContext(old); }
     }
+    public static bool WindowUnoccluded(IntPtr window)
+    {
+        IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (old == IntPtr.Zero) return false;
+        try {
+            Rect rect;
+            if (!IsWindowVisible(window) || !GetWindowRect(window, out rect)) return false;
+            foreach (int x in new int[] { 1, 4, 7 }) foreach (int y in new int[] { 1, 4, 7 }) {
+                Point point = new Point(); point.x = rect.left + (rect.right - rect.left) * x / 8; point.y = rect.top + (rect.bottom - rect.top) * y / 8;
+                if (GetAncestor(WindowFromPoint(point), 2) != window) return false;
+            }
+            return true;
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
 }

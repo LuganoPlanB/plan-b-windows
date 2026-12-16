@@ -6,6 +6,9 @@ function Assert-HostedDesktopContext {
     if (-not $Context.Windows -or $Context.Actions -ne 'true' -or $Context.RunnerEnvironment -ne 'github-hosted' -or $Context.RunnerOS -ne 'Windows') {
         throw 'System actions require an ephemeral GitHub-hosted Windows job.'
     }
+    if ($Context.RunnerArchitecture -ne 'X64' -or $Context.ProcessArchitecture -ne 'X64' -or $Context.ImageOS -ne 'win22') {
+        throw 'Desktop system checks require the GitHub-hosted Windows Server 2022 AMD64 image.'
+    }
     if ($TrustedRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or
         $Context.Repository -ne $TrustedRepository -or $Context.HeadRepository -ne $TrustedRepository -or $Context.BaseRepository -ne $TrustedRepository) {
         throw 'Repository trust checks failed.'

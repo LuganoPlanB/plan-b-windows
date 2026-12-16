@@ -9,7 +9,10 @@ param(
     [Parameter(Mandatory)][string]$ApprovedHeadRef,
     [Parameter(Mandatory)][string]$ApprovedBaseRef,
     [switch]$ReviewedSystemTest,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [string]$ComponentHost,
+    [string]$BeforeBin,
+    [string]$AfterBin
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -30,9 +33,14 @@ $context = @{
     EventName = $env:GITHUB_EVENT_NAME; Draft = $event.pull_request.draft; HeadSha = $event.pull_request.head.sha
     CheckoutSha = $head; RunId = $env:GITHUB_RUN_ID; RunAttempt = $env:GITHUB_RUN_ATTEMPT; Job = $env:GITHUB_JOB
     ImageOS = $env:ImageOS; ImageVersion = $env:ImageVersion
+    RunnerArchitecture = $env:RUNNER_ARCH; ProcessArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
+if ($ComponentHost -or $BeforeBin -or $AfterBin) {
+    if (-not $ComponentHost -or -not $BeforeBin -or -not $AfterBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $BeforeBin 'CairoDesktop.dll') -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Component mode requires a compiled host and both reviewed production binary directories.' }
+}
 $winPs = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
 if (-not (Test-Path -LiteralPath $winPs -PathType Leaf)) { throw 'Windows PowerShell is required for effective WinRT text measurement.' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $env:GITHUB_WORKSPACE "artifacts/hosted-desktop/$Scale-$Phase" }
@@ -156,6 +164,27 @@ try {
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
     $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
+    if ($ComponentHost) {
+        $stage = 'components'
+        $report.components = @()
+        foreach ($variant in @('before','after')) {
+            $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
+            foreach ($component in @('DesktopIcons','StacksScroller')) {
+                $componentOutput = Join-Path $OutputDirectory "components/$variant-$component"
+                $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
+                    '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,
+                    '--component',$component,'--variant',$variant,'--binary-directory',$binaries,'--output-directory',$componentOutput,
+                    '--expected-dpi',"$dpi",'--resolution',"$width`x$height")
+                & dotnet @arguments
+                if ($LASTEXITCODE -ne 0) { throw 'Controlled component host failed; inspect its bounded diagnostic JSON.' }
+                $metadata = Join-Path $componentOutput "$component-$variant-$width`x$height.json"
+                $componentReport = Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json
+                if ($componentReport.status -ne 'passed') { throw 'Controlled component outcome failed.' }
+                $report.components += @{ variant=$variant; component=$component; metadata=[IO.Path]::GetRelativePath($OutputDirectory,$metadata).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $metadata).Hash }
+                Wait-DesktopObservation $width $height $dpi $textPercent | Out-Null
+            }
+        }
+    }
     $stage = 'clean-appearance'
     Start-Sleep -Seconds 2
     $stage = 'capture'

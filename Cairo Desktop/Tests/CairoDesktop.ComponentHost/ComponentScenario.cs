@@ -1,0 +1,319 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CairoDesktop.Application.Interfaces;
+using CairoDesktop.Application.Structs;
+using CairoDesktop.Common;
+using CairoDesktop.DynamicDesktop;
+using CairoDesktop.DynamicDesktop.Services;
+using CairoDesktop.MenuBar;
+using ManagedShell.ShellFolders;
+using WpfApplication = System.Windows.Application;
+
+namespace CairoDesktop.Testing
+{
+    internal static class ComponentScenario
+    {
+        private static readonly DateTime Epoch = new DateTime(2025, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+        private static readonly Dictionary<string, object> report = new Dictionary<string, object>();
+        private static readonly List<object> images = new List<object>();
+        private static string stage = "setup";
+
+        internal static int Run(Dictionary<string, string> options)
+        {
+            try { return RunCore(options); }
+            catch (Exception error)
+            {
+                report["status"] = "failed";
+                report["failure"] = Failure(error);
+                SaveReport(options);
+                WpfApplication.Current?.Shutdown(1);
+                return 1;
+            }
+        }
+
+        private static object Failure(Exception error)
+        {
+            while (error.InnerException != null) error = error.InnerException;
+            MethodBase method = new StackTrace(error, false).GetFrame(0)?.GetMethod();
+            string key = (error as ResourceReferenceKeyNotFoundException)?.Key as string;
+            if (key != null && !System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9_.]{1,80}$")) key = null;
+            return new { stage, type = error.GetType().FullName, hresult = error.HResult, location = method?.DeclaringType?.FullName + "." + method?.Name, resourceKey = key };
+        }
+
+        private static void SaveReport(Dictionary<string, string> options)
+        {
+            string name = options["component"] + "-" + options["variant"] + "-" + options["resolution"] + ".json";
+            using var stream = new FileStream(Path.Combine(options["output-directory"], name), FileMode.CreateNew);
+            JsonSerializer.Serialize(stream, report, new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        private static int RunCore(Dictionary<string, string> options)
+        {
+            string output = Path.GetFullPath(options["output-directory"]);
+            Directory.CreateDirectory(output);
+            string fixtures = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-" + Guid.NewGuid().ToString("N"));
+            string[] expected = CreateFixtures(fixtures, 1000);
+            stage = "settings";
+            string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+            if (File.Exists(config)) throw new InvalidOperationException("Existing application profile");
+            var settings = new Settings();
+            typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
+            typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
+            settings.DesktopDirectory = fixtures;
+            settings.EnableDynamicDesktop = false;
+            settings.FoldersOpenDesktopOverlay = false;
+            settings.ShowStacksRemovableDrives = false;
+            var app = new WpfApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            stage = "theme-Cairo.xaml";
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
+            var area = SystemParameters.WorkArea;
+            var window = new Window { Title = "Cairo component check", ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = area.Left + 24, Top = area.Top + 24,
+                Width = Math.Min(1100, area.Width - 48), Height = Math.Min(600, area.Height - 48), Background = (Brush)app.Resources["MenuBackgroundGradient"] };
+            var grid = new Grid { Margin = new Thickness(12) };
+            window.Content = grid;
+            ShellFolder folder = null;
+            NavigationManager navigation = null;
+            FrameworkElement component;
+            ItemsControl items;
+            stage = "construct-" + options["component"];
+            if (options["component"] == "DesktopIcons")
+            {
+                navigation = new NavigationManager();
+                var manager = (DesktopManager)RuntimeHelpers.GetUninitializedObject(typeof(DesktopManager));
+                typeof(DesktopManager).GetProperty(nameof(DesktopManager.NavigationManager)).SetValue(manager, navigation);
+                var desktop = new DesktopIcons(manager, new NoCommands(), settings);
+                typeof(DesktopManager).GetProperty(nameof(DesktopManager.DesktopIconsControl)).SetValue(manager, desktop);
+                component = desktop;
+                folder = desktop.Location;
+                items = (ItemsControl)desktop.FindName("IconsControl");
+            }
+            else
+            {
+                folder = new ShellFolder(fixtures, IntPtr.Zero, true, false);
+                var stacks = new StacksScroller { DataContext = folder, VerticalAlignment = VerticalAlignment.Top };
+                component = stacks;
+                items = (ItemsControl)stacks.FindName("Scroller");
+            }
+            grid.Children.Add(component);
+            var inputGaps = new List<double>();
+            long previousTick = Stopwatch.GetTimestamp();
+            var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
+            timer.Tick += (_, _) => { long now = Stopwatch.GetTimestamp(); inputGaps.Add((now - previousTick) * 1000.0 / Stopwatch.Frequency); previousTick = now; };
+            timer.Start();
+            int exit = 1;
+            var started = Stopwatch.StartNew();
+            report["component"] = options["component"];
+            report["variant"] = options["variant"];
+            report["theme"] = "pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml";
+            report["binarySha256"] = new[] { "CairoDesktop.dll", "CairoDesktop.Common.dll", "CairoDesktop.DynamicDesktop.dll", "CairoDesktop.MenuBar.dll", "ManagedShell.ShellFolders.dll" }.ToDictionary(name => name, name => Hash(File.ReadAllBytes(Path.Combine(options["binary-directory"], name))));
+            report["inputHash"] = Hash(Encoding.UTF8.GetBytes(string.Join("\n", Directory.GetFiles(fixtures).OrderBy(Path.GetFileName).Select(path => Path.GetFileName(path) + "\t" + File.GetLastWriteTimeUtc(path).Ticks))));
+            window.Loaded += async (_, _) =>
+            {
+                try
+                {
+                    stage = "ready";
+                    await WaitFor(() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null, 90);
+                    report["readyMilliseconds"] = started.Elapsed.TotalMilliseconds;
+                    window.Activate();
+                    AssertOrder(items, expected);
+                    ScrollViewer scroll = Find<ScrollViewer>(items) ?? throw new InvalidOperationException("Scroll viewer");
+                    bool desktop = options["component"] == "DesktopIcons";
+                    stage = "layout";
+                    var layout = ReadLayout(items, scroll, desktop);
+                    report["layout"] = layout;
+                    if (!(bool)layout["horizontal"] || !(bool)layout["labelsInsideIcons"]) throw new InvalidOperationException("Component layout");
+                    stage = "refresh";
+                    var view = (System.ComponentModel.ICollectionView)items.ItemsSource;
+                    view.Refresh();
+                    await Task.Delay(100);
+                    inputGaps.Clear(); previousTick = Stopwatch.GetTimestamp();
+                    var refresh = new List<double>();
+                    for (int sample = 0; sample < 3; sample++)
+                    {
+                        long start = Stopwatch.GetTimestamp();
+                        view.Refresh();
+                        refresh.Add((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
+                        await Task.Delay(100);
+                        AssertOrder(items, expected);
+                    }
+                    report["refreshMilliseconds"] = refresh;
+                    if (inputGaps.Count == 0) throw new InvalidOperationException("Input observer did not run");
+                    report["inputGapCount"] = inputGaps.Count;
+                    report["inputGapsMilliseconds"] = inputGaps.ToArray();
+                    report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
+                    stage = "ordered-capture";
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture));
+                    stage = "scroll";
+                    FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
+                    Point before = tracked.PointToScreen(new Point());
+                    double initialOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
+                    var wheelClock = Stopwatch.StartNew();
+                    items.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+                    double nextInputTurn = await window.Dispatcher.InvokeAsync(() => wheelClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input);
+                    await WaitFor(() => (desktop ? scroll.VerticalOffset : scroll.HorizontalOffset) > initialOffset, 5, 10);
+                    double movementMilliseconds = wheelClock.Elapsed.TotalMilliseconds;
+                    window.UpdateLayout();
+                    tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
+                    Point after = tracked.PointToScreen(new Point());
+                    double finalOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
+                    bool moved = finalOffset > initialOffset && (desktop ? after.Y < before.Y : after.X < before.X);
+                    report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
+                    if (!moved) throw new InvalidOperationException("Actual scroll movement");
+                    AssertOrder(items, expected);
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture));
+                    stage = "reload";
+                    object oldSource = items.ItemsSource;
+                    object selection = null;
+                    if (items is ListView list) { list.SelectedIndex = 3; selection = list.SelectedItem; }
+                    grid.Children.Remove(component);
+                    await Task.Delay(100);
+                    grid.Children.Add(component);
+                    await WaitFor(() => component.IsLoaded && items.Items.Count == expected.Length, 10);
+                    await Task.Delay(100);
+                    bool reload = desktop ? ReferenceEquals(oldSource, items.ItemsSource) : ReferenceEquals(selection, ((ListView)items).SelectedItem) && scroll.HorizontalOffset == finalOffset;
+                    bool settingsReload = true;
+                    if (component is DesktopIcons icons)
+                    {
+                        settings.DesktopLabelPosition = 1;
+                        await Task.Delay(50);
+                        settingsReload = ((DockPanel)icons.FindName("panel")).Margin.Left == 0;
+                        settings.DesktopLabelPosition = 0;
+                    }
+                    report["lifecycle"] = new { reload, settingsReload };
+                    if (options["variant"] == "after" && (!reload || !settingsReload)) throw new InvalidOperationException("Reload lifecycle");
+                    report["status"] = "passed";
+                    exit = 0;
+                }
+                catch (Exception error) { report["status"] = "failed"; report["failure"] = Failure(error); }
+                finally
+                {
+                    timer.Stop();
+                    grid.Children.Clear();
+                    (component as IDisposable)?.Dispose();
+                    folder.Dispose();
+                    navigation?.Dispose();
+                    report["images"] = images;
+                    report["completedUtc"] = DateTime.UtcNow;
+                    SaveReport(options);
+                    window.Close();
+                    app.Shutdown(exit);
+                }
+            };
+            app.Run(window);
+            return exit;
+        }
+
+        private static string[] CreateFixtures(string root, int count)
+        {
+            Directory.CreateDirectory(root);
+            var random = new Random(314159 + count);
+            var paths = new List<string>();
+            for (int index = 0; index < count; index++)
+            {
+                string path = Path.Combine(root, "file" + index.ToString("D4", CultureInfo.InvariantCulture) + ".txt");
+                using (var stream = new FileStream(path, FileMode.CreateNew)) stream.WriteByte(1);
+                File.SetLastWriteTimeUtc(path, Epoch.AddSeconds(random.Next(count / 4)));
+                paths.Add(path);
+            }
+            return paths.OrderByDescending(File.GetLastWriteTimeUtc).ThenBy(Path.GetFileName, StringComparer.InvariantCultureIgnoreCase).ToArray();
+        }
+
+        private static void AssertOrder(ItemsControl items, string[] expected)
+        {
+            if (!items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(expected)) throw new InvalidOperationException("Exact displayed order");
+        }
+
+        private static Dictionary<string, object> ReadLayout(ItemsControl items, ScrollViewer scroll, bool desktop)
+        {
+            var panel = desktop ? (Panel)Find<WrapPanel>(items) : Find<System.Windows.Controls.VirtualizingStackPanel>(items);
+            bool horizontal = desktop ? ((WrapPanel)panel).Orientation == Orientation.Horizontal : ((VirtualizingStackPanel)panel).Orientation == Orientation.Horizontal;
+            horizontal &= panel.FlowDirection == FlowDirection.LeftToRight;
+            var rows = new List<object>();
+            var points = new List<Point>();
+            bool labelsInside = true;
+            for (int index = 0; index < Math.Min(40, items.Items.Count); index++)
+            {
+                if (!(items.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement container)) continue;
+                Icon icon = Find<Icon>(container);
+                if (icon?.File == null) continue;
+                Point point = icon.PointToScreen(new Point());
+                points.Add(point);
+                var label = (TextBlock)icon.FindName("txtFilename");
+                Rect bounds = label.TransformToAncestor(icon).TransformBounds(new Rect(0, 0, label.ActualWidth, label.ActualHeight));
+                labelsInside &= bounds.Left >= -0.5 && bounds.Top >= -0.5 && bounds.Right <= icon.ActualWidth + 0.5 && bounds.Bottom <= icon.ActualHeight + 0.5;
+                rows.Add(new { index, name = Path.GetFileName(icon.File.Path), x = point.X, y = point.Y, width = icon.ActualWidth, height = icon.ActualHeight });
+            }
+            horizontal &= points.Count >= 2 && points[1].X > points[0].X && Math.Abs(points[1].Y - points[0].Y) < 1;
+            return new Dictionary<string, object> { ["horizontal"] = horizontal, ["labelsInsideIcons"] = labelsInside, ["rows"] = rows, ["viewportWidth"] = scroll.ActualWidth, ["viewportHeight"] = scroll.ActualHeight };
+        }
+
+        private static T Find<T>(DependencyObject root) where T : DependencyObject
+        {
+            if (root == null) return null;
+            if (root is T found) return found;
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            {
+                T child = Find<T>(VisualTreeHelper.GetChild(root, index));
+                if (child != null) return child;
+            }
+            return null;
+        }
+
+        private static async Task WaitFor(Func<bool> condition, int seconds, int interval = 100)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!condition())
+            {
+                if (elapsed.Elapsed.TotalSeconds >= seconds) throw new TimeoutException();
+                await Task.Delay(interval);
+            }
+        }
+
+        private static void Capture(Window window, string output, string name, int dpi)
+        {
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            if (HostedDesktopNative.GetDpiForWindow(handle) != dpi || !HostedDesktopNative.TaskbarUnoccluded() || !HostedDesktopNative.WindowUnoccluded(handle)) throw new InvalidOperationException("Unoccluded component capture");
+            var mode = HostedDesktopNative.Current();
+            IntPtr awareness = HostedDesktopNative.SetThreadDpiAwarenessContext(new IntPtr(-4));
+            if (awareness == IntPtr.Zero) throw new InvalidOperationException("Capture awareness");
+            try
+            {
+                using var bitmap = new System.Drawing.Bitmap((int)mode.w, (int)mode.h);
+                using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+                graphics.CopyFromScreen(0, 0, 0, 0, new System.Drawing.Size((int)mode.w, (int)mode.h), System.Drawing.CopyPixelOperation.SourceCopy);
+                using var stream = new FileStream(Path.Combine(output, name), FileMode.CreateNew);
+                bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            }
+            finally { HostedDesktopNative.SetThreadDpiAwarenessContext(awareness); }
+            images.Add(new { path = name, sha256 = Hash(File.ReadAllBytes(Path.Combine(output, name))), width = mode.w, height = mode.h, taskbarUnoccluded = true, hostUnoccluded = true });
+        }
+
+        private static string Hash(byte[] bytes) { return Convert.ToHexString(SHA256.HashData(bytes)); }
+
+        private sealed class NoCommands : ICommandService
+        {
+            public IReadOnlyCollection<ICairoCommandInfo> Commands => Array.Empty<ICairoCommandInfo>();
+            public event EventHandler<CommandInvokedEventArgs> CommandInvoked { add { } remove { } }
+            public bool InvokeCommand(string identifier, params (string name, object value)[] parameters) { throw new InvalidOperationException("Commands disabled in component host"); }
+            public void Start() { }
+            public void Dispose() { }
+        }
+    }
+}

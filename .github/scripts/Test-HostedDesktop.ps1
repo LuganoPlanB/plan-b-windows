@@ -17,8 +17,11 @@ function Check([string]$Name, [scriptblock]$Action, [switch]$Reject) {
 }
 $sha = 'a' * 40
 $approved = @{ TrustedRepository='trusted/reviewed'; ReviewedHeadSha=$sha; ApprovedPullRequest=7; ApprovedHeadRef='ci/reviewed'; ApprovedBaseRef='base-reviewed'; ReviewedSystemTest=$true }
-$context = @{ Windows=$true; Actions='true'; RunnerEnvironment='github-hosted'; RunnerOS='Windows'; Repository='trusted/reviewed'; HeadRepository='trusted/reviewed'; BaseRepository='trusted/reviewed'; EventName='pull_request'; Draft=$true; PullRequest=7; HeadRef='ci/reviewed'; BaseRef='base-reviewed'; HeadSha=$sha; CheckoutSha=$sha; RunId='123'; RunAttempt='1'; Job='desktop'; ImageOS='win22'; ImageVersion='20261201'; ToolsReady=$true }
+$context = @{ Windows=$true; Actions='true'; RunnerEnvironment='github-hosted'; RunnerOS='Windows'; RunnerArchitecture='X64'; ProcessArchitecture='X64'; Repository='trusted/reviewed'; HeadRepository='trusted/reviewed'; BaseRepository='trusted/reviewed'; EventName='pull_request'; Draft=$true; PullRequest=7; HeadRef='ci/reviewed'; BaseRef='base-reviewed'; HeadSha=$sha; CheckoutSha=$sha; RunId='123'; RunAttempt='1'; Job='desktop'; ImageOS='win22'; ImageVersion='20261201'; ToolsReady=$true }
 Check 'reviewed hosted context' { Assert-HostedDesktopContext -Context $context @approved }
+foreach ($key in @('RunnerArchitecture','ProcessArchitecture','ImageOS')) {
+    Check "image contract rejects $key" { $copy=$context.Clone();$copy[$key]='unsupported';Assert-HostedDesktopContext -Context $copy @approved } -Reject
+}
 Check 'explicit review required' { $argsCopy=$approved.Clone();$argsCopy.ReviewedSystemTest=$false;Assert-HostedDesktopContext -Context $context @argsCopy } -Reject
 foreach ($pair in @(@('Windows',$false),@('Actions','false'),@('RunnerEnvironment','self-hosted'),@('RunnerOS','Linux'),@('Repository','other/repo'),@('HeadRepository','other/repo'),@('BaseRepository','other/repo'),@('EventName','pull_request_target'),@('Draft',$false),@('PullRequest',8),@('HeadRef','other'),@('BaseRef','other'),@('HeadSha',('b'*40)),@('CheckoutSha',('b'*40)),@('RunId','bad'),@('RunAttempt','bad'),@('Job',''),@('ImageOS',''),@('ImageVersion',''),@('ToolsReady',$false))) {
     $key=$pair[0];$value=$pair[1]
