@@ -71,6 +71,7 @@ namespace CairoDesktop.Testing
             foreach (string path in new[] { output, binaries })
                 for (string ancestor = path; !string.IsNullOrEmpty(ancestor); ancestor = Path.GetDirectoryName(ancestor))
                     if ((Directory.Exists(ancestor) || File.Exists(ancestor)) && (File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Linked path");
+            if (File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json"))) throw new InvalidOperationException("Existing application profile");
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

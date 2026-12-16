@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -33,6 +34,7 @@ namespace CairoDesktop.Testing
         private static readonly Dictionary<string, object> report = new Dictionary<string, object>();
         private static readonly List<object> images = new List<object>();
         private static string stage = "setup";
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<object> eventFaults = new System.Collections.Concurrent.ConcurrentQueue<object>();
 
         internal static int Run(Dictionary<string, string> options)
         {
@@ -80,6 +82,13 @@ namespace CairoDesktop.Testing
             settings.FoldersOpenDesktopOverlay = false;
             settings.ShowStacksRemovableDrives = false;
             var app = new WpfApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
+            TaskScheduler.UnobservedTaskException += (_, args) =>
+            {
+                Exception error = args.Exception.GetBaseException();
+                eventFaults.Enqueue(new { type = error.GetType().FullName, hresult = error.HResult });
+                args.SetObserved();
+            };
             stage = "theme-Cairo.xaml";
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
             var area = SystemParameters.WorkArea;
@@ -96,12 +105,15 @@ namespace CairoDesktop.Testing
             if (options["component"] == "DesktopIcons")
             {
                 navigation = new NavigationManager();
+                navigation.NavigateTo(fixtures);
+                if (!SamePath(navigation.CurrentItem.Path, fixtures)) throw new InvalidOperationException("Navigation fixture guard");
                 var manager = (DesktopManager)RuntimeHelpers.GetUninitializedObject(typeof(DesktopManager));
                 typeof(DesktopManager).GetProperty(nameof(DesktopManager.NavigationManager)).SetValue(manager, navigation);
                 var desktop = new DesktopIcons(manager, new NoCommands(), settings);
                 typeof(DesktopManager).GetProperty(nameof(DesktopManager.DesktopIconsControl)).SetValue(manager, desktop);
                 component = desktop;
                 folder = desktop.Location;
+                if (!SamePath(folder.Path, fixtures)) throw new InvalidOperationException("Desktop fixture guard");
                 items = (ItemsControl)desktop.FindName("IconsControl");
             }
             else
@@ -129,7 +141,18 @@ namespace CairoDesktop.Testing
                 try
                 {
                     stage = "ready";
-                    await WaitFor(() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null, 90);
+                    var readiness = new List<object>();
+                    var readyClock = Stopwatch.StartNew();
+                    bool Ready() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null;
+                    while (!Ready())
+                    {
+                        if (readiness.Count < 20) readiness.Add(Readiness(folder, component, items, fixtures));
+                        report["readinessSamples"] = readiness;
+                        report["lastReadiness"] = Readiness(folder, component, items, fixtures);
+                        if (readyClock.Elapsed.TotalSeconds >= 90) throw new TimeoutException();
+                        await Task.Delay(1000);
+                    }
+                    report["lastReadiness"] = Readiness(folder, component, items, fixtures);
                     report["readyMilliseconds"] = started.Elapsed.TotalMilliseconds;
                     window.Activate();
                     AssertOrder(items, expected);
@@ -159,7 +182,7 @@ namespace CairoDesktop.Testing
                     report["inputGapsMilliseconds"] = inputGaps.ToArray();
                     report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     stage = "ordered-capture";
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture));
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "scroll";
                     FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point before = tracked.PointToScreen(new Point());
@@ -177,7 +200,7 @@ namespace CairoDesktop.Testing
                     report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture));
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "reload";
                     object oldSource = items.ItemsSource;
                     object selection = null;
@@ -187,7 +210,8 @@ namespace CairoDesktop.Testing
                     grid.Children.Add(component);
                     await WaitFor(() => component.IsLoaded && items.Items.Count == expected.Length, 10);
                     await Task.Delay(100);
-                    bool reload = desktop ? ReferenceEquals(oldSource, items.ItemsSource) : ReferenceEquals(selection, ((ListView)items).SelectedItem) && scroll.HorizontalOffset == finalOffset;
+                    ScrollViewer reloadedScroll = Find<ScrollViewer>(items);
+                    bool reload = desktop ? ReferenceEquals(oldSource, items.ItemsSource) : ReferenceEquals(selection, ((ListView)items).SelectedItem) && reloadedScroll != null && Math.Abs(reloadedScroll.HorizontalOffset - finalOffset) < 0.01;
                     bool settingsReload = true;
                     if (component is DesktopIcons icons)
                     {
@@ -210,6 +234,7 @@ namespace CairoDesktop.Testing
                     folder.Dispose();
                     navigation?.Dispose();
                     report["images"] = images;
+                    report["eventFaults"] = eventFaults.ToArray();
                     report["completedUtc"] = DateTime.UtcNow;
                     SaveReport(options);
                     window.Close();
@@ -238,6 +263,24 @@ namespace CairoDesktop.Testing
         private static void AssertOrder(ItemsControl items, string[] expected)
         {
             if (!items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(expected)) throw new InvalidOperationException("Exact displayed order");
+        }
+
+        private static bool SamePath(string first, string second)
+        {
+            return !string.IsNullOrEmpty(first) && string.Equals(Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static object Readiness(ShellFolder folder, FrameworkElement component, ItemsControl items, string fixtures)
+        {
+            DependencyObject container = items.ItemContainerGenerator.ContainerFromIndex(0);
+            Icon icon = Find<Icon>(container);
+            return new { elapsedUtc = DateTime.UtcNow, folderMatchesFixtures = SamePath(folder.Path, fixtures), folder.IsFileSystem, folder.IsDesktop,
+                folderLoaded = folder.GetType().GetProperty("Loaded")?.GetValue(folder), sourceCount = folder.Files.Count, itemsCount = items.Items.Count,
+                viewCount = (items.ItemsSource as System.Windows.Data.CollectionView)?.Count, generator = items.ItemContainerGenerator.Status.ToString(),
+                componentLoaded = component.IsLoaded, componentVisible = component.IsVisible, componentWidth = component.ActualWidth, componentHeight = component.ActualHeight,
+                itemsLoaded = items.IsLoaded, itemsVisible = items.IsVisible, itemsWidth = items.ActualWidth, itemsHeight = items.ActualHeight,
+                containerPresent = container != null, iconPresent = icon != null, iconLoaded = icon?.IsLoaded, filePresent = icon?.File != null,
+                synchronizationContext = SynchronizationContext.Current?.GetType().FullName, apartment = Thread.CurrentThread.GetApartmentState().ToString(), eventFaultCount = eventFaults.Count };
         }
 
         private static Dictionary<string, object> ReadLayout(ItemsControl items, ScrollViewer scroll, bool desktop)
@@ -286,11 +329,12 @@ namespace CairoDesktop.Testing
             }
         }
 
-        private static void Capture(Window window, string output, string name, int dpi)
+        private static void Capture(Window window, string output, string name, int dpi, string resolution)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (HostedDesktopNative.GetDpiForWindow(handle) != dpi || !HostedDesktopNative.TaskbarUnoccluded() || !HostedDesktopNative.WindowUnoccluded(handle)) throw new InvalidOperationException("Unoccluded component capture");
             var mode = HostedDesktopNative.Current();
+            if (mode.w + "x" + mode.h != resolution) throw new InvalidOperationException("Physical resolution");
             IntPtr awareness = HostedDesktopNative.SetThreadDpiAwarenessContext(new IntPtr(-4));
             if (awareness == IntPtr.Zero) throw new InvalidOperationException("Capture awareness");
             try
