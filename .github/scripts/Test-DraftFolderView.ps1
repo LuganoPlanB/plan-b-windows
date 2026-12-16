@@ -1,13 +1,33 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([string]$ArtifactsDirectory = 'artifacts')
+param(
+    [string]$ArtifactsDirectory = 'artifacts',
+    [ValidateSet('x64', 'arm64')][string]$Profile = 'x64'
+)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Run this WPF check in a Windows STA.' }
 $artifacts = [IO.Path]::GetFullPath($ArtifactsDirectory)
-$bin = Join-Path $artifacts 'tests/CairoDesktop.FolderView.Tests/bin/CairoDesktop.FolderView.Tests/release_net10.0-windows'
+$arch = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
+$osArch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+if ($arch -ne $Profile -or $osArch -ne $Profile) { throw "Expected native $Profile. OS $osArch, PowerShell $arch." }
+$bin = Join-Path $artifacts "build/$Profile/bin/Cairo Desktop/release_net10.0-windows_win-$Profile"
+$machine = if ($Profile -eq 'arm64') { 'Arm64' } else { 'Amd64' }
+foreach ($file in 'CairoDesktop.exe','CairoDesktop.Common.dll') {
+    $stream = [IO.File]::OpenRead((Join-Path $bin $file))
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            $actual = $pe.PEHeaders.CoffHeader.Machine.ToString()
+            if ($actual -ne $machine) { throw "$file is $actual, expected $machine." }
+        } finally { $pe.Dispose() }
+    } finally { $stream.Dispose() }
+}
 Add-Type -AssemblyName PresentationFramework, System.Windows.Forms
 foreach ($lib in 'ManagedShell.Interop.dll','ManagedShell.Common.dll','ManagedShell.ShellFolders.dll','CairoDesktop.Common.dll') {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $bin $lib))
+}
+if ([CairoDesktop.Common.FolderView].Assembly.Location -ne (Join-Path $bin 'CairoDesktop.Common.dll')) {
+    throw 'Production folder assembly did not load from the requested profile.'
 }
 $fixture = Join-Path $artifacts ('draft-fixture-' + [guid]::NewGuid().ToString('N'))
 $out = Join-Path $artifacts 'draft-wpf'
@@ -53,6 +73,7 @@ try {
     $stream = [IO.File]::Create((Join-Path $out 'folder-list.png'))
     try { $encoder.Save($stream) } finally { $stream.Dispose() }
     $details = [ordered]@{
+        processArchitecture=$arch; osArchitecture=$osArch; productionMachine=$machine
         target='net10.0-windows'; surface='Off-screen WPF ListBox bound to production FolderView'
         orderChecks=$names.Count; first=$names[0]; last=$names[-1]
         managedShell=[ManagedShell.ShellFolders.ShellFolder].Assembly.GetName().Version.ToString()

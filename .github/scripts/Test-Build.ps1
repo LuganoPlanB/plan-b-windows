@@ -110,5 +110,11 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     }
     $checks += @{ scenario = $case; exit = $code; expectedFailure = $summary.error; log = $log; summary = $summaries[0].FullName }
 }
+if ($checks.Count -ne $expectations.Count -or
+    (Compare-Object @($expectations.Keys | Sort-Object) @($checks.scenario | Sort-Object))) {
+    throw 'The build contract suite did not complete every expected case.'
+}
 $checks | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $run 'summary.json')
 Write-Host "Build contracts: $($checks.Count) passed. Evidence: $run/summary.json"
+# Expected failing children must not determine the aggregate CI step status.
+exit 0
