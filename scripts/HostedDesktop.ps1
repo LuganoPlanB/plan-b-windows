@@ -12,7 +12,8 @@ param(
     [string]$OutputDirectory,
     [string]$ComponentHost,
     [string]$BeforeBin,
-    [string]$AfterBin
+    [string]$AfterBin,
+    [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -170,14 +171,14 @@ try {
         foreach ($variant in @('before','after')) {
             $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
             foreach ($component in @('DesktopIcons','StacksScroller')) {
-                $componentOutput = Join-Path $OutputDirectory "components/$variant-$component"
+                $componentOutput = Join-Path $OutputDirectory "components/$ComponentLoadMode-$variant-$component"
                 $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
                     '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,
                     '--component',$component,'--variant',$variant,'--binary-directory',$binaries,'--output-directory',$componentOutput,
-                    '--expected-dpi',"$dpi",'--resolution',"$width`x$height")
+                    '--expected-dpi',"$dpi",'--resolution',"$width`x$height",'--load-mode',$ComponentLoadMode)
                 & dotnet @arguments
                 if ($LASTEXITCODE -ne 0) { throw 'Controlled component host failed; inspect its bounded diagnostic JSON.' }
-                $metadata = Join-Path $componentOutput "$component-$variant-$width`x$height.json"
+                $metadata = Join-Path $componentOutput "$component-$variant-$ComponentLoadMode-$width`x$height.json"
                 $componentReport = Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json
                 if ($componentReport.status -ne 'passed') { throw 'Controlled component outcome failed.' }
                 $report.components += @{ variant=$variant; component=$component; metadata=[IO.Path]::GetRelativePath($OutputDirectory,$metadata).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $metadata).Hash }

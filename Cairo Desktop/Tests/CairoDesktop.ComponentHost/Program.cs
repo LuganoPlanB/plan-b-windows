@@ -25,6 +25,7 @@ namespace CairoDesktop.Testing
                     if (!args[i].StartsWith("--", StringComparison.Ordinal) || i + 1 == args.Length) throw new InvalidOperationException("Arguments");
                     options.Add(args[i++].Substring(2), args[i]);
                 }
+                if (!options.ContainsKey("load-mode")) options.Add("load-mode", "cold");
                 Guard(options);
                 string binaries = Path.GetFullPath(options["binary-directory"]);
                 AssemblyLoadContext.Default.Resolving += (context, name) =>
@@ -49,6 +50,7 @@ namespace CairoDesktop.Testing
             string repo = options["trusted-repository"], head = options["reviewed-head"];
             if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller") || (options["variant"] != "before" && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
+            if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
             if (!Regex.IsMatch(head, "^[a-fA-F0-9]{40}$") || repo != Env("GITHUB_REPOSITORY")) throw new InvalidOperationException("Reviewed head");
             using var payload = JsonDocument.Parse(File.ReadAllText(Env("GITHUB_EVENT_PATH")));
             var pr = payload.RootElement.GetProperty("pull_request");

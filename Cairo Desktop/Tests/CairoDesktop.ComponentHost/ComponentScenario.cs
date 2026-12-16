@@ -60,7 +60,7 @@ namespace CairoDesktop.Testing
 
         private static void SaveReport(Dictionary<string, string> options)
         {
-            string name = options["component"] + "-" + options["variant"] + "-" + options["resolution"] + ".json";
+            string name = options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-" + options["resolution"] + ".json";
             using var stream = new FileStream(Path.Combine(options["output-directory"], name), FileMode.CreateNew);
             JsonSerializer.Serialize(stream, report, new JsonSerializerOptions { WriteIndented = true });
         }
@@ -128,7 +128,7 @@ namespace CairoDesktop.Testing
                 component = stacks;
                 items = (ItemsControl)stacks.FindName("Scroller");
             }
-            grid.Children.Add(component);
+            if (options["load-mode"] == "cold") grid.Children.Add(component);
             var inputGaps = new List<double>();
             long previousTick = Stopwatch.GetTimestamp();
             var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
@@ -138,6 +138,7 @@ namespace CairoDesktop.Testing
             var started = Stopwatch.StartNew();
             report["component"] = options["component"];
             report["variant"] = options["variant"];
+            report["loadMode"] = options["load-mode"];
             report["theme"] = "pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml";
             report["binarySha256"] = new[] { "CairoDesktop.dll", "CairoDesktop.Common.dll", "CairoDesktop.DynamicDesktop.dll", "CairoDesktop.MenuBar.dll", "ManagedShell.ShellFolders.dll" }.ToDictionary(name => name, name => Hash(File.ReadAllBytes(Path.Combine(options["binary-directory"], name))));
             report["inputHash"] = Hash(Encoding.UTF8.GetBytes(string.Join("\n", Directory.GetFiles(fixtures).OrderBy(Path.GetFileName).Select(path => Path.GetFileName(path) + "\t" + File.GetLastWriteTimeUtc(path).Ticks))));
@@ -145,14 +146,19 @@ namespace CairoDesktop.Testing
             {
                 try
                 {
+                    if (options["load-mode"] == "stable")
+                    {
+                        stage = "off-tree-population";
+                        var populationClock = Stopwatch.StartNew();
+                        var source = folder.Files;
+                        await WaitFor(() => source.Count == expected.Length && (options["component"] != "DesktopIcons" || items.Items.Count == expected.Length), 90);
+                        if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
+                        report["offTreePopulation"] = new { milliseconds = populationClock.Elapsed.TotalMilliseconds, sourceCount = source.Count, viewCount = options["component"] == "DesktopIcons" ? (int?)items.Items.Count : null, componentLoaded = component.IsLoaded };
+                        grid.Children.Add(component);
+                    }
                     stage = "ready";
                     var readiness = new List<object>();
                     var readyClock = Stopwatch.StartNew();
-                    // Diagnostic only. The draft job checks the original 90-second deadline after collecting the samples.
-                    report["metReadyDeadline"] = true;
-                    report["deadlineSeconds"] = 90;
-                    int lastSourceCount = -1;
-                    var liveProgress = Stopwatch.StartNew();
                     double nextSample = 0;
                     bool Ready() => items.Items.Count == expected.Length && Find<Icon>(items.ItemContainerGenerator.ContainerFromIndex(0))?.File != null;
                     while (!Ready())
@@ -160,28 +166,16 @@ namespace CairoDesktop.Testing
                         if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
                         if (readyClock.Elapsed.TotalSeconds >= nextSample)
                         {
-                            if (readiness.Count < 260) readiness.Add(Readiness(folder, component, items, fixtures));
+                            if (readiness.Count < 20) readiness.Add(Readiness(folder, component, items, fixtures));
                             report["readinessSamples"] = readiness;
                             report["lastReadiness"] = Readiness(folder, component, items, fixtures);
                             nextSample += 1;
                         }
-                        if (folder.Files.Count > lastSourceCount)
-                        {
-                            lastSourceCount = folder.Files.Count;
-                            liveProgress.Restart();
-                        }
-                        if (readyClock.Elapsed.TotalSeconds >= 90 && !report.ContainsKey("timeoutObservation"))
-                        {
-                            report["metReadyDeadline"] = false;
-                            report["timeoutObservation"] = Readiness(folder, component, items, fixtures);
-                        }
-                        if (liveProgress.Elapsed.TotalSeconds >= 90 || readyClock.Elapsed.TotalSeconds >= 240) throw new TimeoutException();
+                        if (readyClock.Elapsed.TotalSeconds >= 90) throw new TimeoutException();
                         await Task.Delay(100);
                     }
                     report["lastReadiness"] = Readiness(folder, component, items, fixtures);
                     report["readyMilliseconds"] = started.Elapsed.TotalMilliseconds;
-                    report["readyLoopMilliseconds"] = readyClock.Elapsed.TotalMilliseconds;
-                    if (readyClock.Elapsed.TotalSeconds >= 90) report["metReadyDeadline"] = false;
                     window.Activate();
                     AssertOrder(items, expected);
                     ScrollViewer scroll = Find<ScrollViewer>(items) ?? throw new InvalidOperationException("Scroll viewer");
@@ -210,7 +204,7 @@ namespace CairoDesktop.Testing
                     report["inputGapsMilliseconds"] = inputGaps.ToArray();
                     report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     stage = "ordered-capture";
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "scroll";
                     FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point before = tracked.PointToScreen(new Point());
@@ -228,7 +222,7 @@ namespace CairoDesktop.Testing
                     report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    Capture(window, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "reload";
                     object oldSource = items.ItemsSource;
                     object selection = null;
