@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "targets": ["net480", "net10.0-windows"],
+  "targets": ["net10.0-windows"],
   "minimumLinePercent": 80,
   "newLogic": [],
   "scopeReason": "The coverage baseline introduces tooling without new deterministic production C# sources. Register every new or extracted deterministic source here before accepting its change, including sorting, identity, persistence recovery, display and lifecycle decisions.",

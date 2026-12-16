@@ -1,7 +1,8 @@
 #requires -Version 7.0
+param([string]$ArtifactsDirectory = 'artifacts')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
-$run = Join-Path $root "artifacts/coverage-fixtures/$([Guid]::NewGuid().ToString('N'))"
+$run = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) "coverage-fixtures/$([Guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $run -Force | Out-Null
 $checker = Join-Path $PSScriptRoot 'Test-CoveragePolicy.ps1'
 $checks = @()
@@ -18,13 +19,14 @@ foreach ($case in $cases.Keys | Sort-Object) {
     New-Item -ItemType Directory -Path $directory | Out-Null
     'fixture source' | Set-Content -LiteralPath (Join-Path $directory 'Logic.cs')
     'other source' | Set-Content -LiteralPath (Join-Path $directory 'Other.cs')
-    $policy = @{version=1;targets=@('net480','net10.0-windows');minimumLinePercent=80;newLogic=@('Logic.cs');scopeReason='fixture'}
+    # Synthetic targets retain cross-report failure checks without restoring a retired runtime.
+    $policy = @{version=1;targets=@('fixture-a','fixture-b');minimumLinePercent=80;newLogic=@('Logic.cs');scopeReason='fixture'}
     if ($case -in @('noNewLogic','invalidEmptyScope')) { $policy.newLogic=@() }
     $policy | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'policy.json')
     $reports = @()
     foreach ($target in $policy.targets) {
-        if ($case -eq 'missingTarget' -and $target -eq 'net10.0-windows') { continue }
-        $covered = if ($case -eq 'passing') {5} elseif ($case -eq 'uncovered' -or ($case -eq 'partialFailure' -and $target -eq 'net10.0-windows')) {3} else {4}
+        if ($case -eq 'missingTarget' -and $target -eq 'fixture-b') { continue }
+        $covered = if ($case -eq 'passing') {5} elseif ($case -eq 'uncovered' -or ($case -eq 'partialFailure' -and $target -eq 'fixture-b')) {3} else {4}
         $lines = (1..5 | ForEach-Object { '<line number="' + $_ + '" hits="' + [int]($_ -le $covered) + '" />' }) -join ''
         if ($case -eq 'union') {
             $lines = (1..5 | ForEach-Object { '<line number="' + $_ + '" hits="' + [int]($_ -in @(1,2,3)) + '" />' }) -join ''

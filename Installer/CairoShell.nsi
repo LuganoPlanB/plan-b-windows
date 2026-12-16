@@ -24,9 +24,6 @@ InstallDirRegKey HKLM "Software\CairoShell" "Install_Dir"
 ; Request admin rights on Vista+ (when UAC is turned on)
 RequestExecutionLevel Admin 
 
-; Minimum .NET Framework release (4.8)
-!define MIN_FRA_RELEASE "528040"
-
 !define MUI_ABORTWARNING
 !include "MUI.nsh"
 !include "LogicLib.nsh"
@@ -103,11 +100,6 @@ Section "$(SECT_cairo)" cairo
 
   SectionIn RO
 
-  ; Check .NET version
-  StrCmp ${NETTARGET} "net480" 0 no_net_check
-    Call AbortIfBadFramework
-  no_net_check:
-
   ; Set output path to the installation directory.
   SetOutPath $INSTDIR
 
@@ -153,13 +145,11 @@ SectionEnd
 
   ;Language strings
 
-  LangString PAGE_Welcome_Text_net480 ${LANG_ENGLISH} "This installer will guide you through the installation of Cairo.\r\n\r\nBefore installing, please ensure .NET Framework 4.8 or higher is installed, and that any running instance of Cairo is ended.\r\n\r\nClick Next to continue."
   LangString PAGE_Welcome_Text ${LANG_ENGLISH} "This installer will guide you through the installation of Cairo.\r\n\r\nBefore installing, please ensure that any running instance of Cairo is ended.\r\n\r\nClick Next to continue."
   LangString PAGE_Finish_RunText ${LANG_ENGLISH} "Start Cairo Desktop Environment"
   LangString PAGE_UnDir_TopText ${LANG_ENGLISH} "Please be sure that you have closed Cairo before uninstalling to ensure that all files are removed. All files in the directory below will be removed."
   LangString DLOG_RunningText ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu and run this installer again."
   LangString DLOG_RunningText2 ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu."
-  LangString DLOG_DotNetText ${LANG_ENGLISH} "Cairo requires Microsoft .NET Framework 4.8 or higher. Please install this from the Microsoft web site and install Cairo again."
   LangString SECT_cairo ${LANG_ENGLISH} "Cairo Desktop (required)"
   LangString SECT_startupCU ${LANG_ENGLISH} "Run at startup (current user)"
   LangString SECT_shellCU ${LANG_ENGLISH} "Advanced: Disable Explorer (current user)"
@@ -167,13 +157,11 @@ SectionEnd
   LangString DESC_startupCU ${LANG_ENGLISH} "Makes Cairo start up when you log in."
   LangString DESC_shellCU ${LANG_ENGLISH} "Run Cairo instead of Windows Explorer. Note: this also disables UWP/Windows Store apps and other features in Windows using that technology."
 
-  LangString PAGE_Welcome_Text_net480 ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de Cairo.\r\n\r\nAvant d'installer, veuillez vous assurer que le .NET Framework 4.8 ou plus récent est installé, et que vous avez quitté toute instance de Cairo encore en cours de fonctionnement.\r\n\r\nCliquez sur Suivant pour continuer."
   LangString PAGE_Welcome_Text ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de Cairo.\r\n\r\nAvant d'installer, veuillez vous assurer que vous avez quitté toute instance de Cairo encore en cours de fonctionnement.\r\n\r\nCliquez sur Suivant pour continuer."
   LangString PAGE_Finish_RunText ${LANG_FRENCH} "Démarrer l'environnement de bureau Cairo"
   LangString PAGE_UnDir_TopText ${LANG_FRENCH} "Veuillez vérifier que vous avez fermé Cairo avant de le désinstaller pour assurer que tous les fichiers soient supprimés. All files in the directory below will be removed."
   LangString DLOG_RunningText ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo et lancer de nouveau cet installateur."
   LangString DLOG_RunningText2 ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo."
-  LangString DLOG_DotNetText ${LANG_FRENCH} "Cairo nécessite le Microsoft .NET Framework 4.8 ou plus récent. Veuillez l'installer depuis le site web de Microsoft et installer de nouveau Cairo."
   LangString SECT_cairo ${LANG_FRENCH} "Bureau Cairo (requis)"
   LangString SECT_startupCU ${LANG_FRENCH} "Lancer au démarrage (utilisateur actuel)"
   LangString SECT_shellCU ${LANG_FRENCH} "Utilisateurs avancés uniquement : remplacer l'Explorateur Windows (utilisateur actuel)"
@@ -181,13 +169,11 @@ SectionEnd
   LangString DESC_startupCU ${LANG_FRENCH} "Démarrer Cairo lorsque vous vous connectez."
   LangString DESC_shellCU ${LANG_FRENCH} "Lancer Cairo au lieu de l'Explorateur Windows. Notez que cela désactive également de nombreuses fonctionnalités nouvelles dans Windows."
   
-  LangString PAGE_Welcome_Text_net480 ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa Cairo.\r\n\r\nPred namestitvijo se prepričajte, da imate nameščen .NET Framework 4.8 ali novejši ter da je morebitna zagnana instanca programa Cairo ustavljena.\r\n\r\nKliknite Naprej za nadaljevanje."
   LangString PAGE_Welcome_Text ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa Cairo.\r\n\r\nPred namestitvijo se prepričajte, da je morebitna zagnana instanca programa Cairo ustavljena.\r\n\r\nKliknite Naprej za nadaljevanje."
   LangString PAGE_Finish_RunText ${LANG_SLOVENIAN} "Zaženi Cairo namizno okolje"
   LangString PAGE_UnDir_TopText ${LANG_SLOVENIAN} "Pred odstranitvijo se prepričajte, da je program Cairo zaprt, da zagotovite odstranitev vseh datotek. Vse datoteke v spodnji mapi bodo odstranjene."
   LangString DLOG_RunningText ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo in znova zaženite ta namestitveni program."
   LangString DLOG_RunningText2 ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo."
-  LangString DLOG_DotNetText ${LANG_SLOVENIAN} "Program Cairo zahteva Microsoft .NET Framework 4.8 ali novejši. Namestite ga s spletne strani Microsoft in nato znova namestite program Cairo."
   LangString SECT_cairo ${LANG_SLOVENIAN} "Cairo namizje (obvezno)"
   LangString SECT_startupCU ${LANG_SLOVENIAN} "Zaženi ob zagonu (trenutni uporabnik)"
   LangString SECT_shellCU ${LANG_SLOVENIAN} "Napredno: Onemogoči Explorer (trenutni uporabnik)"
@@ -196,13 +182,11 @@ SectionEnd
   LangString DESC_shellCU ${LANG_SLOVENIAN} "Zažene Cairo namesto Windows Explorerja. Opomba: to onemogoči aplikacije UWP/Windows Store in druge funkcije sistema Windows, ki uporabljajo to tehnologijo."
 
 
- LangString PAGE_Welcome_Text_net480 ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere Cairo.\r\n\r\nFør installasjon, sørg for at .NET Framework 4.8 eller nyere er installert, og at alle kjørende Cairo-prosesser er avsluttet.\r\n\r\nKlikk Neste for å fortsette."
 LangString PAGE_Welcome_Text ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere Cairo.\r\n\r\nFør installasjon, sørg for at alle kjørende Cairo-prosesser er avsluttet.\r\n\r\nKlikk Neste for å fortsette."
 LangString PAGE_Finish_RunText ${LANG_NORWEGIAN} "Start Cairo Desktop-miljø"
 LangString PAGE_UnDir_TopText ${LANG_NORWEGIAN} "Vennligst sørg for at Cairo er avsluttet før du avinstallerer, for å sikre at alle filer fjernes. Alle filer i katalogen nedenfor vil bli slettet."
 LangString DLOG_RunningText ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen og kjør installasjonsprogrammet igjen."
 LangString DLOG_RunningText2 ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen."
-LangString DLOG_DotNetText ${LANG_NORWEGIAN} "Cairo krever Microsoft .NET Framework 4.8 eller nyere. Installer dette fra Microsofts nettside og prøv igjen."
 LangString SECT_cairo ${LANG_NORWEGIAN} "Cairo Desktop (påkrevd)"
 LangString SECT_startupCU ${LANG_NORWEGIAN} "Start ved oppstart (gjeldende bruker)"
 LangString SECT_shellCU ${LANG_NORWEGIAN} "Avansert: Deaktiver Explorer (gjeldende bruker)"
@@ -294,141 +278,4 @@ Function AbortIfRunning
     Quit
 
   notRunning:
-FunctionEnd
-
-; https://nsis.sourceforge.io/How_to_Detect_any_.NET_Framework
-; Check .NET framework release version and quit if too old
-Function AbortIfBadFramework
-  DetailPrint "Checking currently installed .NET Framework version"
- 
-  ; Save the variables in case something else is using them
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $R1
-  Push $R2
-  Push $R3
-  Push $R4
-  Push $R5
-  Push $R6
-  Push $R7
-  Push $R8
- 
-  ; Major
-  StrCpy $R5 "0"
- 
-  ; Minor
-  StrCpy $R6 "0"
- 
-  ; Build
-  StrCpy $R7 "0"
- 
-  ; No Framework
-  StrCpy $R8 "0.0.0"
- 
-  StrCpy $0 0
- 
-  loop:
- 
-  ; Get each sub key under "SOFTWARE\Microsoft\NET Framework Setup\NDP"
-  EnumRegKey $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP" $0
-  StrCmp $1 "" done ;jump to end if no more registry keys
-  IntOp $0 $0 + 1
-  StrCpy $2 $1 1 ;Cut off the first character
-  StrCpy $3 $1 "" 1 ;Remainder of string
- 
-  ; Loop if first character is not a 'v'
-  StrCmpS $2 "v" start_parse loop
- 
-  ; Parse the string
-  start_parse:
-  StrCpy $R1 ""
-  StrCpy $R2 ""
-  StrCpy $R3 ""
-  StrCpy $R4 $3
- 
-  StrCpy $4 1
- 
-  parse:
-  StrCmp $3 "" parse_done ; If string is empty, we are finished
-  StrCpy $2 $3 1 ; Cut off the first character
-  StrCpy $3 $3 "" 1 ; Remainder of string
-  StrCmp $2 "." is_dot not_dot ; Move to next part if it's a dot
- 
-  is_dot:
-  IntOp $4 $4 + 1 ; Move to the next section
-  goto parse ; Carry on parsing
- 
-  not_dot:
-  IntCmp $4 1 major_ver
-  IntCmp $4 2 minor_ver
-  IntCmp $4 3 build_ver
-  IntCmp $4 4 parse_done
- 
-  major_ver:
-  StrCpy $R1 $R1$2
-  goto parse ; Carry on parsing
- 
-  minor_ver:
-  StrCpy $R2 $R2$2
-  goto parse ; Carry on parsing
- 
-  build_ver:
-  StrCpy $R3 $R3$2
-  goto parse ; Carry on parsing
- 
-  parse_done:
- 
-  IntCmp $R1 $R5 this_major_same loop this_major_more
-  this_major_more:
-  StrCpy $R5 $R1
-  StrCpy $R6 $R2
-  StrCpy $R7 $R3
-  StrCpy $R8 $R4
- 
-  goto loop
- 
-  this_major_same:
-  IntCmp $R2 $R6 this_minor_same loop this_minor_more
-  this_minor_more:
-  StrCpy $R6 $R2
-  StrCpy $R7 $R3
-  StrCpy $R8 $R4
-  goto loop
- 
-  this_minor_same:
-  IntCmp R3 $R7 loop loop this_build_more
-  this_build_more:
-  StrCpy $R7 $R3
-  StrCpy $R8 $R4
-  goto loop
- 
-  done:
- 
-  ReadRegDWORD $R9 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Release
-  IntCmp $R9 ${MIN_FRA_RELEASE} end wrong_framework end
- 
-  wrong_framework:
-  MessageBox MB_OK|MB_ICONSTOP "$(DLOG_DotNetText)"
-  Quit
- 
-  end:
- 
-  ; Pop the variables we pushed earlier
-  Pop $R8
-  Pop $R7
-  Pop $R6
-  Pop $R5
-  Pop $R4
-  Pop $R3
-  Pop $R2
-  Pop $R1
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
- 
 FunctionEnd

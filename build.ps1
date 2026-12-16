@@ -3,7 +3,7 @@
 param(
     [ValidateSet('Restore', 'Build', 'Test', 'Verify', 'Publish')]
     [string]$Target = 'Verify',
-    [ValidateSet('x64', 'x86', 'arm64', 'x64_net480', 'x86_net480')]
+    [ValidateSet('x64', 'x86', 'arm64')]
     [string]$Profile,
     [string]$ArtifactsDirectory = 'artifacts'
 )
@@ -21,9 +21,7 @@ $app = 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj'
 $matrix = @(
     @{ profile = 'x64'; platform = 'x64'; framework = 'net10.0-windows'; directory = 'publish-x64' },
     @{ profile = 'x86'; platform = 'AnyCPU'; framework = 'net10.0-windows'; directory = 'publish-x86' },
-    @{ profile = 'arm64'; platform = 'ARM64'; framework = 'net10.0-windows'; directory = 'publish-ARM64' },
-    @{ profile = 'x64_net480'; platform = 'x64'; framework = 'net480'; directory = 'publish-x64' },
-    @{ profile = 'x86_net480'; platform = 'AnyCPU'; framework = 'net480'; directory = 'publish-x86' }
+    @{ profile = 'arm64'; platform = 'ARM64'; framework = 'net10.0-windows'; directory = 'publish-ARM64' }
 )
 $suites = @(
     @{ name = 'CairoDesktop.FolderView.Tests'; minimum = 10 },
@@ -86,7 +84,7 @@ function Test-All {
             $project = "Cairo Desktop/Tests/$($suite.name)/$($suite.name).csproj"
             $output = Join-Path $artifacts "tests/$($suite.name)"
             Invoke-DotNet @('restore', $project, '--locked-mode', '--artifacts-path', $output)
-            foreach ($framework in @('net480', 'net10.0-windows')) {
+            foreach ($framework in @('net10.0-windows')) {
                 $results = Join-Path $run "results/$($suite.name)/$framework"
                 # Each invocation owns a new TRX path. Compile tests against current source.
                 Invoke-DotNet @('test', $project, '-c', 'Release', '-f', $framework, '--no-restore',
@@ -135,7 +133,7 @@ function Test-All {
     } catch { $testError = $_; throw } finally {
         try {
             # Merge suites within each target by source; never add line counts across frameworks.
-            foreach ($framework in @('net480', 'net10.0-windows')) {
+            foreach ($framework in @('net10.0-windows')) {
                 $reports = @(foreach ($suite in $suites) {
                     $directory = Join-Path $run "results/$($suite.name)/$framework"
                     Get-CoverageReports $directory

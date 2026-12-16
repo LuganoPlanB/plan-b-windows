@@ -1,8 +1,9 @@
 #requires -Version 7.0
 param(
-    [ValidateSet('missing-sdk', 'failed-command', 'empty-discovery', 'missing-trx', 'publish-path', 'nested-artifacts', 'missing-coverage', 'unmapped-coverage', 'failed-test-report')]
+    [ValidateSet('missing-sdk', 'failed-command', 'empty-discovery', 'missing-trx', 'publish-path', 'nested-artifacts', 'missing-coverage', 'unmapped-coverage', 'failed-test-report', 'invalid-profile')]
     [string]$Scenario,
-    [string]$FixtureRoot
+    [string]$FixtureRoot,
+    [string]$ArtifactsDirectory = 'artifacts'
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -46,7 +47,9 @@ if ($Scenario) {
             [IO.File]::WriteAllText((Join-Path $staging '.fixture-asset'), 'fixture hidden asset')
         }
     }
-    if ($Scenario -eq 'publish-path') {
+    if ($Scenario -eq 'invalid-profile') {
+        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile retired
+    } elseif ($Scenario -eq 'publish-path') {
         & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64
     } elseif ($Scenario -eq 'nested-artifacts') {
         & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64 -ArtifactsDirectory 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64/artifacts'
@@ -55,7 +58,7 @@ if ($Scenario) {
 }
 
 $root = Split-Path (Split-Path $PSScriptRoot)
-$run = Join-Path $root "artifacts/fixtures/$([Guid]::NewGuid().ToString('N'))"
+$run = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) "fixtures/$([Guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $run -Force | Out-Null
 $expectations = @{
     'missing-sdk' = 'SDK selected by global.json is unavailable'
@@ -67,6 +70,7 @@ $expectations = @{
     'missing-coverage' = 'Expected exactly one coverage report'
     'unmapped-coverage' = 'Coverage lacks mapped production'
     'failed-test-report' = 'dotnet test failed with exit 1'
+    'invalid-profile' = 'does not belong to the set'
 }
 $checks = @()
 foreach ($case in $expectations.Keys | Sort-Object) {
@@ -85,7 +89,7 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     $code = $LASTEXITCODE
     $summaries = @(Get-ChildItem -LiteralPath (Join-Path $fixture 'artifacts/runs') -Recurse -Filter summary.json |
         Where-Object { $_.Directory.Parent.Name -eq 'runs' })
-    if ($case -eq 'nested-artifacts') {
+    if ($case -in @('nested-artifacts','invalid-profile')) {
         $message = Get-Content -LiteralPath $log -Raw
         if ($code -eq 0 -or $message -notlike "*$($expectations[$case])*" -or
             (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Nested artifacts were not rejected before work: $log" }
@@ -104,8 +108,8 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     $summary = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
     if ($summary.succeeded -or $summary.error -notlike "*$($expectations[$case])*") { throw "Fixture $case failed for an unexpected reason: $($summary.error)" }
     if ($case -eq 'failed-test-report') {
-        $html = Join-Path $summaries[0].DirectoryName 'coverage/net480/index.html'
-        $trx = Join-Path $summaries[0].DirectoryName 'results/CairoDesktop.FolderView.Tests/net480/tests.trx'
+        $html = Join-Path $summaries[0].DirectoryName 'coverage/net10.0-windows/index.html'
+        $trx = Join-Path $summaries[0].DirectoryName 'results/CairoDesktop.FolderView.Tests/net10.0-windows/tests.trx'
         if (!(Test-Path -LiteralPath $html) -or !(Test-Path -LiteralPath $trx)) { throw 'Failed test lost HTML or TRX evidence.' }
     }
     $checks += @{ scenario = $case; exit = $code; expectedFailure = $summary.error; log = $log; summary = $summaries[0].FullName }

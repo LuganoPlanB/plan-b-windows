@@ -2,16 +2,12 @@
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
     <!-- Participating SDK projects opt in through their TargetFrameworks property. -->
-    <CairoTargetFrameworks>net480;net10.0-windows</CairoTargetFrameworks>
+    <CairoTargetFrameworks>net10.0-windows</CairoTargetFrameworks>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(RestoreLockedMode)' == ''">true</RestoreLockedMode>
     <!-- Keep one lock graph across every supported publish architecture. -->
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
   </PropertyGroup>
-  <ItemGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true' and '$(TargetFramework)' == 'net480'">
-    <!-- Keep the lock graph independent of machine-wide developer packs. -->
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Nerdbank.GitVersioning">
       <Version Condition="'$(UsingMicrosoftNETSdk)' != 'true'">3.10.94</Version>

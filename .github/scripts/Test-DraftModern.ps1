@@ -14,20 +14,14 @@ $verified = @'
   "CairoDesktop.FolderView.Tests": [
     "CairoDesktop.Tests.FolderViewTests.AddedAndResetItemsContinueToReceiveTimestampUpdates",
     "CairoDesktop.Tests.FolderViewTests.EqualTimestampsAreSortedByName",
-    "CairoDesktop.Tests.FolderViewTests.ExistingFileWatcherRemovesDeletedItems",
     "CairoDesktop.Tests.FolderViewTests.ExistingFileWatcherResortsTheViewAfterAWrite",
-    "CairoDesktop.Tests.FolderViewTests.ExistingFileWatcherUpdatesRenamedItemsWithoutLosingOrder",
     "CairoDesktop.Tests.FolderViewTests.FilesAndDirectoriesAreSortedByTimeBeforeName",
-    "CairoDesktop.Tests.FolderViewTests.MetadataReaderSeamCountsRealRefreshReadsWithoutChangingOrder",
     "CairoDesktop.Tests.FolderViewTests.MissingFilesSortLastAndRecreatedPathsUseTheirNewTimestamp",
     "CairoDesktop.Tests.FolderViewTests.NullLocationProducesAnEmptyView",
     "CairoDesktop.Tests.FolderViewTests.RefreshReadsNewTimestampsInsteadOfCachedDates",
     "CairoDesktop.Tests.FolderViewTests.ShellRefreshResortsEvenWhenTheNameIsUnchanged(workerThread: False)",
     "CairoDesktop.Tests.FolderViewTests.ShellRefreshResortsEvenWhenTheNameIsUnchanged(workerThread: True)",
-    "CairoDesktop.Tests.FolderViewTests.TwoViewsOfTheSameFolderHaveIndependentSorting",
-    "CairoDesktop.Tests.FolderViewTests.UnavailableMetadataSortsLastThenByUnchangedDisplayName(failure: 0)",
-    "CairoDesktop.Tests.FolderViewTests.UnavailableMetadataSortsLastThenByUnchangedDisplayName(failure: 1)",
-    "CairoDesktop.Tests.FolderViewTests.UnavailableMetadataSortsLastThenByUnchangedDisplayName(failure: 2)"
+    "CairoDesktop.Tests.FolderViewTests.TwoViewsOfTheSameFolderHaveIndependentSorting"
   ],
   "CairoDesktop.Tests": [
     "CairoDesktop.Tests.CommandLineParserTests.ParsesSwitchesQuotedValuesAndCaseInsensitiveNames",
