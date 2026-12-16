@@ -16,7 +16,7 @@ namespace CairoDesktop.Common
 {
     public class StacksManager : DependencyObject
     {
-        private readonly string stackConfigFile = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\CairoStacksConfig.xml";
+        private readonly string stackConfigFile = ApplicationIdentity.Profile.StacksFile;
         private System.Xml.Serialization.XmlSerializer serializer;
         private NativeWindowEx _messageWindow;
         private Dictionary<string, IntPtr> _notificationHandles = new Dictionary<string, IntPtr>();
@@ -355,6 +355,7 @@ namespace CairoDesktop.Common
                 Indent = true,
                 IndentChars = "    "
             };
+            Directory.CreateDirectory(Path.GetDirectoryName(stackConfigFile));
             System.Xml.XmlWriter writer = System.Xml.XmlWriter.Create(stackConfigFile, settings);
             serializer.Serialize(writer, locationPaths);
             writer.Close();

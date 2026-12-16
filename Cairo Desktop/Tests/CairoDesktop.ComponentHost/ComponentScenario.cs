@@ -72,7 +72,7 @@ namespace CairoDesktop.Testing
             string fixtures = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-" + Guid.NewGuid().ToString("N"));
             string[] expected = CreateFixtures(fixtures, 1000);
             stage = "settings";
-            string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+            string config = Program.ProfileSettingsPath();
             if (File.Exists(config)) throw new InvalidOperationException("Existing application profile");
             var settings = new Settings();
             typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);

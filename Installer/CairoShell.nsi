@@ -5,8 +5,10 @@
 !error Defines not set, compile CairoShell_<32|64>.nsi instead!"
 !endif
 
+!include "ApplicationIdentity.nsh"
+
 ; The name of the installer
-Name "Cairo Desktop Environment"
+Name "${FORK_DISPLAY_NAME}"
 
 ; Use Unicode rather than ANSI
 Unicode True
@@ -15,11 +17,11 @@ Unicode True
 OutFile "${OUTNAME}.exe"
 
 ; The default installation directory
-InstallDir "$PROGRAMFILES${ARCBITS}\Cairo Shell"
+InstallDir "$PROGRAMFILES${ARCBITS}\${FORK_ID}"
 
 ; Registry key to check for directory (so if you install again, it will 
 ; overwrite the old one automatically)
-InstallDirRegKey HKLM "Software\CairoShell" "Install_Dir"
+InstallDirRegKey HKLM "Software\${FORK_ID}" "Install_Dir"
 
 ; Request admin rights on Vista+ (when UAC is turned on)
 RequestExecutionLevel Admin 
@@ -110,20 +112,20 @@ Section "$(SECT_cairo)" cairo
   File /r "..\Cairo Desktop\Cairo Desktop\bin\Release\${NETTARGET}\publish-${ARCNAME}\"
 
   ; Start menu shortcuts
-  CreateShortcut "$SMPROGRAMS\Cairo Desktop.lnk" "$INSTDIR\CairoDesktop.exe"
+  CreateShortcut "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk" "$INSTDIR\CairoDesktop.exe"
   
   ; Write the installation path into the registry
-  WriteRegStr HKLM SOFTWARE\CairoShell "Install_Dir" "$INSTDIR"
+  WriteRegStr HKLM "SOFTWARE\${FORK_ID}" "Install_Dir" "$INSTDIR"
   
   ; Write the uninstall keys for Windows
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "DisplayName" "Cairo Desktop Environment"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "DisplayVersion" "BUILD_VERSION"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "URLInfoAbout" "https://cairodesktop.com"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "Publisher" "Cairo Development Team"
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "NoModify" 1
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell" "NoRepair" 1
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayName" "${FORK_DISPLAY_NAME}"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "BUILD_VERSION"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "URLInfoAbout" "https://cairodesktop.com"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Cairo Development Team"
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoModify" 1
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoRepair" 1
   WriteUninstaller "$INSTDIR\RemoveCairo.exe"
 
 SectionEnd
@@ -131,7 +133,7 @@ SectionEnd
 ; Run at startup
 Section /o "$(SECT_startupCU)" startupCU
   
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "CairoShell" "$INSTDIR\CairoDesktop.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}" '$\"$INSTDIR\CairoDesktop.exe$\"'
   
 SectionEnd
 
@@ -139,7 +141,7 @@ SectionEnd
 Section /o "$(SECT_shellCU)" shellCU
   
   WriteRegStr HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell" "$INSTDIR\CairoDesktop.exe"
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "CairoShell"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   
 SectionEnd
 
@@ -206,7 +208,7 @@ LangString DESC_shellCU ${LANG_NORWEGIAN} "Kjører Cairo i stedet for Windows Ut
 
 Section "Uninstall"
 
-  System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "CairoShell")p.R1'
+  System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "${FORK_ID}")p.R1'
   IntPtrCmp $R1 0 notRunning
     System::Call 'kernel32::CloseHandle(p $R1)'
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(DLOG_RunningText)" /SD IDOK
@@ -215,9 +217,9 @@ Section "Uninstall"
   notRunning:
 
   ; Remove registry keys
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\CairoShell"
-  DeleteRegKey HKLM SOFTWARE\CairoShell
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "CairoShell"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
+  DeleteRegKey HKLM "SOFTWARE\${FORK_ID}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   DeleteRegValue HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
 
   ; Remove files and uninstaller. Includes historical files
@@ -260,7 +262,7 @@ Function AbortIfRunning
   StrCpy $R2 "2" ; 2 retries when running normally
 
   check:
-    System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "CairoShell")p.R1'
+    System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "${FORK_ID}")p.R1'
     IntPtrCmp $R1 0 notRunning running running
 
   retry:

@@ -27,7 +27,7 @@ namespace CairoDesktop
 {
     internal sealed class Program
     {
-        private const string MutexName = "CairoShell";
+        private const string MutexName = ApplicationIdentity.MutexName;
         private const int MutexAttempts = 10;
         private const int MutexWaitMs = 1000;
 
@@ -44,6 +44,18 @@ namespace CairoDesktop
             {
                 return 1;
             }
+
+            if (Array.Exists(args, arg => string.Equals(arg, "--import-upstream-profile", StringComparison.Ordinal)))
+            {
+                try { ApplicationIdentity.Profile.ImportUpstream(); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    System.Windows.MessageBox.Show(ex.Message, ApplicationIdentity.DisplayName);
+                    return 2;
+                }
+                return 0;
+            }
+            ApplicationIdentity.Profile.EnsureDirectories();
 
             _host = new HostBuilder()
                 .ConfigureAppConfiguration((context, builder) =>
@@ -84,7 +96,7 @@ namespace CairoDesktop
                     var extensionPaths = new[]
                     {
                         Path.Combine(CairoApplication.StartupPath, "Extensions"),
-                        Path.Combine(CairoApplication.CairoApplicationDataFolder, "Extensions")
+                        ApplicationIdentity.Profile.ExtensionsDirectory
                     };
 
                     services.AddDependencyLoadingServices(context.Configuration, extensionPaths); // TODO: this should not be a property of CairoApplication... Possible solution, use Configuration?
@@ -152,9 +164,7 @@ namespace CairoDesktop
 
         private static bool GetMutex()
         {
-            _cairoMutex = new System.Threading.Mutex(true, MutexName, out bool ok);
-
-            return ok;
+            return ApplicationIdentity.TryAcquireInstance(MutexName, out _cairoMutex);
         }
 
         private static bool SingleInstanceCheck()

@@ -28,7 +28,7 @@ namespace CairoDesktop.Common
             }
         }
 
-        private static string _settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+        private static string _settingsPath = ApplicationIdentity.Profile.SettingsFile;
         private static bool _isInitializing = true;
         private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings());
         

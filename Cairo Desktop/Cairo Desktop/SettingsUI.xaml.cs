@@ -571,7 +571,7 @@ namespace CairoDesktop
 
                 if (rKeyValueNames != null)
                 {
-                    if (rKeyValueNames.Contains("CairoShell"))
+                    if (rKeyValueNames.Contains(ApplicationIdentity.StartupEntry))
                     {
                         chkRunAtLogOn.IsChecked = true;
                     }
@@ -886,13 +886,13 @@ namespace CairoDesktop
                 if (chkBox.IsChecked.Equals(false))
                 {
                     //Delete SubKey
-                    rKey.DeleteValue("CairoShell");
+                    rKey.DeleteValue(ApplicationIdentity.StartupEntry, false);
                 }
                 else
                 {
                     string exePath = ExePath.GetExecutablePath();
                     //Write SubKey
-                    rKey.SetValue("CairoShell", exePath);
+                    rKey.SetValue(ApplicationIdentity.StartupEntry, "\"" + exePath + "\"");
                 }
             }
             catch (Exception exception)

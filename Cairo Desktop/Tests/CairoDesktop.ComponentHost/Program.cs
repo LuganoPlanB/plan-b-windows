@@ -74,10 +74,22 @@ namespace CairoDesktop.Testing
             foreach (string path in new[] { output, binaries })
                 for (string ancestor = path; !string.IsNullOrEmpty(ancestor); ancestor = Path.GetDirectoryName(ancestor))
                     if ((Directory.Exists(ancestor) || File.Exists(ancestor)) && (File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Linked path");
-            if (File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json"))) throw new InvalidOperationException("Existing application profile");
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Launch(Dictionary<string, string> options) { return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) : ComponentScenario.Run(options); }
+        private static int Launch(Dictionary<string, string> options)
+        {
+            if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
+            return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) : ComponentScenario.Run(options);
+        }
+
+        // Historical comparison binaries predate the development identity.
+        internal static string ProfileSettingsPath()
+        {
+            var identity = Assembly.Load("CairoDesktop.Common").GetType("CairoDesktop.Common.ApplicationIdentity");
+            if (identity == null) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+            var profile = identity.GetProperty("Profile").GetValue(null);
+            return (string)profile.GetType().GetProperty("SettingsFile").GetValue(profile);
+        }
     }
 }

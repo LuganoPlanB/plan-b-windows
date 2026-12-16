@@ -91,7 +91,7 @@ namespace CairoDesktop.AppGrabber
 
         public AppGrabberService(string configFile)
         {
-            ConfigFile = configFile ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\CairoAppConfig.xml";
+            ConfigFile = configFile ?? ApplicationIdentity.Profile.AppGrabberFile;
 
             Load();
             NewApps = new List<ApplicationInfo>();
@@ -115,6 +115,7 @@ namespace CairoDesktop.AppGrabber
 
         public void Save()
         {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(ConfigFile)));
             CategoryList.Serialize(ConfigFile);
         }
 

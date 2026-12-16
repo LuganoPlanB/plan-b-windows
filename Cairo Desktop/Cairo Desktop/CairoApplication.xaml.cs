@@ -245,9 +245,9 @@ namespace CairoDesktop
 
         public static Version ProductVersion => (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
 
-        public static string CairoApplicationDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop");
+        public static string CairoApplicationDataFolder => ApplicationIdentity.Profile.LocalDirectory;
 
-        public static string LogsFolder => Path.Combine(CairoApplicationDataFolder, "Logs");
+        public static string LogsFolder => ApplicationIdentity.Profile.LogsDirectory;
 
         public string AppVersion { get; }
 

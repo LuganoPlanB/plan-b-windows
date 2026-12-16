@@ -28,7 +28,7 @@ namespace CairoDesktop.Testing
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Window window = null;
             ShellManagerService shell = null;
-            string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+            string profile = CairoDesktop.Common.ApplicationIdentity.Profile.SettingsFile;
             try
             {
                 // No Settings.Instance load or persistence: use defaults in memory.
