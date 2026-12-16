@@ -60,8 +60,17 @@ function Find-SettingsWindow {
     $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
     foreach ($window in $windows) {
         if ($window.Current.Name -ne 'Settings') { continue }
-        $process = (Get-Process -Id $window.Current.ProcessId -ErrorAction Stop).ProcessName
+        try { $process = (Get-Process -Id $window.Current.ProcessId -ErrorAction Stop).ProcessName } catch { continue }
         if ($process -in @('SystemSettings','ApplicationFrameHost')) { return $window }
+    }
+}
+function Wait-DesktopObservation([int]$Width, [int]$Height, [int]$Dpi, [int]$TextPercent, [switch]$AllowWindows) {
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        $reading = Get-DesktopObservation
+        try {
+            Assert-HostedDesktopObservation $reading -Width $Width -Height $Height -Dpi $Dpi -TextPercent $TextPercent -RequireClearDesktop:(-not $AllowWindows)
+            return $reading
+        } catch { if ($attempt -eq 4) { throw }; Start-Sleep -Seconds 2 }
     }
 }
 function Open-SettingsControl([string]$Page, [string]$Id) {
@@ -110,26 +119,26 @@ function Set-DesktopScale([int]$DisplayPercent, [int]$TextPercent) {
 }
 
 $before = Get-DesktopObservation
+$width = if ($Scale -eq 'Low') { 1366 } else { 1920 }
+$height = if ($Scale -eq 'Low') { 768 } else { 1080 }
 $preparedShell = $null
+$ownedOutput = $false
 try {
     Assert-HostedDesktopObservation $before
     $preparedShell = New-Object -ComObject Shell.Application
     $preparedShell.MinimizeAll()
-    Start-Sleep -Seconds 1
-    $before = Get-DesktopObservation
-    Assert-HostedDesktopObservation $before -RequireClearDesktop
+    $before = Wait-DesktopObservation
+    if ($before.displayDpi -ne 96 -or $before.textPercent -ne 100) { throw 'Fresh runner must begin at verified 100% display and text scale.' }
+    if ([HostedDesktopNative]::Resolution($width, $height, $true) -ne 0) { throw 'Requested physical resolution is not supported.' }
+    New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+    $ownedOutput = $true
 }
 catch {
-    if ($preparedShell) { $preparedShell.UndoMinimizeAll() }
-    New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-    @{status='blocked';before=$before;failure=@{stage='initial-desktop';reason='No unoccluded normal local Explorer desktop'} } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json')
+    if ($preparedShell) { try { $preparedShell.UndoMinimizeAll() } catch { Write-Warning 'Window restoration failed during preflight cleanup.' } }
+    if (-not $ownedOutput -and -not (Test-Path -LiteralPath $OutputDirectory)) { New-Item -ItemType Directory -Path $OutputDirectory | Out-Null; $ownedOutput = $true }
+    if ($ownedOutput) { @{status='blocked';before=$before;failure=@{stage='initial-desktop';reason='No unoccluded normal local Explorer desktop or supported initial display'} } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json') }
     throw 'Hosted desktop preflight blocked; no display change or screenshot was attempted.'
 }
-if ($before.displayDpi -ne 96 -or $before.textPercent -ne 100) { throw 'Fresh runner must begin at verified 100% display and text scale.' }
-$width = if ($Scale -eq 'Low') { 1366 } else { 1920 }
-$height = if ($Scale -eq 'Low') { 768 } else { 1080 }
-if ([HostedDesktopNative]::Resolution($width, $height, $true) -ne 0) { throw 'Requested physical resolution is not supported.' }
-New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $report = [ordered]@{ status = 'failed'; phase = $Phase; scale = $Scale; before = $before; source = @{ repository = $TrustedRepository; head = $ReviewedHeadSha; run = $context.RunId; attempt = $context.RunAttempt; job = $context.Job }; os = [Environment]::OSVersion.Version.ToString(); architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
 $resolutionChanged = $false; $scaleChanged = $false
 $shell = $preparedShell; $stage = 'marker'
@@ -143,10 +152,9 @@ try {
     Start-Sleep -Seconds 2
     if ($Scale -eq 'High') { $stage = 'settings-scale'; $scaleChanged = $true; Set-DesktopScale 150 125 }
     $stage = 'effective-measurement'
-    $after = Get-DesktopObservation
     $dpi = if ($Scale -eq 'Low') { 96 } else { 144 }
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
-    Assert-HostedDesktopObservation -Observation $after -Width $width -Height $height -Dpi $dpi -TextPercent $textPercent -RequireClearDesktop
+    $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
     $stage = 'clean-appearance'
     Start-Sleep -Seconds 2
@@ -170,14 +178,18 @@ try {
 } catch {
     $report.failure = @{ stage = $stage; type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult }
 } finally {
+    $cleanupErrors = [Collections.Generic.List[string]]::new()
+    try { if ($shell) { $shell.UndoMinimizeAll() } } catch { $cleanupErrors.Add('windows') }
+    try { if ($scaleChanged) { Set-DesktopScale 100 100 } } catch { $cleanupErrors.Add('scale') }
     try {
-        if ($shell) { $shell.UndoMinimizeAll() }
-        if ($scaleChanged) { Set-DesktopScale 100 100 }
         if ($resolutionChanged -and [HostedDesktopNative]::Resolution($before.width, $before.height, $false) -ne 0) { throw 'Original resolution restore failed.' }
-        $restored = Get-DesktopObservation
+    } catch { $cleanupErrors.Add('resolution') }
+    try {
+        $restored = Wait-DesktopObservation $before.width $before.height $before.displayDpi $before.textPercent -AllowWindows
         $report.cleanup = @{ resolution = ($restored.width -eq $before.width -and $restored.height -eq $before.height); display = ($restored.displayDpi -eq $before.displayDpi); text = ($restored.textPercent -eq $before.textPercent); taskbar = $restored.taskbarVisible; unoccluded = $restored.taskbarUnoccluded }
         if ($report.cleanup.Values -contains $false) { throw 'Effective desktop restoration failed.' }
-    } catch { $report.status = 'failed'; $report.cleanupFailure = @{ type = $_.Exception.GetType().FullName; hresult = $_.Exception.HResult } }
+    } catch { $cleanupErrors.Add('verification') }
+    if ($cleanupErrors.Count) { $report.status = 'failed'; $report.cleanupFailure = @($cleanupErrors) }
     $report.completedAt = [DateTime]::UtcNow.ToString('o')
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'metadata.json')
 }

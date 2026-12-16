@@ -19,24 +19,153 @@ defaults:
 jobs:
 
   desktop_create:
-    name: Observe the Explorer obstruction on ${{ matrix.image }}
+    name: Explorer baseline and marker on ${{ matrix.image }}
     if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        image: [windows-2022, windows-2025]
+        image: [windows-2022]
     runs-on: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Classify only Windows shell surfaces and the known Windows notice
+      - name: Bind the checked-out head to the reviewed source inventory
         env:
-          REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 8fd122b8059add7e4d62d29c1af38b8a5e0118b8') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '0c0b90dfe2a460f53b3a34f75b108122d135af33') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise hosted desktop failure fixtures before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1
+      - name: Verify the disposable desktop and capture evidence
         run: >-
-          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
           -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
           -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
           -ReviewedSystemTest -Scale Low -Phase Create
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop_verify:
+    name: Explorer fresh profile and high DPI on ${{ matrix.image }}
+    needs: desktop_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 8fd122b8059add7e4d62d29c1af38b8a5e0118b8') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '0c0b90dfe2a460f53b3a34f75b108122d135af33') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise hosted desktop failure fixtures before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop_obstruction:
+    name: Require rejection of an obstructed Windows 11 desktop
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    runs-on: windows-11-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 8fd122b8059add7e4d62d29c1af38b8a5e0118b8') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '0c0b90dfe2a460f53b3a34f75b108122d135af33') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Check the preflight refuses capture through the Windows setup screen
+        run: |
+          $reason = ''
+          try {
+            $params = @{
+              Phase='Create'; Scale='Low'; TrustedRepository='jaromil/cairoshell'
+              ApprovedPullRequest=1; ApprovedHeadRef='ci/readiness-windows-20261216'
+              ApprovedBaseRef='feat/sort-newest-first'; ReviewedHeadSha=$env:REVIEWED_HEAD
+              ReviewedSystemTest=$true
+            }
+            ./scripts/HostedDesktop.ps1 @params
+          } catch { $reason = $_.Exception.Message }
+          $dir = 'artifacts/hosted-desktop/Low-Create'
+          $metadata = Get-Content -Raw -LiteralPath (Join-Path $dir 'metadata.json') | ConvertFrom-Json
+          if ($reason -notlike 'Hosted desktop preflight blocked*' -or
+              $metadata.status -ne 'blocked' -or $metadata.failure.stage -ne 'initial-desktop' -or
+              $metadata.before.taskbarUnoccluded -ne $false -or
+              !$metadata.before.taskbarVisible -or !$metadata.before.explorer -or
+              (Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.png') -or
+              (Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.marker"))) {
+            throw 'Did not observe the intended fail-closed path on this image.'
+          }
+          'Obstruction test passed. Setup covered the taskbar and preflight denied access before the marker, mode change or capture.'
+          $metadata | ConvertTo-Json -Depth 6 -Compress

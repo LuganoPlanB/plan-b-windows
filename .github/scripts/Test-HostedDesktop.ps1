@@ -1,0 +1,69 @@
+#requires -Version 7.0
+[CmdletBinding()]
+param([string]$ResultsDirectory)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+Import-Module (Join-Path $repo 'scripts/HostedDesktop.Contract.psm1') -Force
+if (-not $ResultsDirectory) { $ResultsDirectory = Join-Path $repo ('artifacts/fixtures/hosted-' + [guid]::NewGuid().ToString('N')) }
+if (Test-Path -LiteralPath $ResultsDirectory) { throw 'Results directory must be fresh.' }
+New-Item -ItemType Directory -Path $ResultsDirectory | Out-Null
+$cases = [Collections.Generic.List[object]]::new()
+function Check([string]$Name, [scriptblock]$Action, [switch]$Reject) {
+    $failed = $false
+    try { & $Action | Out-Null } catch { $failed = $true }
+    if ($failed -ne [bool]$Reject) { throw "Unexpected contract outcome: $Name" }
+    $cases.Add(@{ name = $Name; passed = $true })
+}
+$sha = 'a' * 40
+$approved = @{ TrustedRepository='trusted/reviewed'; ReviewedHeadSha=$sha; ApprovedPullRequest=7; ApprovedHeadRef='ci/reviewed'; ApprovedBaseRef='base-reviewed'; ReviewedSystemTest=$true }
+$context = @{ Windows=$true; Actions='true'; RunnerEnvironment='github-hosted'; RunnerOS='Windows'; Repository='trusted/reviewed'; HeadRepository='trusted/reviewed'; BaseRepository='trusted/reviewed'; EventName='pull_request'; Draft=$true; PullRequest=7; HeadRef='ci/reviewed'; BaseRef='base-reviewed'; HeadSha=$sha; CheckoutSha=$sha; RunId='123'; RunAttempt='1'; Job='desktop'; ImageOS='win22'; ImageVersion='20261201'; ToolsReady=$true }
+Check 'reviewed hosted context' { Assert-HostedDesktopContext -Context $context @approved }
+Check 'explicit review required' { $argsCopy=$approved.Clone();$argsCopy.ReviewedSystemTest=$false;Assert-HostedDesktopContext -Context $context @argsCopy } -Reject
+foreach ($pair in @(@('Windows',$false),@('Actions','false'),@('RunnerEnvironment','self-hosted'),@('RunnerOS','Linux'),@('Repository','other/repo'),@('HeadRepository','other/repo'),@('BaseRepository','other/repo'),@('EventName','pull_request_target'),@('Draft',$false),@('PullRequest',8),@('HeadRef','other'),@('BaseRef','other'),@('HeadSha',('b'*40)),@('CheckoutSha',('b'*40)),@('RunId','bad'),@('RunAttempt','bad'),@('Job',''),@('ImageOS',''),@('ImageVersion',''),@('ToolsReady',$false))) {
+    $key=$pair[0];$value=$pair[1]
+    Check "context rejects $key" { $copy=$context.Clone();$copy[$key]=$value;Assert-HostedDesktopContext -Context $copy @approved } -Reject
+}
+$observation = @{ interactive=$true; nonzeroSession=$true; remoteSession=$false; explorer=$true; shell=$true; taskbarVisible=$true; taskbarUnoccluded=$true; desktopUnoccluded=$true; monitors=1; width=1366; height=768; displayDpi=96; textPercent=100 }
+$target = @{ Width=1366; Height=768; Dpi=96; TextPercent=100; RequireClearDesktop=$true }
+Check 'exact clean desktop' { Assert-HostedDesktopObservation $observation @target }
+foreach ($pair in @(@('interactive',$false),@('nonzeroSession',$false),@('remoteSession',$true),@('explorer',$false),@('shell',$false),@('taskbarVisible',$false),@('taskbarUnoccluded',$false),@('desktopUnoccluded',$false),@('monitors',2),@('width',1024),@('height',720),@('displayDpi',144),@('textPercent',125))) {
+    $key=$pair[0];$value=$pair[1]
+    Check "observation rejects $key" { $copy=$observation.Clone();$copy[$key]=$value;Assert-HostedDesktopObservation $copy @target } -Reject
+}
+$workspace = Join-Path $ResultsDirectory 'workspace [fixture] with spaces'
+New-Item -ItemType Directory -Path $workspace | Out-Null
+$output = Join-Path $workspace 'artifacts/hosted-desktop/fresh [run]'
+Check 'fresh literal output with spaces' { Assert-HostedOutputPath $workspace $output }
+Check 'outside output rejected' { Assert-HostedOutputPath $workspace (Join-Path $workspace 'outside') } -Reject
+Check 'traversal output rejected' { Assert-HostedOutputPath $workspace (Join-Path $workspace 'artifacts/hosted-desktop/../outside') } -Reject
+New-Item -ItemType Directory -Path $output | Out-Null
+Check 'existing output rejected' { Assert-HostedOutputPath $workspace $output } -Reject
+$marker=Join-Path $workspace 'marker [literal].bin'
+Check 'marker created' { Write-HostedMarker Create $marker }
+$digest=(Get-FileHash -LiteralPath $marker).Hash
+Check 'create collision rejected' { Write-HostedMarker Create $marker } -Reject
+Check 'fresh job sentinel rejects existing' { Write-HostedMarker Verify $marker } -Reject
+Check 'marker never overwritten' { if ((Get-FileHash -LiteralPath $marker).Hash -ne $digest) { throw 'Changed marker' } }
+Check 'fresh job sentinel absent' { Write-HostedMarker Verify (Join-Path $workspace 'absent.marker') }
+$parentFile=Join-Path $workspace 'file-parent'
+[IO.File]::WriteAllText($parentFile,'preserved')
+Check 'inaccessible marker parent rejected' { Write-HostedMarker Create (Join-Path $parentFile 'marker') } -Reject
+Check 'local entrypoint fails before system actions' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -OutputDirectory (Join-Path $workspace 'must-not-exist')
+} -Reject
+Check 'entrypoint made no output' { if (Test-Path -LiteralPath (Join-Path $workspace 'must-not-exist')) { throw 'Unexpected output' } }
+Check 'PowerShell parses' {
+    foreach ($path in @('scripts/HostedDesktop.ps1','scripts/HostedDesktop.Contract.psm1','.github/scripts/Test-HostedDesktop.ps1')) {
+        $parseErrors=$null
+        [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo $path),[ref]$null,[ref]$parseErrors) | Out-Null
+        if ($parseErrors.Count) { throw 'Parser error' }
+    }
+}
+Check 'native declarations compile and DEVMODE ABI is 220 bytes' {
+    if (-not ('HostedDesktopNative' -as [type])) { Add-Type -Path (Join-Path $repo 'scripts/HostedDesktop.Native.cs') }
+    if ([Runtime.InteropServices.Marshal]::SizeOf([type][HostedDesktopNative+Mode]) -ne 220) { throw 'DEVMODE ABI mismatch' }
+}
+@{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
+Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
+exit 0
