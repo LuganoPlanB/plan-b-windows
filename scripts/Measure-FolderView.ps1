@@ -33,10 +33,13 @@ try {
     @{ startedUtc=[DateTime]::UtcNow.ToString('o'); head=(& git -C $repo rev-parse HEAD); sources=$inventory; os=@{description=[Runtime.InteropServices.RuntimeInformation]::OSDescription;version=[Environment]::OSVersion.Version.ToString();architecture=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()} } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'inputs.json')
     Run-Dotnet @('--info') (Join-Path $OutputDirectory 'dotnet-info.log')
     $project = Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.FolderView.Benchmarks/CairoDesktop.FolderView.Benchmarks.csproj'
-    $build = Join-Path $OutputDirectory 'build'
-    Run-Dotnet @('build',$project,'-c','Release','-p:RestoreLockedMode=true','--artifacts-path',$build) (Join-Path $OutputDirectory 'build.log')
+    # WPF temporary projects must not share cross-target intermediate directories.
     foreach ($framework in @('net10.0-windows','net480')) {
-        $folder = Join-Path $build "bin/CairoDesktop.FolderView.Benchmarks/release_$framework"
+        $build = Join-Path $OutputDirectory "build/$framework"
+        Run-Dotnet @('build',$project,'-c','Release','-f',$framework,'-p:RestoreLockedMode=true','--artifacts-path',$build) (Join-Path $OutputDirectory "build-$framework.log")
+    }
+    foreach ($framework in @('net10.0-windows','net480')) {
+        $folder = Join-Path $OutputDirectory "build/$framework/bin/CairoDesktop.FolderView.Benchmarks/release_$framework"
         $result = Join-Path $OutputDirectory "$framework.json"
         if ($framework -eq 'net480') {
             $started = [DateTime]::UtcNow.ToString('o')
