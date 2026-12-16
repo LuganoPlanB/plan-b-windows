@@ -53,6 +53,12 @@ function Assert-HostedOutputPath {
     $path
 }
 
+function Get-HostedMarkerName {
+    param([string]$RunId)
+    if ($RunId -notmatch '^\d+$') { throw 'A numeric hosted run identity is required.' }
+    "CairoHosted-$RunId.marker"
+}
+
 function Write-HostedMarker {
     param([ValidateSet('Create','Verify')][string]$Phase, [string]$Path)
     if (Test-Path -LiteralPath $Path) { throw 'Marker already exists on the expected fresh machine.' }
@@ -61,7 +67,7 @@ function Write-HostedMarker {
         try { $stream.WriteByte(1) } finally { $stream.Dispose() }
         if ((Get-Item -LiteralPath $Path).Length -ne 1) { throw 'Marker creation failed.' }
     }
-    [pscustomobject]@{ phase = $Phase; absentOnEntry = $true; created = ($Phase -eq 'Create') }
+    [pscustomobject]@{ id = [IO.Path]::GetFileName($Path); phase = $Phase; absentOnEntry = $true; created = ($Phase -eq 'Create') }
 }
 
-Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedDesktopObservation, Assert-HostedOutputPath, Write-HostedMarker
+Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedDesktopObservation, Assert-HostedOutputPath, Get-HostedMarkerName, Write-HostedMarker

@@ -152,7 +152,7 @@ $report = [ordered]@{ status = 'failed'; phase = $Phase; scale = $Scale; before 
 $resolutionChanged = $false; $scaleChanged = $false
 $shell = $preparedShell; $stage = 'marker'
 try {
-    $marker = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "CairoHosted-$($context.RunId)-$($context.RunAttempt).marker"
+    $marker = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) (Get-HostedMarkerName $context.RunId)
     $report.marker = Write-HostedMarker -Phase $Phase -Path $marker
     $stage = 'resolution'
     $resolutionChanged = $true

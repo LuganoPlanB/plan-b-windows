@@ -33,6 +33,7 @@ public static class HostedDesktopNative
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     public static Mode Current()
     {

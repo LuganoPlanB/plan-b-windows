@@ -43,6 +43,9 @@ Check 'traversal output rejected' { Assert-HostedOutputPath $workspace (Join-Pat
 New-Item -ItemType Directory -Path $output | Out-Null
 Check 'existing output rejected' { Assert-HostedOutputPath $workspace $output } -Reject
 $marker=Join-Path $workspace 'marker [literal].bin'
+Check 'marker identity stable across attempts' { $first=Get-HostedMarkerName $context.RunId;$retry=$context.Clone();$retry.RunAttempt='2';if ($first -ne (Get-HostedMarkerName $retry.RunId)) { throw 'Attempt changed marker identity' } }
+Check 'distinct runs have distinct markers' { if ((Get-HostedMarkerName '123') -eq (Get-HostedMarkerName '124')) { throw 'Run identities collided' } }
+Check 'invalid marker identity rejected' { Get-HostedMarkerName '../bad' } -Reject
 Check 'marker created' { Write-HostedMarker Create $marker }
 $digest=(Get-FileHash -LiteralPath $marker).Hash
 Check 'create collision rejected' { Write-HostedMarker Create $marker } -Reject

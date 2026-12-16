@@ -222,7 +222,8 @@ namespace CairoDesktop.Testing
                     report["inputGapsMilliseconds"] = inputGaps.ToArray();
                     report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     stage = "ordered-capture";
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    await Present(window);
+                    string orderedPixels = Capture(window, items, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "scroll";
                     FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point before = tracked.PointToScreen(new Point());
@@ -240,7 +241,10 @@ namespace CairoDesktop.Testing
                     report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
-                    Capture(window, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    await Present(window);
+                    string scrolledPixels = Capture(window, items, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    report["scrollPixelsChanged"] = orderedPixels != scrolledPixels;
+                    if (orderedPixels == scrolledPixels) throw new InvalidOperationException("Stale control-region capture");
                     stage = "reload";
                     object oldSource = items.ItemsSource;
                     object selection = null;
@@ -417,7 +421,34 @@ namespace CairoDesktop.Testing
             return await operation;
         }
 
-        private static void Capture(Window window, string output, string name, int dpi, string resolution)
+        private static async Task Present(Window window)
+        {
+            var clock = Stopwatch.StartNew();
+            int count = 0;
+            TimeSpan previous = TimeSpan.MinValue;
+            var frames = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler rendering = (_, args) =>
+            {
+                TimeSpan time = ((RenderingEventArgs)args).RenderingTime;
+                if (time == previous) return;
+                previous = time;
+                if (++count >= 3) frames.TrySetResult(true);
+            };
+            CompositionTarget.Rendering += rendering;
+            try
+            {
+                window.UpdateLayout();
+                window.InvalidateVisual();
+                if (await Task.WhenAny(frames.Task, Task.Delay(10_000)) != frames.Task) throw new TimeoutException("Composition frames");
+            }
+            finally { CompositionTarget.Rendering -= rendering; }
+            var idle = window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.ApplicationIdle);
+            double remaining = 10_000 - clock.Elapsed.TotalMilliseconds;
+            if (remaining <= 0 || await Task.WhenAny(idle.Task, Task.Delay(TimeSpan.FromMilliseconds(remaining))) != idle.Task) throw new TimeoutException("Composition idle");
+            if (HostedDesktopNative.DwmFlush() != 0 || clock.ElapsedMilliseconds > 10_000) throw new InvalidOperationException("Compositor presentation");
+        }
+
+        private static string Capture(Window window, FrameworkElement control, string output, string name, int dpi, string resolution)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
@@ -426,16 +457,36 @@ namespace CairoDesktop.Testing
             if (mode.w + "x" + mode.h != resolution) throw new InvalidOperationException("Physical resolution");
             IntPtr awareness = HostedDesktopNative.SetThreadDpiAwarenessContext(new IntPtr(-4));
             if (awareness == IntPtr.Zero) throw new InvalidOperationException("Capture awareness");
+            string controlPixels;
+            System.Drawing.Rectangle region;
             try
             {
                 using var bitmap = new System.Drawing.Bitmap((int)mode.w, (int)mode.h);
-                using var graphics = System.Drawing.Graphics.FromImage(bitmap);
-                graphics.CopyFromScreen(0, 0, 0, 0, new System.Drawing.Size((int)mode.w, (int)mode.h), System.Drawing.CopyPixelOperation.SourceCopy);
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                    graphics.CopyFromScreen(0, 0, 0, 0, new System.Drawing.Size((int)mode.w, (int)mode.h), System.Drawing.CopyPixelOperation.SourceCopy);
+                Point start = control.PointToScreen(new Point());
+                Point end = control.PointToScreen(new Point(control.ActualWidth, control.ActualHeight));
+                region = System.Drawing.Rectangle.Intersect(new System.Drawing.Rectangle(0, 0, (int)mode.w, (int)mode.h), System.Drawing.Rectangle.FromLTRB((int)Math.Floor(start.X), (int)Math.Floor(start.Y), (int)Math.Ceiling(end.X), (int)Math.Ceiling(end.Y)));
+                if (region.Width <= 0 || region.Height <= 0) throw new InvalidOperationException("Empty control capture region");
+                var pixels = bitmap.LockBits(region, System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
+                {
+                    using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    byte[] row = new byte[region.Width * 4];
+                    for (int y = 0; y < region.Height; y++)
+                    {
+                        System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(pixels.Scan0, y * pixels.Stride), row, 0, row.Length);
+                        digest.AppendData(row);
+                    }
+                    controlPixels = Convert.ToHexString(digest.GetHashAndReset());
+                }
+                finally { bitmap.UnlockBits(pixels); }
                 using var stream = new FileStream(Path.Combine(output, name), FileMode.CreateNew);
                 bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
             }
             finally { HostedDesktopNative.SetThreadDpiAwarenessContext(awareness); }
-            images.Add(new { path = name, sha256 = Hash(File.ReadAllBytes(Path.Combine(output, name))), width = mode.w, height = mode.h, taskbarUnoccluded = true, hostUnoccluded = true });
+            images.Add(new { path = name, sha256 = Hash(File.ReadAllBytes(Path.Combine(output, name))), width = mode.w, height = mode.h, controlRegion = new { region.X, region.Y, region.Width, region.Height }, controlPixelsSha256 = controlPixels, taskbarUnoccluded = true, hostUnoccluded = true });
+            return controlPixels;
         }
 
         private static string Hash(byte[] bytes) { return Convert.ToHexString(SHA256.HashData(bytes)); }
