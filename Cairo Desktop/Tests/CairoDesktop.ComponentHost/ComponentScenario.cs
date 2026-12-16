@@ -179,6 +179,7 @@ namespace CairoDesktop.Testing
                         await Task.Delay(100);
                     }
                     report["lastReadiness"] = Readiness(folder, component, items, fixtures);
+                    CheckDeadline(readyClock, 90_000, "Component readiness deadline");
                     report["readyMilliseconds"] = started.Elapsed.TotalMilliseconds;
                     window.Activate();
                     AssertOrder(items, expected);
@@ -236,12 +237,13 @@ namespace CairoDesktop.Testing
                     double nextInputTurn = await AwaitWithin(window.Dispatcher.InvokeAsync(() => wheelClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input).Task,
                         wheelClock, 5_000, "Wheel observation deadline");
                     await WaitForUntil(() => (desktop ? scroll.VerticalOffset : scroll.HorizontalOffset) > initialOffset, wheelClock, 5_000, 10);
-                    double movementMilliseconds = wheelClock.Elapsed.TotalMilliseconds;
                     window.UpdateLayout();
                     tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point after = tracked.PointToScreen(new Point());
                     double finalOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
                     bool moved = finalOffset > initialOffset && (desktop ? after.Y < before.Y : after.X < before.X);
+                    CheckDeadline(wheelClock, 5_000, "Wheel observation deadline");
+                    double movementMilliseconds = wheelClock.Elapsed.TotalMilliseconds;
                     report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
