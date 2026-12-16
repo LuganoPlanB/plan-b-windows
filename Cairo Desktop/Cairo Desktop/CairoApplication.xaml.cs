@@ -114,6 +114,8 @@ namespace CairoDesktop
 
         protected override async void OnExit(ExitEventArgs e)
         {
+            if (!Settings.Flush(TimeSpan.FromSeconds(2)))
+                Trace.TraceWarning("Settings flush did not complete before shutdown.");
             if (EnvironmentHelper.IsAppRunningAsShell)
             {
                 // WinLogon will automatically launch the local machine shell if AutoRestartShell is enabled and the shell window process exits with code 0.

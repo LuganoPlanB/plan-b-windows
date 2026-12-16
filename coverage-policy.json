@@ -6,6 +6,7 @@
   "minimumLinePercent": 80,
   "newLogic": [
     "Cairo Desktop/CairoDesktop.Common/SettingsStore.cs",
+    "Cairo Desktop/CairoDesktop.Common/SettingsWriter.cs",
     "Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs",
     "Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs",
     "Cairo Desktop/CairoDesktop.Common/FolderPropertyChangeListener.cs",

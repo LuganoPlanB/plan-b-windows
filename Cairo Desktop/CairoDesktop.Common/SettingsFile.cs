@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading;
 
 namespace CairoDesktop.Common
 {
@@ -22,6 +23,11 @@ namespace CairoDesktop.Common
         private string _fileName;
         private bool _canSave;
         private readonly Func<T, bool> _validate;
+        private readonly object _valueGate = new object();
+        private SettingsWriter _writer;
+        private volatile bool _saveRejected;
+        private string _saveError;
+        public string LastSaveError => _saveError ?? _writer.LastError;
 
         private T _settings;
         public T Settings
@@ -30,9 +36,12 @@ namespace CairoDesktop.Common
             set
             {
                 if (value == null) throw new ArgumentNullException(nameof(value));
-                _settings = value;
+                lock (_valueGate)
+                {
+                    _settings = value;
+                    SaveToFile();
+                }
                 OnPropertyChanged();
-                SaveToFile();
             }
         }
 
@@ -45,31 +54,43 @@ namespace CairoDesktop.Common
             _validate = validate;
 
             LoadFromFile();
+            _writer = new SettingsWriter(json => SettingsAtomicWrite.Commit(_fileName, json, defaultSettings, _validate));
         }
 
         private void LoadFromFile()
         {
             var store = new SettingsStore<T>(_fileName, _settings, _validate);
             _settings = store.Value;
-            _canSave = store.CanSave;
+            _canSave = store.CanSave || store.CanRecover;
             ShellLogger.Info($"SettingsFile: {store.Diagnostic}");
         }
 
         private void SaveToFile()
         {
-            if (!_canSave) return;
+            if (!_canSave)
+            {
+                _saveRejected = true;
+                _saveError = "Automatic settings saves are protected. Recover originals before restarting.";
+                return;
+            }
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_fileName));
-
+                if (_validate != null && !_validate(Settings)) throw new ArgumentException("Invalid settings.");
                 string jsonString = JsonSerializer.Serialize(Settings, options);
-                File.WriteAllText(_fileName, jsonString);
+                _writer.Enqueue(jsonString);
+                _saveRejected = false;
+                _saveError = null;
             }
             catch (Exception ex)
             {
+                _saveRejected = true;
+                _saveError = ex.Message;
                 ShellLogger.Error($"SettingsFile: Error saving settings file: {ex.Message}");
             }
         }
+
+        public bool Flush(TimeSpan timeout, CancellationToken cancellation = default)
+            => _writer.Flush(timeout, cancellation) && !_saveRejected;
 
         protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = "")
         {

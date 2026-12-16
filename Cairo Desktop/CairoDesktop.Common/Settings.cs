@@ -33,6 +33,8 @@ namespace CairoDesktop.Common
         private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings(),
             value => value != null && SettingsValidation.RequiredFields(value.Theme,
                 value.DesktopOverlayHotKey, value.CairoMenuHotKey));
+
+        public static bool Flush(TimeSpan timeout) => _settingsFile.Flush(timeout);
         
         public event PropertyChangedEventHandler PropertyChanged;
 
