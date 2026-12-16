@@ -58,6 +58,12 @@ public static class DraftDisplay {
     for(int i=0;i<10000&&EnumDisplaySettings(null,i,ref m);i++) sizes.Add(m.w+"x"+m.h);
     return new List<string>(sizes).ToArray();
   }
+  public static void Set() {
+    Mode m=Get(-1);
+    m.w=1920; m.h=1080; m.fields=0x180000;
+    int r=ChangeDisplaySettings(ref m,0);
+    if (r!=0) throw new InvalidOperationException("1920x1080 change failed "+r);
+  }
   public static int Check(uint w,uint h) {
     Mode m=Get(-1);
     m.w=w; m.h=h; m.fields=0x180000;
@@ -109,65 +115,62 @@ if ($Phase -eq 'Create') {
         if ($name -match '^\s*(Apply|Save|Scale|Change the size of text, apps, and other items|Text size|Make text bigger|Display resolution|Make everything bigger)\s*$') { return $name }
         return ''
     }
-    function Read-SettingsInventory([string]$Page,$Window) {
-        $entries=@()
-        foreach($e in $Window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)) {
-            try {
-                $type=$e.Current.ControlType.ProgrammaticName.Replace('ControlType.','')
-                $id=$e.Current.AutomationId
-                $label=Get-SafeChoice $e
-                if ($type -notin 'ComboBox','Slider','Button','Hyperlink','ListItem','Thumb','Custom','Edit','Text') { continue }
-                if ($id -notmatch 'Scale|TextSize|TextScale|Dpi|Apply|Save|Resolution|Magnification|FontSize|MakeTextBigger' -and
-                    $type -notin 'ComboBox','Slider' -and !$label) { continue }
-                if ($id -notmatch '^[A-Za-z0-9_.:-]{0,145}$') { continue }
-                $pats=@($e.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName.Replace('PatternIdentifiers.Pattern','').Replace('Pattern','') })
-                $entry=[ordered]@{id=$id;type=$type;label=$label;enabled=$e.Current.IsEnabled;offscreen=$e.Current.IsOffscreen;patterns=$pats}
-                if ($pats -contains 'RangeValue') {
-                    $range=$e.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current
-                    $entry.range=@($range.Minimum,$range.Maximum,$range.Value,$range.SmallChange)
-                }
-                if ($pats -contains 'Selection') {
-                    $sel=$e.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
-                    $entry.selection=@($sel | ForEach-Object { Get-SafeChoice $_ } | Where-Object { $_ })
-                }
-                if ($type -eq 'ComboBox' -and ($id -match 'Scale|Dpi|Magnification|MakeEverything' -or ($entry.selection -join '') -match '%') -and
-                    $entry.enabled -and $pats -contains 'ExpandCollapse') {
-                    $expand=$e.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-                    try {
-                        $expand.Expand()
-                        Start-Sleep -Milliseconds 400
-                        $items=$Window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-                        $entry.percentChoices=@($items | ForEach-Object { Get-SafeChoice $_ } | Where-Object {$_ -match '%'} | Sort-Object -Unique)
-                    } finally { $expand.Collapse() }
-                }
-                $entries+=[pscustomobject]$entry
-            } catch {
-                if ($id -match '^[A-Za-z0-9_.:-]{1,145}$' -and $id -match 'Scale|Dpi|Apply|Resolution|TextSize') {
-                    $entries+=[pscustomobject]@{id=$id;error=$_.Exception.GetType().Name}
-                }
-            }
+    function Open-SettingsControl([string]$Page,[string]$Id) {
+        Start-Process -FilePath ('ms-settings:'+$Page) -WindowStyle Hidden
+        $key=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$Id)
+        for ($i=0;$i -lt 25;$i++) {
+            Start-Sleep -Seconds 1
+            $win=Get-SettingsSurface
+            if (!$win) { continue }
+            $el=$win.FindFirst([Windows.Automation.TreeScope]::Descendants,$key)
+            if ($el -and $el.Current.IsEnabled) { return $el }
         }
-        return $entries
+        throw "No enabled control $Id"
     }
-    foreach ($page in 'display','easeofaccess-display') {
-        Start-Process -FilePath ("ms-settings:"+$page) -WindowStyle Hidden
-        $found=@()
-        for($i=0;$i -lt 8;$i++) {
-            Start-Sleep -Seconds 2
-            $window=Get-SettingsSurface
-            if (!$window) {continue}
-            $found=@(Read-SettingsInventory $page $window)
-            if (($page -eq 'display' -and $found.type -contains 'ComboBox') -or
-                ($page -ne 'display' -and $found.type -contains 'Slider')) {break}
+    function Get-ScaleResult {
+        $mode=[DraftDisplay]::Get(-1)
+        $text = & powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; $ui=[Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new(); [int]($ui.TextScaleFactor * 100)'
+        if ($LASTEXITCODE -ne 0) {throw 'Cannot read Windows text scale.'}
+        $taskbar=[DraftDisplay]::FindWindow('Shell_TrayWnd',$null)
+        [pscustomobject]@{width=$mode.w;height=$mode.h;dpi=[DraftDisplay]::GetDpiForWindow($taskbar);
+            textScale=[int]$text;taskbarVisible=[DraftDisplay]::IsWindowVisible($taskbar)}
+    }
+    if ($result.monitors -ne 1 -or $result.test1920 -ne 0) { throw 'Single supported display required.' }
+    [DraftDisplay]::Set()
+    Start-Sleep -Seconds 2
+    $reading=Get-ScaleResult
+    Write-Output ('DraftMode '+($reading|ConvertTo-Json -Compress))
+    if ($reading.width -ne 1920 -or $reading.height -ne 1080) {throw 'Requested resolution was not applied.'}
+    $box=Open-SettingsControl display 'SystemSettings_Display_Scaling_ItemSizeOverride_ComboBox'
+    $box.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 750
+    $win=Get-SettingsSurface
+    $elm=$win.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+    $choices=@($elm | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem -and (Get-SafeChoice $_) -match '%' })
+    $target=@($choices | Where-Object { (Get-SafeChoice $_) -match '^150\s*%' })
+    Write-Output ('DraftChoices '+(@($choices|ForEach-Object { Get-SafeChoice $_ }) -join ','))
+    if ($target.Count -ne 1) { throw 'Cannot uniquely resolve 150% at 1920x1080.' }
+    $target[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 4
+    $reading=Get-ScaleResult
+    Write-Output ('DraftDisplayScale '+($reading|ConvertTo-Json -Compress))
+    $slider=Open-SettingsControl easeofaccess-display 'SystemSettings_EaseOfAccess_Experience_TextScalingDesktop_Slider'
+    $slider.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(125)
+    Start-Sleep -Seconds 1
+    $win=Get-SettingsSurface
+    $key=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'SystemSettings_EaseOfAccess_Experience_TextScalingDesktop_ButtonRemove')
+    $apply=$win.FindFirst([Windows.Automation.TreeScope]::Descendants,$key)
+    if (!$apply -or !$apply.Current.IsEnabled -or (Get-SafeChoice $apply) -ne 'Apply') { throw 'Cannot apply the text scale.' }
+    $apply.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    for ($i=0;$i -lt 12;$i++) {
+        Start-Sleep -Seconds 2
+        $reading=Get-ScaleResult
+        Write-Output ('DraftScaleProof '+($reading|ConvertTo-Json -Compress))
+        if ($reading.width -eq 1920 -and $reading.height -eq 1080 -and $reading.dpi -eq 144 -and $reading.textScale -eq 125 -and $reading.taskbarVisible) {
+            $win=Get-SettingsSurface
+            if ($win) { $win.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() }
+            return
         }
-        Write-Output "SettingsPage $page count=$($found.Count)"
-        foreach ($row in ($found | Select-Object -First 38)) {
-            Write-Output ('Setting ' + $page + ' ' + ($row | ConvertTo-Json -Compress -Depth 5))
-        }
     }
-    $window=Get-SettingsSurface
-    if ($window) {
-        $p=$window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
-        $p.Close()
-    }
+    throw 'Missing effective desktop scale or text size.'
 }
