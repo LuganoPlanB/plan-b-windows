@@ -53,6 +53,14 @@ function Assert-HostedOutputPath {
     $path
 }
 
+function Get-HostedComponentScenarios {
+    param([ValidateSet('cold','stable')][string]$LoadMode, [switch]$IncludeCandidateCold, [switch]$HasComponentHost)
+    if ($IncludeCandidateCold -and ($LoadMode -ne 'stable' -or -not $HasComponentHost)) { throw 'Candidate cold checks require stable component mode.' }
+    [pscustomobject]@{ variant='before'; mode=$LoadMode }
+    [pscustomobject]@{ variant='after'; mode=$LoadMode }
+    if ($IncludeCandidateCold) { [pscustomobject]@{ variant='after'; mode='cold' } }
+}
+
 function Get-HostedMarkerName {
     param([string]$RunId)
     if ($RunId -notmatch '^\d+$') { throw 'A numeric hosted run identity is required.' }
@@ -70,4 +78,4 @@ function Write-HostedMarker {
     [pscustomobject]@{ id = [IO.Path]::GetFileName($Path); phase = $Phase; absentOnEntry = $true; created = ($Phase -eq 'Create') }
 }
 
-Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedDesktopObservation, Assert-HostedOutputPath, Get-HostedMarkerName, Write-HostedMarker
+Export-ModuleMember -Function Assert-HostedDesktopContext, Assert-HostedDesktopObservation, Assert-HostedOutputPath, Get-HostedComponentScenarios, Get-HostedMarkerName, Write-HostedMarker

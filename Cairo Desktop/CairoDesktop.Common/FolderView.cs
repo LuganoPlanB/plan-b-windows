@@ -21,7 +21,7 @@ namespace CairoDesktop.Common
         private readonly ConcurrentDictionary<object, int> observedFiles = new ConcurrentDictionary<object, int>(ReferenceItemComparer.Instance);
         private readonly SnapshotComparer comparer = new SnapshotComparer();
         private IEnumerable<ShellFile> sourceFiles;
-        private SnapshotCollectionView view;
+        private FolderCollectionView view;
         private Dispatcher dispatcher;
         private DispatcherOperation pendingOperation;
         private int refreshPending, generation, disposed;
@@ -32,7 +32,11 @@ namespace CairoDesktop.Common
 
         public FolderView(ShellFolder location) : this(location, ReadDateModified) { }
 
-        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified)
+        internal FolderView(ShellFolder location, bool bufferInitialAdds) : this(location, ReadDateModified, bufferInitialAdds) { }
+
+        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified) : this(location, readDateModified, false) { }
+
+        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified, bool bufferInitialAdds)
         {
             this.readDateModified = readDateModified ?? throw new ArgumentNullException(nameof(readDateModified));
             fileListener = new FolderPropertyChangeListener<FolderView>(this, static (owner, sender, args) => owner.File_PropertyChanged(sender, args));
@@ -40,13 +44,14 @@ namespace CairoDesktop.Common
             isFileSystem = location?.IsFileSystem == true;
             path = location?.Path;
             DisplayItems = GetCollectionView(location);
+            if (bufferInitialAdds) view?.BeginInitialAdds();
         }
 
         private ICollectionView GetCollectionView(ShellFolder location)
         {
             if (location == null) return CollectionViewSource.GetDefaultView(new List<ShellItem>());
             sourceFiles = location.Files;
-            view = new SnapshotCollectionView(location.Files);
+            view = new FolderCollectionView(location.Files);
             dispatcher = view.Dispatcher;
             try
             {
@@ -253,30 +258,5 @@ namespace CairoDesktop.Common
             public int Compare(object x, object y) { return Snapshot?.Compare(x, y) ?? 0; }
         }
 
-        private sealed class SnapshotCollectionView : ListCollectionView
-        {
-            internal Func<bool> BeforeRefresh;
-            internal Func<NotifyCollectionChangedEventArgs, bool> BeforeChange;
-            internal Action<NotifyCollectionChangedEventArgs> AfterChange;
-            private bool closed;
-            internal SnapshotCollectionView(IList source) : base(source) { }
-            protected override void RefreshOverride()
-            {
-                if (closed || (BeforeRefresh != null && !BeforeRefresh())) return;
-                base.RefreshOverride();
-            }
-            protected override void ProcessCollectionChanged(NotifyCollectionChangedEventArgs args)
-            {
-                if (closed || (BeforeChange != null && !BeforeChange(args))) return;
-                base.ProcessCollectionChanged(args);
-                AfterChange?.Invoke(args);
-            }
-            internal void Close()
-            {
-                closed = true;
-                BeforeRefresh = null; BeforeChange = null; AfterChange = null;
-                DetachFromSourceCollection();
-            }
-        }
     }
 }

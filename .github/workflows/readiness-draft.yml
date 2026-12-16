@@ -36,13 +36,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 4479b983bc95df1ea5bc424b8a7bfe75748f5fd0') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 2b868386454129f5253beec6d66a76e12dcfae70') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'bccfd94a63eb648f5d3a502447ceb4c5d70ddc4a') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'bb9c7c6fb38fc0238f9941092fc60ce4c2f13ae8') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -74,13 +74,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 4479b983bc95df1ea5bc424b8a7bfe75748f5fd0') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 2b868386454129f5253beec6d66a76e12dcfae70') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'bccfd94a63eb648f5d3a502447ceb4c5d70ddc4a') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'bb9c7c6fb38fc0238f9941092fc60ce4c2f13ae8') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -175,13 +175,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 4479b983bc95df1ea5bc424b8a7bfe75748f5fd0') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 2b868386454129f5253beec6d66a76e12dcfae70') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'bccfd94a63eb648f5d3a502447ceb4c5d70ddc4a') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'bb9c7c6fb38fc0238f9941092fc60ce4c2f13ae8') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -215,7 +215,7 @@ jobs:
           pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
           -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
           -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
-          -ReviewedSystemTest -Scale Low -Phase Create -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -AfterBin "$env:CAIRO_AFTER_BIN" -ComponentLoadMode stable
+          -ReviewedSystemTest -Scale Low -Phase Create -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -AfterBin "$env:CAIRO_AFTER_BIN" -ComponentLoadMode stable -IncludeCandidateCold
       - name: Retain the hosted evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -249,13 +249,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 4479b983bc95df1ea5bc424b8a7bfe75748f5fd0') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 2b868386454129f5253beec6d66a76e12dcfae70') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'bccfd94a63eb648f5d3a502447ceb4c5d70ddc4a') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'bb9c7c6fb38fc0238f9941092fc60ce4c2f13ae8') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -289,12 +289,55 @@ jobs:
           pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
           -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
           -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
-          -ReviewedSystemTest -Scale High -Phase Verify -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -AfterBin "$env:CAIRO_AFTER_BIN" -ComponentLoadMode stable
+          -ReviewedSystemTest -Scale High -Phase Verify -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -AfterBin "$env:CAIRO_AFTER_BIN" -ComponentLoadMode stable -IncludeCandidateCold
       - name: Retain the hosted evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  paired_benchmark:
+    name: Paired newest-first measurements on one Windows runner
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 70
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 2b868386454129f5253beec6d66a76e12dcfae70') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne 'bb9c7c6fb38fc0238f9941092fc60ce4c2f13ae8') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Check both implementations on the same seeded fixtures
+        run: ./.github/scripts/Test-DraftCompare.ps1
+      - name: Preserve timing, read-count and toolchain evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/draft-compare/
           if-no-files-found: error
           retention-days: 7

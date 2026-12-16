@@ -529,6 +529,38 @@ namespace CairoDesktop.Tests
             }
         }
 
+        [Fact]
+        public void BufferedInitialAddsCaptureKeysOnceAndPropertyRefreshInterruptsThePendingFrame()
+        {
+            RunOnSta(() =>
+            {
+                using (var directory = new TestDirectory())
+                using (var folder = directory.Open())
+                {
+                    int reads = 0;
+                    using (var view = new FolderView(folder, path => { reads++; return FolderView.ReadDateModified(path); }, true))
+                    {
+                        string a = directory.AddFile("a.txt", Epoch);
+                        string b = directory.AddFile("b.txt", Epoch.AddSeconds(1));
+                        var first = new ShellFile(folder, a);
+                        var second = new ShellFile(folder, b);
+                        folder.Files.Add(first); folder.Files.Add(second);
+                        Assert.Single(Names(view));
+                        Assert.Equal(2, reads);
+                        File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(2));
+                        first.Refresh();
+                        WaitFor(() => Names(view).SequenceEqual(new[] { "a.txt", "b.txt" }));
+                        Assert.Equal(4, reads);
+                        folder.Files.Add(first);
+                        folder.Files.RemoveAt(folder.Files.Count - 1);
+                        File.SetLastWriteTimeUtc(a, Epoch.AddSeconds(-1));
+                        first.Refresh();
+                        WaitFor(() => Names(view).SequenceEqual(new[] { "b.txt", "a.txt" }));
+                    }
+                }
+            });
+        }
+
         private static void PumpIdle()
         {
             var frame = new DispatcherFrame();

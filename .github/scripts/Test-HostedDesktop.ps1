@@ -43,6 +43,11 @@ Check 'traversal output rejected' { Assert-HostedOutputPath $workspace (Join-Pat
 New-Item -ItemType Directory -Path $output | Out-Null
 Check 'existing output rejected' { Assert-HostedOutputPath $workspace $output } -Reject
 $marker=Join-Path $workspace 'marker [literal].bin'
+Check 'stable pair remains two scenarios' { $scenarios=@(Get-HostedComponentScenarios stable);if ($scenarios.Count -ne 2 -or $scenarios[0].variant -ne 'before' -or $scenarios[1].variant -ne 'after') { throw 'Invalid stable pair' } }
+Check 'supplementary cold follows stable pair' { $scenarios=@(Get-HostedComponentScenarios stable -IncludeCandidateCold -HasComponentHost);if ($scenarios.Count -ne 3 -or $scenarios[0].mode -ne 'stable' -or $scenarios[1].mode -ne 'stable' -or $scenarios[2].variant -ne 'after' -or $scenarios[2].mode -ne 'cold') { throw 'Invalid supplementary cold' } }
+Check 'cold pair remains two scenarios' { $scenarios=@(Get-HostedComponentScenarios cold);if ($scenarios.Count -ne 2 -or $scenarios[0].mode -ne 'cold' -or $scenarios[1].mode -ne 'cold') { throw 'Invalid cold pair' } }
+Check 'supplementary cold rejects cold mode' { Get-HostedComponentScenarios cold -IncludeCandidateCold -HasComponentHost } -Reject
+Check 'supplementary cold requires host' { Get-HostedComponentScenarios stable -IncludeCandidateCold } -Reject
 Check 'marker identity stable across attempts' { $first=Get-HostedMarkerName $context.RunId;$retry=$context.Clone();$retry.RunAttempt='2';if ($first -ne (Get-HostedMarkerName $retry.RunId)) { throw 'Attempt changed marker identity' } }
 Check 'distinct runs have distinct markers' { if ((Get-HostedMarkerName '123') -eq (Get-HostedMarkerName '124')) { throw 'Run identities collided' } }
 Check 'invalid marker identity rejected' { Get-HostedMarkerName '../bad' } -Reject

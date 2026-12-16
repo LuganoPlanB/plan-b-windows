@@ -13,11 +13,13 @@ param(
     [string]$ComponentHost,
     [string]$BeforeBin,
     [string]$AfterBin,
-    [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold'
+    [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold',
+    [switch]$IncludeCandidateCold
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'HostedDesktop.Contract.psm1') -Force
+$componentScenarios = @(Get-HostedComponentScenarios $ComponentLoadMode -IncludeCandidateCold:$IncludeCandidateCold -HasComponentHost:([bool]$ComponentHost))
 # This check precedes native calls, Settings, markers, captures and profile changes.
 if (-not $ReviewedSystemTest -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'System actions require explicit review and an ephemeral GitHub-hosted Windows job.'
@@ -168,20 +170,21 @@ try {
     if ($ComponentHost) {
         $stage = 'components'
         $report.components = @()
-        foreach ($variant in @('before','after')) {
+        foreach ($scenario in $componentScenarios) {
+            $variant = $scenario.variant; $mode = $scenario.mode
             $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
             foreach ($component in @('DesktopIcons','StacksScroller')) {
-                $componentOutput = Join-Path $OutputDirectory "components/$ComponentLoadMode-$variant-$component"
+                $componentOutput = Join-Path $OutputDirectory "components/$mode-$variant-$component"
                 $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
                     '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,
                     '--component',$component,'--variant',$variant,'--binary-directory',$binaries,'--output-directory',$componentOutput,
-                    '--expected-dpi',"$dpi",'--resolution',"$width`x$height",'--load-mode',$ComponentLoadMode)
+                    '--expected-dpi',"$dpi",'--resolution',"$width`x$height",'--load-mode',$mode)
                 & dotnet @arguments
                 if ($LASTEXITCODE -ne 0) { throw 'Controlled component host failed; inspect its bounded diagnostic JSON.' }
-                $metadata = Join-Path $componentOutput "$component-$variant-$ComponentLoadMode-$width`x$height.json"
+                $metadata = Join-Path $componentOutput "$component-$variant-$mode-$width`x$height.json"
                 $componentReport = Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json
                 if ($componentReport.status -ne 'passed') { throw 'Controlled component outcome failed.' }
-                $report.components += @{ variant=$variant; component=$component; metadata=[IO.Path]::GetRelativePath($OutputDirectory,$metadata).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $metadata).Hash }
+                $report.components += @{ variant=$variant; component=$component; loadMode=$mode; metadata=[IO.Path]::GetRelativePath($OutputDirectory,$metadata).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $metadata).Hash }
                 Wait-DesktopObservation $width $height $dpi $textPercent | Out-Null
             }
         }

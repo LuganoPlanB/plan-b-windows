@@ -2,7 +2,7 @@
   "version": 1,
   "targets": ["net10.0-windows"],
   "minimumLinePercent": 80,
-  "newLogic": ["Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs", "Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs", "Cairo Desktop/CairoDesktop.Common/FolderPropertyChangeListener.cs"],
+  "newLogic": ["Cairo Desktop/CairoDesktop.Common/FolderSortSnapshot.cs", "Cairo Desktop/CairoDesktop.Common/FileTimestampReader.cs", "Cairo Desktop/CairoDesktop.Common/FolderPropertyChangeListener.cs", "Cairo Desktop/CairoDesktop.Common/FolderCollectionView.cs"],
   "scopeReason": "Per-refresh immutable sort keys and the single-query timestamp reader require at least 80% executed source lines on the maintained target.",
   "exclusions": [
     "Existing production coverage debt is measured separately, without a blanket threshold.",

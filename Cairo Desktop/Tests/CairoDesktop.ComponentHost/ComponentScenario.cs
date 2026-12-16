@@ -223,7 +223,7 @@ namespace CairoDesktop.Testing
                     report["maximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     stage = "ordered-capture";
                     await Present(window);
-                    string orderedPixels = Capture(window, items, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    string orderedPixels = Capture(window, scroll, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-ordered-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     stage = "scroll";
                     FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point before = tracked.PointToScreen(new Point());
@@ -242,7 +242,7 @@ namespace CairoDesktop.Testing
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
                     await Present(window);
-                    string scrolledPixels = Capture(window, items, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
+                    string scrolledPixels = Capture(window, scroll, output, options["component"] + "-" + options["variant"] + "-" + options["load-mode"] + "-scrolled-" + options["resolution"] + ".png", int.Parse(options["expected-dpi"], CultureInfo.InvariantCulture), options["resolution"]);
                     report["scrollPixelsChanged"] = orderedPixels != scrolledPixels;
                     if (orderedPixels == scrolledPixels) throw new InvalidOperationException("Stale control-region capture");
                     stage = "reload";
@@ -270,8 +270,9 @@ namespace CairoDesktop.Testing
                     string nextRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-next-" + Guid.NewGuid().ToString("N"));
                     string[] nextOrder = CreateFixtures(nextRoot, 3);
                     ShellFile obsolete = folder.Files[0];
-                    bool rebound, clearedWhileUnloaded = true, borrowedSourceAlive = true, managerNavigation = true;
-                    using (var nextFolder = new ShellFolder(nextRoot, IntPtr.Zero, false, false))
+                    bool rebound, clearedWhileUnloaded = true, borrowedSourceAlive = true, managerNavigation = true, originalOwnedReleased = true;
+                    var nextFolder = new ShellFolder(nextRoot, IntPtr.Zero, false, false);
+                    try
                     {
                         if (component is StacksScroller stacks)
                         {
@@ -290,17 +291,26 @@ namespace CairoDesktop.Testing
                         {
                             desktopIcons.Location = folder;
                             borrowedSourceAlive = nextFolder.Files.Count == 3;
+                            bool originalRestored = items.Items.Count == 1000 && !FolderDisposed(folder);
+                            desktopIcons.Location = nextFolder;
+                            ShellFolder originalOwned = folder;
                             string thirdRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-navigation-" + Guid.NewGuid().ToString("N"));
                             string[] thirdOrder = CreateFixtures(thirdRoot, 3);
                             navigation.NavigateTo(thirdRoot);
                             folder = desktopIcons.Location;
                             await WaitFor(() => items.Items.Count == thirdOrder.Length, 10);
                             managerNavigation = items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(thirdOrder);
+                            originalOwnedReleased = originalRestored && FolderDisposed(originalOwned);
+                            borrowedSourceAlive &= !FolderDisposed(nextFolder) && nextFolder.Files.Count == 3;
+                            if (!FolderDisposed(nextFolder))
+                                using (var usable = new ShellFile(nextFolder, nextOrder[0])) borrowedSourceAlive &= usable.Path == nextOrder[0];
+                            if (!FolderDisposed(originalOwned)) originalOwned.Dispose();
                         }
                         else ((StacksScroller)component).DataContext = null;
                     }
-                    report["navigation"] = new { rebound, clearedWhileUnloaded, borrowedSourceAlive, managerNavigation, obsoleteNotificationSent = true };
-                    if (options["variant"] == "after" && (!rebound || !clearedWhileUnloaded || !borrowedSourceAlive || !managerNavigation)) throw new InvalidOperationException("Navigation lifecycle");
+                    finally { if (!FolderDisposed(nextFolder)) nextFolder.Dispose(); }
+                    report["navigation"] = new { rebound, clearedWhileUnloaded, borrowedSourceAlive, managerNavigation, originalOwnedReleased, obsoleteNotificationSent = true };
+                    if (options["variant"] == "after" && (!rebound || !clearedWhileUnloaded || !borrowedSourceAlive || !managerNavigation || !originalOwnedReleased)) throw new InvalidOperationException("Navigation lifecycle");
                     if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
                     report["status"] = "passed";
                     exit = 0;
@@ -315,7 +325,7 @@ namespace CairoDesktop.Testing
                     report["sceneMaximumInputGapMilliseconds"] = inputGaps.DefaultIfEmpty(0).Max();
                     grid.Children.Clear();
                     (component as IDisposable)?.Dispose();
-                    folder.Dispose();
+                    if (!FolderDisposed(folder)) folder.Dispose();
                     if (navigationHandler != null) navigation.PropertyChanged -= navigationHandler;
                     navigation?.Dispose();
                     report["images"] = images;
@@ -348,6 +358,11 @@ namespace CairoDesktop.Testing
         private static void AssertOrder(ItemsControl items, string[] expected)
         {
             if (!items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(expected)) throw new InvalidOperationException("Exact displayed order");
+        }
+
+        private static bool FolderDisposed(ShellFolder folder)
+        {
+            return (bool)typeof(ShellFolder).GetField("_isDisposed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(folder);
         }
 
         private static bool SamePath(string first, string second)

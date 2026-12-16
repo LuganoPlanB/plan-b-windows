@@ -158,13 +158,10 @@ namespace CairoDesktop.DynamicDesktop.Services
             }
 
             // remove desktop icons control
-            ShellFolder previousFolder = DesktopIconsControl?.Location;
             DesktopIconsControl?.Dispose();
             DesktopWindow?.grid.Children.Clear();
 
             DesktopIconsControl = null;
-            try { previousFolder?.Dispose(); }
-            catch (Exception exception) { _logger.LogWarning($"Exception during ShellFolder disposal: {exception.Message}"); }
 
             UnregisterHotKey();
         }
@@ -498,23 +495,7 @@ namespace CairoDesktop.DynamicDesktop.Services
                 DesktopIconsControl.Location.Path == NavigationManager.CurrentItem.Path)
                 return;
 
-            // dispose of current directory so that we don't keep a lock on it
-            ShellFolder previousFolder = null;
-            if (DesktopIconsControl.Location != null)
-            {
-                previousFolder = DesktopIconsControl.Location;
-            }
-
             DesktopIconsControl.SetIconLocation();
-
-            try
-            {
-                previousFolder?.Dispose();
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning($"Exception during ShellFolder disposal: {exception.Message}");
-            }
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
