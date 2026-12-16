@@ -68,7 +68,10 @@ public static class DraftDisplay {
 $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
 $bar=[DraftDisplay]::FindWindow('Shell_TrayWnd',$null)
 $physical=[DraftDisplay]::Get(-1)
-$scale=Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Accessibility' -Name TextScaleFactor -ErrorAction SilentlyContinue
+$scaleKey=Get-Item -LiteralPath 'HKCU:\Software\Microsoft\Accessibility' -ErrorAction SilentlyContinue
+$scale=if ($null -ne $scaleKey) { $scaleKey.GetValue('TextScaleFactor') }
+$effectiveText = & powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; $ui=[Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new(); [int]($ui.TextScaleFactor * 100)'
+if ($LASTEXITCODE -ne 0) { throw 'Cannot determine effective Windows text scale.' }
 $result=[ordered]@{
     phase=$Phase; os=[Environment]::OSVersion.Version.ToString()
     arch=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
@@ -78,7 +81,7 @@ $result=[ordered]@{
     desktopShell=([DraftDisplay]::GetShellWindow() -ne [IntPtr]::Zero)
     taskbarVisible=[DraftDisplay]::IsWindowVisible($bar)
     taskbarDpi=[DraftDisplay]::GetDpiForWindow($bar); systemDpi=[DraftDisplay]::GetDpiForSystem()
-    textScaleSetting=$scale; monitors=[Windows.Forms.Screen]::AllScreens.Count
+    effectiveTextScale=[int]$effectiveText; textScaleSetting=$scale; monitors=[Windows.Forms.Screen]::AllScreens.Count
     current="$($physical.w)x$($physical.h)"; modes=[DraftDisplay]::Sizes()
     test1366=[DraftDisplay]::Check(1366,768); test1920=[DraftDisplay]::Check(1920,1080)
 }
