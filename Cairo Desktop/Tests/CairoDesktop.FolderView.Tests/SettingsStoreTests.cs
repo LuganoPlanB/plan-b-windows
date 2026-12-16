@@ -3,7 +3,7 @@ using System.IO;
 using CairoDesktop.Common;
 using Xunit;
 
-namespace CairoDesktop.FolderView.Tests
+namespace CairoDesktop.Tests
 {
     public sealed class SettingsStoreTests : IDisposable
     {
