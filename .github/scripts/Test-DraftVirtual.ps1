@@ -70,7 +70,9 @@ public sealed class RejectVirtualMetadata
         $strict=0
         $checked=0
         $remaining=[Collections.Generic.List[object]]::new($expected)
-        $comparer=[Collections.Comparer]::new($q.Culture)
+        $culture=$q.Culture ?? [Globalization.CultureInfo]::CurrentCulture
+        $state.usesCurrentCulture=$null -eq $q.Culture
+        $comparer=[Collections.Comparer]::new($culture)
         for($i=0;$i -lt $q.Count;$i++){
             $item=$q.GetItemAt($i)
             $match=-1
@@ -96,6 +98,7 @@ public sealed class RejectVirtualMetadata
     Write-Host "Virtual folder checked on creation and refresh, $($q.Count) items, $($probe.Queries) date reads."
 }catch{
     $state.failureType=$_.Exception.GetType().Name
+    $state.failureCause=$_.Exception.GetBaseException().GetType().Name
     $state.line=$_.InvocationInfo.ScriptLineNumber
     throw "Control Panel check failed at $($state.stage), line $($state.line), exception $($state.failureType)"
 }finally{
