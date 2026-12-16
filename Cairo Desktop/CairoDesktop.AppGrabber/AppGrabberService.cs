@@ -101,23 +101,27 @@ namespace CairoDesktop.AppGrabber
 
         public void Load()
         {
-            if (ShellHelper.Exists(ConfigFile))
-            {
-                CategoryList = CategoryList.Deserialize(ConfigFile);
-            }
-            else
-            {
-                // config file not initialized, run first start logic
-                CategoryList = new CategoryList(true);
-
+            _quickLaunch = null;
+            var store = new SettingsStore<CategoryList>(ConfigFile, new CategoryList(true), read: CategoryList.ReadXml);
+            CategoryList = store.Value;
+            ShellLogger.Info($"AppGrabber: {store.Diagnostic}");
+            // Only a genuinely new profile imports Windows pins.
+            if (store.CanSave && !store.PrimaryValid)
                 getPinnedApps();
-            }
         }
 
         public void Save()
         {
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(ConfigFile)));
-            CategoryList.Serialize(ConfigFile);
+            try
+            {
+                CategoryList.Serialize(ConfigFile);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException ||
+                ex is System.Xml.XmlException || ex is NotSupportedException || ex is ArgumentException ||
+                ex is InvalidOperationException)
+            {
+                ShellLogger.Error($"AppGrabber: Unable to save categories: {ex.Message}");
+            }
         }
 
         private void getPinnedApps()

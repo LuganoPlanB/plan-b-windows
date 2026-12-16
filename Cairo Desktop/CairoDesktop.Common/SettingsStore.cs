@@ -20,15 +20,15 @@ namespace CairoDesktop.Common
         internal bool PrimaryValid { get; private set; }
         internal string Diagnostic { get; private set; }
 
-        internal SettingsStore(string path, T defaults, Func<T, bool> validate = null)
+        internal SettingsStore(string path, T defaults, Func<T, bool> validate = null, Func<string, T> read = null)
         {
             validate = validate ?? (value => value != null);
             if (defaults == null || !validate(defaults))
                 throw new ArgumentException("Valid defaults are required.", nameof(defaults));
 
             Value = defaults;
-            bool primaryValid = TryRead(path, validate, out T primary, out string problem, out bool primaryProtected);
-            bool backupValid = TryRead(path + ".bak", validate, out T backup, out string backupProblem, out bool backupProtected);
+            bool primaryValid = TryRead(path, validate, read, out T primary, out string problem, out bool primaryProtected);
+            bool backupValid = TryRead(path + ".bak", validate, read, out T backup, out string backupProblem, out bool backupProtected);
             PrimaryValid = primaryValid;
             if (primaryValid)
             {
@@ -52,12 +52,19 @@ namespace CairoDesktop.Common
             Diagnostic = $"Using defaults; primary: {problem}; backup: {backupProblem}.";
         }
 
-        private static bool TryRead(string path, Func<T, bool> validate, out T value, out string problem, out bool protect)
+        private static bool TryRead(string path, Func<T, bool> validate, Func<string, T> read, out T value, out string problem, out bool protect)
         {
             value = default;
             protect = false;
             try
             {
+                if (read != null)
+                {
+                    value = read(path);
+                    if (value == null || !validate(value)) throw new System.Xml.XmlException("Configuration validation failed.");
+                    problem = null;
+                    return true;
+                }
                 string json = File.ReadAllText(path);
                 using (JsonDocument document = JsonDocument.Parse(json))
                 {
@@ -87,7 +94,7 @@ namespace CairoDesktop.Common
             }
             catch (FileNotFoundException) { problem = "missing"; }
             catch (DirectoryNotFoundException) { problem = "missing"; }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException || ex is NotSupportedException || ex is InvalidOperationException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException || ex is System.Xml.XmlException || ex is NotSupportedException || ex is InvalidOperationException)
             {
                 protect = protect || ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException;
                 problem = ex.Message;

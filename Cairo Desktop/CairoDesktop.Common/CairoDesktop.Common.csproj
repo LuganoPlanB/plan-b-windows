@@ -26,6 +26,7 @@
     <InternalsVisibleTo Include="CairoDesktop.FolderView.Tests" />
     <InternalsVisibleTo Include="CairoDesktop.FolderView.Benchmarks" />
     <InternalsVisibleTo Include="CairoDesktop.DynamicDesktop" />
+    <InternalsVisibleTo Include="CairoDesktop.AppGrabber" />
   </ItemGroup>
 
   <ItemGroup>
