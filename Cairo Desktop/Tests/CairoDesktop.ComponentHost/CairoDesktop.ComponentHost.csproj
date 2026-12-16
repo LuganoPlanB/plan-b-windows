@@ -9,6 +9,8 @@
     <ApplicationManifest>../../Cairo Desktop/app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="$(CairoComponentBin)/CairoDesktop.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/CairoDesktop.AppGrabber.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.Common.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.DynamicDesktop.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.MenuBar.dll" Private="false" />

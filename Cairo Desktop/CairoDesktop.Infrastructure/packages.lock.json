@@ -98,9 +98,6 @@
       "cairodesktop.interop": {
         "type": "Project"
       },
-      "cairodesktop.interop.winsparkle": {
-        "type": "Project"
-      },
       "ManagedShell": {
         "type": "CentralTransitive",
         "requested": "[0.0.379, )",

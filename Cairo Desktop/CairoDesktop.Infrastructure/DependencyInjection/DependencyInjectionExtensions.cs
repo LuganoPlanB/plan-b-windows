@@ -15,7 +15,7 @@ namespace CairoDesktop.Infrastructure.DependencyInjection
         public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
         {
             services.AddSingleton<IExtensionService, ExtensionService>();
-            services.AddSingleton<IApplicationUpdateService, WinSparkleApplicationUpdateService>();
+            services.AddSingleton<IApplicationUpdateService, DisabledApplicationUpdateService>();
             services.AddSingleton<AppBarEventService>();
             services.AddSingleton<ShellManagerService>();
             services.AddSingleton<ICommandService, CommandService>();

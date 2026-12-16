@@ -14,7 +14,8 @@ param(
     [string]$BeforeBin,
     [string]$AfterBin,
     [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold',
-    [switch]$IncludeCandidateCold
+    [switch]$IncludeCandidateCold,
+    [switch]$SettingsUpdates
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -40,7 +41,11 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($ComponentHost -or $BeforeBin -or $AfterBin) {
+if ($SettingsUpdates) {
+    if ($IncludeCandidateCold -or $ComponentLoadMode -ne 'cold') { throw 'Settings updates requires cold mode without supplementary scenarios.' }
+    if (-not $ComponentHost -or -not $AfterBin -or $BeforeBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Settings mode requires a compiled host and reviewed candidate binaries only.' }
+} elseif ($ComponentHost -or $BeforeBin -or $AfterBin) {
     if (-not $ComponentHost -or -not $BeforeBin -or -not $AfterBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $BeforeBin 'CairoDesktop.dll') -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Component mode requires a compiled host and both reviewed production binary directories.' }
 }
@@ -170,10 +175,12 @@ try {
     if ($ComponentHost) {
         $stage = 'components'
         $report.components = @()
-        foreach ($scenario in $componentScenarios) {
+        $selectedScenarios = if ($SettingsUpdates) { @(@{variant='after';mode='cold'}) } else { $componentScenarios }
+        foreach ($scenario in $selectedScenarios) {
             $variant = $scenario.variant; $mode = $scenario.mode
             $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
-            foreach ($component in @('DesktopIcons','StacksScroller')) {
+            $selectedComponents = if ($SettingsUpdates) { @('SettingsUpdates') } else { @('DesktopIcons','StacksScroller') }
+            foreach ($component in $selectedComponents) {
                 $componentOutput = Join-Path $OutputDirectory "components/$mode-$variant-$component"
                 $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
                     '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,

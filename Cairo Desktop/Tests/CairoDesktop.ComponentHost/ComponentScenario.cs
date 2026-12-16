@@ -461,7 +461,7 @@ namespace CairoDesktop.Testing
             return result;
         }
 
-        private static async Task Present(Window window)
+        internal static async Task Present(Window window)
         {
             var clock = Stopwatch.StartNew();
             int count = 0;
@@ -488,7 +488,9 @@ namespace CairoDesktop.Testing
             if (HostedDesktopNative.DwmFlush() != 0 || clock.ElapsedMilliseconds > 10_000) throw new InvalidOperationException("Compositor presentation");
         }
 
-        private static string Capture(Window window, FrameworkElement control, string output, string name, int dpi, string resolution)
+        internal static IReadOnlyList<object> Captures => images.AsReadOnly();
+
+        internal static string Capture(Window window, FrameworkElement control, string output, string name, int dpi, string resolution)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");

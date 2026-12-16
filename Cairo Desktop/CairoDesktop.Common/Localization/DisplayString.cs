@@ -33,6 +33,8 @@ namespace CairoDesktop.Common.Localization
 
         }
 
+        public static string sSettings_UpdatesUnavailable => getString();
+
         private static string getString([CallerMemberName]string stringName = null)
         {
             Dictionary<string, string> lang;

@@ -542,7 +542,6 @@
         "dependencies": {
           "CairoDesktop.Application": "[1.0.0, )",
           "CairoDesktop.Common": "[1.0.0, )",
-          "CairoDesktop.Interop.WinSparkle": "[1.0.0, )",
           "Microsoft.Extensions.Configuration.Abstractions": "[8.0.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[8.0.2, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[8.0.1, )",
@@ -551,9 +550,6 @@
         }
       },
       "cairodesktop.interop": {
-        "type": "Project"
-      },
-      "cairodesktop.interop.winsparkle": {
         "type": "Project"
       },
       "cairodesktop.menubar": {

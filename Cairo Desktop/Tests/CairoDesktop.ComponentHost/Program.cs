@@ -48,9 +48,10 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller") || (options["variant"] != "before" && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
+            if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates") || (options["variant"] != "before" && options["variant"] != "after") || (options["component"] == "SettingsUpdates" && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
+            if (options["component"] == "SettingsUpdates" && options["load-mode"] != "cold") throw new InvalidOperationException("Settings load mode");
             if (!Regex.IsMatch(head, "^[a-fA-F0-9]{40}$") || repo != Env("GITHUB_REPOSITORY")) throw new InvalidOperationException("Reviewed head");
             using var payload = JsonDocument.Parse(File.ReadAllText(Env("GITHUB_EVENT_PATH")));
             var pr = payload.RootElement.GetProperty("pull_request");
@@ -77,6 +78,6 @@ namespace CairoDesktop.Testing
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Launch(Dictionary<string, string> options) { return ComponentScenario.Run(options); }
+        private static int Launch(Dictionary<string, string> options) { return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) : ComponentScenario.Run(options); }
     }
 }

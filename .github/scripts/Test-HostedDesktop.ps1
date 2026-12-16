@@ -64,6 +64,10 @@ Check 'local entrypoint fails before system actions' {
     & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -OutputDirectory (Join-Path $workspace 'must-not-exist')
 } -Reject
 Check 'entrypoint made no output' { if (Test-Path -LiteralPath (Join-Path $workspace 'must-not-exist')) { throw 'Unexpected output' } }
+Check 'settings entrypoint fails before system actions' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -SettingsUpdates -ComponentHost 'missing.dll' -AfterBin 'missing' -OutputDirectory (Join-Path $workspace 'must-not-exist')
+} -Reject
+Check 'settings entrypoint made no output' { if (Test-Path -LiteralPath (Join-Path $workspace 'must-not-exist')) { throw 'Unexpected output' } }
 Check 'PowerShell parses' {
     foreach ($path in @('scripts/HostedDesktop.ps1','scripts/HostedDesktop.Contract.psm1','.github/scripts/Test-HostedDesktop.ps1')) {
         $parseErrors=$null

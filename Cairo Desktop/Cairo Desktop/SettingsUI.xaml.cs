@@ -545,13 +545,15 @@ namespace CairoDesktop
         #region Startup checks
         private void checkUpdateConfig()
         {
+            chkEnableAutoUpdates.IsEnabled = _applicationUpdateService.IsAvailable;
+            txtUpdatesUnavailable.Visibility = _applicationUpdateService.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
             if (_applicationUpdateService.IsAvailable)
             {
                 chkEnableAutoUpdates.IsChecked = _applicationUpdateService.AutomaticUpdatesEnabled;
             }
             else
             {
-                chkEnableAutoUpdates.Visibility = Visibility.Collapsed;
+                chkEnableAutoUpdates.IsChecked = false;
             }
         }
 
@@ -596,6 +598,11 @@ namespace CairoDesktop
 
         private void EnableAutoUpdates_Click(object sender, RoutedEventArgs e)
         {
+            if (!_applicationUpdateService.IsAvailable)
+            {
+                chkEnableAutoUpdates.IsChecked = false;
+                return;
+            }
             if (chkEnableAutoUpdates.IsChecked != null)
             {
                 _applicationUpdateService.AutomaticUpdatesEnabled = (bool)chkEnableAutoUpdates.IsChecked;

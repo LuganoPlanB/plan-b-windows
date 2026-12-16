@@ -289,6 +289,9 @@
                               Name="chkEnableAutoUpdates">
                         <Label Content="{Binding Path=(l10n:DisplayString.sSettings_General_UpdateCheck)}" />
                     </CheckBox>
+                    <TextBlock Name="txtUpdatesUnavailable"
+                               Text="{Binding Path=(l10n:DisplayString.sSettings_UpdatesUnavailable)}"
+                               TextWrapping="Wrap" MaxWidth="400" Margin="20,0,0,8" />
                     <CheckBox Click="chkRunAtLogOn_Click"
                               Name="chkRunAtLogOn">
                         <Label Content="{Binding Path=(l10n:DisplayString.sSettings_General_RunAtLogOn)}" />
