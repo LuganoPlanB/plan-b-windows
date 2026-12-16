@@ -14,24 +14,29 @@ using static ManagedShell.Interop.NativeMethods;
 
 namespace CairoDesktop.Common
 {
-    public class StacksManager : DependencyObject
+    public class StacksManager : DependencyObject, IDisposable
     {
-        private readonly string stackConfigFile = ApplicationIdentity.Profile.StacksFile;
-        private System.Xml.Serialization.XmlSerializer serializer;
+        private readonly string stackConfigFile;
+        private StacksPersistence persistence;
+        private bool hydrating;
+        private readonly bool watchDevices;
+        private readonly Dictionary<ShellFolder, string> persistedPaths = new Dictionary<ShellFolder, string>();
         private NativeWindowEx _messageWindow;
-        private Dictionary<string, IntPtr> _notificationHandles = new Dictionary<string, IntPtr>();
+        private Dictionary<string, IntPtr> _notificationHandles = new Dictionary<string, IntPtr>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Microsoft.Win32.SafeHandles.SafeFileHandle> deviceHandles =
+            new Dictionary<string, Microsoft.Win32.SafeHandles.SafeFileHandle>(StringComparer.OrdinalIgnoreCase);
 
-        private InvokingObservableCollection<ShellFolder> _stackLocations = new InvokingObservableCollection<ShellFolder>(Application.Current.Dispatcher);
-        private InvokingObservableCollection<ShellFolder> _removableDrives = new InvokingObservableCollection<ShellFolder>(Application.Current.Dispatcher);
+        private InvokingObservableCollection<ShellFolder> _stackLocations = new InvokingObservableCollection<ShellFolder>(Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        private InvokingObservableCollection<ShellFolder> _removableDrives = new InvokingObservableCollection<ShellFolder>(Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher);
 
         public InvokingObservableCollection<ShellFolder> StackLocations
         {
             get => _stackLocations;
             set
             {
-                if (!Application.Current.Dispatcher.CheckAccess())
+                if (!Dispatcher.CheckAccess())
                 {
-                    Application.Current.Dispatcher.Invoke((Action)(() => StackLocations = value), null);
+                    Dispatcher.Invoke((Action)(() => StackLocations = value), null);
                     return;
                 }
 
@@ -44,9 +49,9 @@ namespace CairoDesktop.Common
             get => _removableDrives;
             set
             {
-                if (!Application.Current.Dispatcher.CheckAccess())
+                if (!Dispatcher.CheckAccess())
                 {
-                    Application.Current.Dispatcher.Invoke((Action)(() => RemovableDrives = value), null);
+                    Dispatcher.Invoke((Action)(() => RemovableDrives = value), null);
                     return;
                 }
 
@@ -54,21 +59,20 @@ namespace CairoDesktop.Common
             }
         }
 
-        private static readonly StacksManager _instance = new StacksManager();
-        public static StacksManager Instance => _instance;
+        private static readonly Lazy<StacksManager> _instance = new Lazy<StacksManager>(() => new StacksManager());
+        public static StacksManager Instance => _instance.Value;
 
-        public StacksManager()
+        public StacksManager() : this(ApplicationIdentity.Profile.StacksFile, true) { }
+
+        internal StacksManager(string configFile, bool watchDevices = false)
         {
+            stackConfigFile = configFile;
+            this.watchDevices = watchDevices;
             initialize();
         }
 
         private void initialize()
         {
-            // this causes an exception, thanks MS!
-            //serializer = new System.Xml.Serialization.XmlSerializer(typeof(List<String>));
-
-            serializer = System.Xml.Serialization.XmlSerializer.FromTypes(new[] { typeof(List<string>) })[0];
-
             try
             {
                 deserializeStacks();
@@ -79,10 +83,9 @@ namespace CairoDesktop.Common
             }
 
             StackLocations.CollectionChanged += stackLocations_CollectionChanged;
-            Settings.Instance.PropertyChanged += Settings_PropertyChanged;
-
-            if (Settings.Instance.ShowStacksRemovableDrives)
+            if (watchDevices)
             {
+                Settings.Instance.PropertyChanged += Settings_PropertyChanged;
                 setupRemovableDrives();
             }
         }
@@ -104,11 +107,15 @@ namespace CairoDesktop.Common
 
         private void registerRemovableDriveNotification(string path)
         {
+            if (_messageWindow == null || _notificationHandles.ContainsKey(path) ||
+                !StacksPersistence.IsFileSystemLocation(path)) return;
             try
             {
-                using (var dirHandle = CreateFile(path, FileAccess.Read, FileShare.ReadWrite,
-                    IntPtr.Zero, FileMode.Open, (FileAttributes)FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero))
+                var dirHandle = CreateFile(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                    IntPtr.Zero, FileMode.Open, (FileAttributes)FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+                try
                 {
+                    if (dirHandle.IsInvalid) return;
                     DEV_BROADCAST_HANDLE dbi = new DEV_BROADCAST_HANDLE
                     {
                         dbch_devicetype = DBT_DEVTYP_HANDLE,
@@ -120,9 +127,13 @@ namespace CairoDesktop.Common
 
                     dbi.dbch_size = Marshal.SizeOf(dbi);
                     IntPtr buffer = Marshal.AllocHGlobal(dbi.dbch_size);
-                    Marshal.StructureToPtr(dbi, buffer, true);
-
-                    IntPtr hNotification = RegisterDeviceNotification(_messageWindow.Handle, buffer, 0);
+                    IntPtr hNotification;
+                    try
+                    {
+                        Marshal.StructureToPtr(dbi, buffer, false);
+                        hNotification = RegisterDeviceNotification(_messageWindow.Handle, buffer, 0);
+                    }
+                    finally { Marshal.FreeHGlobal(buffer); }
 
                     if (hNotification == IntPtr.Zero)
                     {
@@ -131,7 +142,10 @@ namespace CairoDesktop.Common
                     }
 
                     _notificationHandles.Add(path, hNotification);
+                    deviceHandles.Add(path, dirHandle);
+                    dirHandle = null;
                 }
+                finally { dirHandle?.Dispose(); }
             }
             catch (Exception e)
             {
@@ -148,6 +162,11 @@ namespace CairoDesktop.Common
                 {
                     UnregisterDeviceNotification(handle);
                     _notificationHandles.Remove(path);
+                }
+                if (deviceHandles.TryGetValue(path, out var deviceHandle))
+                {
+                    deviceHandle.Dispose();
+                    deviceHandles.Remove(path);
                 }
             }
             catch (Exception e)
@@ -174,12 +193,14 @@ namespace CairoDesktop.Common
             }
 
             // Get the initial set of drives
-            populateRemovableDrives();
+            if (Settings.Instance.ShowStacksRemovableDrives) populateRemovableDrives();
+            foreach (ShellFolder folder in StackLocations) registerRemovableDriveNotification(folder.Path);
         }
 
         private void clearRemovableDrives()
         {
-            if (_messageWindow != null)
+            // Keep the notification window for manually pinned removable locations.
+            if (_messageWindow != null && !watchDevices)
             {
                 try
                 {
@@ -194,7 +215,8 @@ namespace CairoDesktop.Common
 
             foreach (ShellFolder drive in RemovableDrives)
             {
-                unregisterRemovableDriveNotification(drive.Path);
+                if (!persistence.Contains(drive.Path)) unregisterRemovableDriveNotification(drive.Path);
+                drive.Dispose();
             }
 
             RemovableDrives.Clear();
@@ -211,32 +233,40 @@ namespace CairoDesktop.Common
 
             if (msg.WParam == (IntPtr)DBT_DEVICEQUERYREMOVE)
             {
+                if (msg.LParam == IntPtr.Zero || Marshal.ReadInt32(msg.LParam, 4) != DBT_DEVTYP_HANDLE) return;
                 // A device is being removed for a drive we're watching
                 // Stop watchers, as they prevent device removal
                 foreach (ShellFolder drive in RemovableDrives)
                 {
                     drive.StopWatchingChanges();
                 }
+                foreach (ShellFolder folder in StackLocations) folder.StopWatchingChanges();
+                foreach (var handle in deviceHandles.Values) handle.Dispose();
+                deviceHandles.Clear();
                 return;
             }
             else if (msg.WParam == (IntPtr)DBT_DEVICEQUERYREMOVEFAILED)
             {
+                if (msg.LParam == IntPtr.Zero || Marshal.ReadInt32(msg.LParam, 4) != DBT_DEVTYP_HANDLE) return;
                 // No changes, resume watchers that we stopped above
                 foreach (ShellFolder drive in RemovableDrives)
                 {
                     drive.BeginWatchingChanges();
                 }
+                foreach (ShellFolder folder in StackLocations) folder.BeginWatchingChanges();
+                refreshDeviceRegistrations();
                 return;
             }
 
             if ((msg.WParam != (IntPtr)DBT_DEVICEARRIVAL && msg.WParam != (IntPtr)DBT_DEVICEREMOVECOMPLETE) ||
-                Marshal.ReadInt32(msg.LParam, 4) != DBT_DEVTYP_VOLUME)
+                msg.LParam == IntPtr.Zero || Marshal.ReadInt32(msg.LParam, 4) != DBT_DEVTYP_VOLUME)
             {
                 // We only want to proceed further for volumes added or removed
                 return;
             }
 
-            populateRemovableDrives();
+            RefreshLocations();
+            if (Settings.Instance.ShowStacksRemovableDrives) populateRemovableDrives();
 
             if (msg.WParam == (IntPtr)DBT_DEVICEREMOVECOMPLETE)
             {
@@ -245,6 +275,7 @@ namespace CairoDesktop.Common
                 {
                     drive.BeginWatchingChanges();
                 }
+                refreshDeviceRegistrations();
                 return;
             }
         }
@@ -259,7 +290,7 @@ namespace CairoDesktop.Common
 
                 foreach (DriveInfo drive in drives)
                 {
-                    if (drive.IsReady && drive.DriveType == DriveType.Removable)
+                    if (drive.IsReady && drive.DriveType == DriveType.Removable && !persistence.Contains(drive.Name))
                     {
                         drivesToAdd.Add(drive);
                     }
@@ -286,7 +317,7 @@ namespace CairoDesktop.Common
 
                 foreach (ShellFolder drive in drivesToRemove)
                 {
-                    unregisterRemovableDriveNotification(drive.Path);
+                    if (!persistence.Contains(drive.Path)) unregisterRemovableDriveNotification(drive.Path);
                     RemovableDrives.Remove(drive);
                     drive.Dispose();
                 }
@@ -299,35 +330,112 @@ namespace CairoDesktop.Common
 
         private void stackLocations_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            if (hydrating) return;
+            if (e.Action != NotifyCollectionChangedAction.Move)
+            {
+                var removed = e.Action == NotifyCollectionChangedAction.Reset ? persistedPaths.Keys.ToArray() :
+                    e.OldItems?.Cast<ShellFolder>().ToArray() ?? Array.Empty<ShellFolder>();
+                foreach (ShellFolder folder in removed)
+                    {
+                        persistence.Remove(persistedPaths.TryGetValue(folder, out string path) ? path : folder.Path);
+                        persistedPaths.Remove(folder);
+                        unregisterRemovableDriveNotification(folder.Path);
+                        folder.Dispose();
+                    }
+                if (e.NewItems != null)
+                    foreach (ShellFolder folder in e.NewItems)
+                    {
+                        persistence.Add(folder.Path);
+                        persistedPaths[folder] = folder.Path;
+                    }
+            }
+            persistence.Order(StackLocations.Select(folder => persistedPaths.TryGetValue(folder, out string path) ? path : folder.Path));
             serializeStacks();
+            if (watchDevices && Settings.Instance.ShowStacksRemovableDrives &&
+                e.Action != NotifyCollectionChangedAction.Move)
+                populateRemovableDrives();
+        }
+
+        private void refreshDeviceRegistrations()
+        {
+            foreach (string path in _notificationHandles.Keys.ToArray()) unregisterRemovableDriveNotification(path);
+            foreach (string path in StacksPersistence.RegistrationPaths(
+                StackLocations.Select(folder => folder.Path), RemovableDrives.Select(folder => folder.Path)))
+                registerRemovableDriveNotification(path);
         }
 
         public bool AddLocation(string path)
         {
-            if (CanAdd(path))
+            if (!CanAdd(path)) return false;
+            ShellFolder folder = OpenLocation(path);
+            if (folder == null) return false;
+            if (persistence.Contains(folder.Path) || StackLocations.Any(existing => StacksPersistence.Same(existing.Path, folder.Path)))
+            { folder.Dispose(); return false; }
+            StackLocations.Add(folder);
+            if (watchDevices) registerRemovableDriveNotification(folder.Path);
+            if (watchDevices && Settings.Instance.ShowStacksRemovableDrives) populateRemovableDrives();
+            return true;
+        }
+
+        private ShellFolder OpenLocation(string path)
+        {
+            ShellFolder folder = null;
+            try
             {
-                ShellFolder dir = new ShellFolder(path, IntPtr.Zero, true);
-
-                if (dir.IsNavigableFolder)
-                {
-                    StackLocations.Add(dir);
-                    return true;
-                }
-
-                dir.Dispose();
+                folder = new ShellFolder(path, IntPtr.Zero, true);
+                if (folder.IsNavigableFolder) return folder;
             }
+            catch (Exception ex)
+            {
+                ShellLogger.Warning($"StacksManager: Unavailable location: {ex.Message}");
+            }
+            folder?.Dispose();
+            return null;
+        }
 
-            return false;
+        public void RefreshLocations()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(RefreshLocations);
+                return;
+            }
+            hydrating = true;
+            try
+            {
+                foreach (ShellFolder folder in StackLocations.ToArray())
+                {
+                    unregisterRemovableDriveNotification(folder.Path);
+                    folder.Dispose();
+                    StackLocations.Remove(folder);
+                }
+                persistedPaths.Clear();
+                foreach (string path in persistence.Paths)
+                {
+                    ShellFolder folder = OpenLocation(path);
+                    if (folder != null)
+                    {
+                        if (StackLocations.Any(existing => StacksPersistence.Same(existing.Path, folder.Path)))
+                            folder.Dispose();
+                        else
+                        {
+                            StackLocations.Add(folder);
+                            persistedPaths[folder] = path;
+                            if (watchDevices) registerRemovableDriveNotification(folder.Path);
+                        }
+                    }
+                }
+            }
+            finally { hydrating = false; }
         }
 
         public bool CanAdd(string path)
         {
-            return !string.IsNullOrEmpty(path) && StackLocations.All(i => i.Path != path);
+            return !string.IsNullOrWhiteSpace(path) && !persistence.Contains(path);
         }
 
         public void RemoveLocation(ShellFolder directory)
         {
-            directory.Dispose();
             StackLocations.Remove(directory);
         }
 
@@ -335,57 +443,58 @@ namespace CairoDesktop.Common
         {
             for (int i = 0; i < StackLocations.Count; i++)
             {
-                if (StackLocations[i].Path == path)
+                if (StacksPersistence.Same(StackLocations[i].Path, path))
                 {
                     StackLocations.RemoveAt(i);
-                    break;
+                    return;
                 }
             }
+            persistence.Remove(path);
+            serializeStacks();
         }
 
         private void serializeStacks()
         {
-            List<string> locationPaths = new List<string>();
-            foreach (ShellFolder dir in StackLocations)
+            try { persistence.Save(); }
+            catch (Exception ex)
             {
-                locationPaths.Add(dir.Path);
+                ShellLogger.Error($"StacksManager: Unable to save stacks: {ex.Message}");
             }
-            System.Xml.XmlWriterSettings settings = new System.Xml.XmlWriterSettings
-            {
-                Indent = true,
-                IndentChars = "    "
-            };
-            Directory.CreateDirectory(Path.GetDirectoryName(stackConfigFile));
-            System.Xml.XmlWriter writer = System.Xml.XmlWriter.Create(stackConfigFile, settings);
-            serializer.Serialize(writer, locationPaths);
-            writer.Close();
         }
 
         private void deserializeStacks()
         {
-            if (ShellHelper.Exists(stackConfigFile))
-            {
-                System.Xml.XmlReader reader = System.Xml.XmlReader.Create(stackConfigFile);
-
-                if (serializer.Deserialize(reader) is List<string> locationPaths)
+            persistence = new StacksPersistence(stackConfigFile, () => {
+                if (!watchDevices) return Array.Empty<string>();
+                try { return new[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.None),
+                    KnownFolders.GetPath(KnownFolder.Downloads, NativeMethods.KnownFolderFlags.None)
+                }; }
+                catch (Exception ex)
                 {
-                    foreach (string path in locationPaths)
-                    {
-                        AddLocation(path);
-                    }
+                    ShellLogger.Warning($"StacksManager: Default folders unavailable: {ex.Message}");
+                    return Array.Empty<string>();
                 }
+            });
+            RefreshLocations();
+        }
 
-                reader.Close();
-            }
-            else
+        public void Dispose()
+        {
+            if (watchDevices) Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
+            foreach (string path in _notificationHandles.Keys.ToArray()) unregisterRemovableDriveNotification(path);
+            if (_messageWindow != null)
             {
-                // Add some default folders on first run
-                AddLocation(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.None));
-                AddLocation(KnownFolders.GetPath(KnownFolder.Downloads, NativeMethods.KnownFolderFlags.None));
-
-                // Save
-                serializeStacks();
+                _messageWindow.MessageReceived -= MessageWindowProc;
+                _messageWindow.DestroyHandle();
+                _messageWindow = null;
             }
+            hydrating = true;
+            foreach (ShellFolder folder in StackLocations) folder.Dispose();
+            foreach (ShellFolder folder in RemovableDrives) folder.Dispose();
+            StackLocations.Clear();
+            RemovableDrives.Clear();
+            persistedPaths.Clear();
         }
     }
 }

@@ -36,13 +36,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 53194f0cd90589b0b3b6746f9045531c1bba3a24') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent dac9f89b4baf188d82fad56edb3b46376cbe93e2') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'cc8b43e6aba96a54b7b2b5bb83b1defde9026f27') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne '04148a5c740b94449c3df73c763c7846ce889c84') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -74,13 +74,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 53194f0cd90589b0b3b6746f9045531c1bba3a24') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent dac9f89b4baf188d82fad56edb3b46376cbe93e2') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne 'cc8b43e6aba96a54b7b2b5bb83b1defde9026f27') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne '04148a5c740b94449c3df73c763c7846ce889c84') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -89,14 +89,14 @@ jobs:
           global-json-file: global.json
       - name: Build AMD64 and verify .NET 10 tests
         run: ./build.ps1 -Target Verify
-      - name: Verify the AppGrabberPersistenceTests cases
+      - name: Verify the StacksPersistenceTests cases
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows --no-build --no-restore --artifacts-path 'artifacts/tests/Cairo Desktop.Tests' --filter 'FullyQualifiedName~AppGrabberPersistenceTests' --logger 'trx;LogFileName=appgrabber.trx' --results-directory artifacts/appgrabber-focus
-          if ($LASTEXITCODE) { throw 'AppGrabberPersistenceTests failed' }
-          [xml]$result = Get-Content -Raw -LiteralPath 'artifacts/appgrabber-focus/appgrabber.trx'
+          dotnet test 'Cairo Desktop/Tests/CairoDesktop.FolderView.Tests/CairoDesktop.FolderView.Tests.csproj' -c Release -f net10.0-windows --no-build --no-restore --artifacts-path 'artifacts/tests/CairoDesktop.FolderView.Tests' --filter 'FullyQualifiedName~StacksPersistenceTests' --logger 'trx;LogFileName=stacks.trx' --results-directory artifacts/stacks-focus
+          if ($LASTEXITCODE) { throw 'StacksPersistenceTests failed' }
+          [xml]$result = Get-Content -Raw -LiteralPath 'artifacts/stacks-focus/stacks.trx'
           $tests = @($result.TestRun.Results.UnitTestResult)
-          if ($tests.Count -ne 26 -or @($tests | Where-Object outcome -ne 'Passed').Count) { throw 'Unexpected AppGrabber test count or outcome' }
+          if ($tests.Count -ne 15 -or @($tests | Where-Object outcome -ne 'Passed').Count) { throw 'Unexpected StacksPersistenceTests test count or outcome' }
       - name: Render an off-screen WPF list bound to production FolderView
         run: pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftFolderView.ps1
       - name: Validate virtual Control Panel name ordering and zero timestamp reads
@@ -157,6 +157,6 @@ jobs:
           path: |
             artifacts/runs/**
             artifacts/draft-wpf/**
-            artifacts/appgrabber-focus/**
+            artifacts/stacks-focus/**
           if-no-files-found: error
           retention-days: 7
