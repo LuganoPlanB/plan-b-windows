@@ -18,7 +18,8 @@ param(
     [switch]$DisplayTransitions,
     [switch]$RecoveryScenarios,
     [string]$RecoveryFixture,
-    [switch]$SettingsUpdates
+    [switch]$SettingsUpdates,
+    [string]$Installer
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -44,7 +45,9 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($RecoveryScenarios) {
+if ($Installer) {
+    if ($RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $ComponentHost -or $AfterBin -or $BeforeBin -or !(Test-Path -LiteralPath $Installer -PathType Leaf)) { throw 'Installer mode requires only a reviewed installer.' }
+} elseif ($RecoveryScenarios) {
     if ($DisplayTransitions -or $SettingsUpdates -or $ComponentHost -or $BeforeBin -or $IncludeCandidateCold -or -not $AfterBin -or
         -not $RecoveryFixture -or -not (Test-Path -LiteralPath $RecoveryFixture -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.exe') -PathType Leaf)) { throw 'Recovery mode requires candidate application and test-only extension only.' }
@@ -181,6 +184,12 @@ try {
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
     $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
+    if ($Installer) {
+        $stage = 'installer'
+        Import-Module (Join-Path $PSScriptRoot 'HostedInstaller.psm1') -Force
+        $observeCallback = ${function:Get-DesktopObservation}.GetNewClosure()
+        $report.installer = Invoke-HostedInstaller -Installer $Installer -OutputDirectory $OutputDirectory -Scale $Scale -Observe $observeCallback -HostContext $context -Approval @{ TrustedRepository=$TrustedRepository; ReviewedHeadSha=$ReviewedHeadSha; ApprovedPullRequest=$ApprovedPullRequest; ApprovedHeadRef=$ApprovedHeadRef; ApprovedBaseRef=$ApprovedBaseRef; ReviewedSystemTest=[bool]$ReviewedSystemTest }
+    }
     if ($RecoveryScenarios) {
         $stage = 'recovery'
         Import-Module (Join-Path $PSScriptRoot 'HostedRecovery.psm1') -Force

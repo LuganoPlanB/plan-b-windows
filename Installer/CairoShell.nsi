@@ -27,18 +27,21 @@ VIAddVersionKey "FileVersion" "${BUILD_VERSION}"
 VIAddVersionKey "ProductVersion" "${BUILD_VERSION}"
 
 ; The default installation directory
-InstallDir "$PROGRAMFILES${ARCBITS}\${FORK_ID}"
+InstallDir "$LOCALAPPDATA\Programs\${FORK_ID}"
 
 ; Registry key to check for directory (so if you install again, it will 
 ; overwrite the old one automatically)
-InstallDirRegKey HKLM "Software\${FORK_ID}" "Install_Dir"
+InstallDirRegKey HKCU "Software\${FORK_ID}" "Install_Dir"
 
 ; Request admin rights on Vista+ (when UAC is turned on)
-RequestExecutionLevel Admin 
+RequestExecutionLevel user
 
 !define MUI_ABORTWARNING
 !include "MUI.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "Ownership.nsh"
+!include "${PACKAGE_FILES}"
 
 ;--------------------------------
 ; Pages
@@ -81,29 +84,25 @@ RequestExecutionLevel Admin
 ;--------------------------------
 ; Initialization
 
-!macro EnsureAllUserRights
-  UserInfo::GetAccountType
-  Pop $0
-  ReadEnvStr $1 "__COMPAT_LAYER"
-  ${If} $0 != "Admin"
-  ${AndIf} $0 != "Power"
-  ${AndIf} $1 != "RunAsInvoker"
-    MessageBox MB_IconStop "Administrator rights required!"
-    SetErrorLevel 740 ; ERROR_ELEVATION_REQUIRED
-    Quit
-  ${EndIf}
-!macroend
-
 Function .onInit
-  SetShellVarContext All
-  !insertmacro EnsureAllUserRights
+  SetShellVarContext current
+  Call CheckInteractiveOwner
+  ; /D cannot redirect ownership or deletion to an arbitrary directory.
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${FORK_ID}"
   
   Call InitializeSectionDefaults
 FunctionEnd
 
 Function un.onInit
-  SetShellVarContext All
-  !insertmacro EnsureAllUserRights
+  SetShellVarContext current
+  Call un.CheckInteractiveOwner
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\${FORK_ID}" +3
+    SetErrorLevel 5
+    Quit
+  ReadRegStr $0 HKCU "Software\${FORK_ID}" "Install_Dir"
+  StrCmp $0 $INSTDIR +3
+    SetErrorLevel 5
+    Quit
 FunctionEnd
 
 ;--------------------------------
@@ -113,30 +112,26 @@ Section "$(SECT_cairo)" cairo
 
   SectionIn RO
 
-  ; Set output path to the installation directory.
-  SetOutPath $INSTDIR
-
   Call AbortIfRunning
+  !insertmacro CheckPackageCollisions
+  SetOutPath $INSTDIR
   
   ; Put file there
   DetailPrint "Installing Cairo files"
   File /r "${PACKAGE_INPUT}\*"
+  !insertmacro RecordPackageFiles
 
-  ; Start menu shortcuts
-  CreateShortcut "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk" "$INSTDIR\CairoDesktop.exe"
-  
   ; Write the installation path into the registry
-  WriteRegStr HKLM "SOFTWARE\${FORK_ID}" "Install_Dir" "$INSTDIR"
+  WriteRegStr HKCU "SOFTWARE\${FORK_ID}" "Install_Dir" "$INSTDIR"
   
   ; Write the uninstall keys for Windows
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayName" "${FORK_DISPLAY_NAME}"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "${BUILD_VERSION}"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "URLInfoAbout" "https://cairodesktop.com"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Cairo Development Team"
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoModify" 1
-  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoRepair" 1
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayName" "${FORK_DISPLAY_NAME}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "${BUILD_VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Cairo Development Team"
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoRepair" 1
   WriteUninstaller "$INSTDIR\RemoveCairo.exe"
 
 SectionEnd
@@ -144,15 +139,14 @@ SectionEnd
 ; Run at startup
 Section /o "$(SECT_startupCU)" startupCU
   
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}" '$\"$INSTDIR\CairoDesktop.exe$\"'
+  !insertmacro AcquireValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   
 SectionEnd
 
 ; Replace Explorer
 Section /o "$(SECT_shellCU)" shellCU
   
-  WriteRegStr HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell" "$INSTDIR\CairoDesktop.exe"
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  !insertmacro AcquireValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
   
 SectionEnd
 
@@ -228,16 +222,19 @@ Section "Uninstall"
   notRunning:
 
   ; Remove registry keys
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
-  DeleteRegKey HKLM "SOFTWARE\${FORK_ID}"
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
-  DeleteRegValue HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
+  !insertmacro RestoreValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
+  !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
+  DeleteRegKey HKCU "SOFTWARE\${FORK_ID}"
 
   ; Remove files and uninstaller. Includes historical files
   ; If we allowed customizing the install dir, this would be bad
   ; (e.g. if someone installed into another existing directory)
   ; If we allow this in the future, need to write an uninstall log.
-  RMDir /r "$INSTDIR"
+  !insertmacro DeletePackageFiles
+  Delete "$INSTDIR\.cairo-owned.ini"
+  Delete "$INSTDIR\RemoveCairo.exe"
+  RMDir "$INSTDIR"
 
 SectionEnd
 
@@ -254,13 +251,20 @@ Function LaunchCairo
 FunctionEnd
 
 Function InitializeSectionDefaults
-  IfSilent +2
+  ; Both optional registration changes require explicit opt-in, also silently.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/STARTUP" $1
+  IfErrors +2
     SectionSetFlags ${startupCU} 1
+  ClearErrors
+  ${GetOptions} $0 "/SHELL" $1
+  IfErrors +2
+    SectionSetFlags ${shellCU} 1
 FunctionEnd
 
 Function .onInstSuccess
-  IfSilent 0 +2
-    Call LaunchCairo
+  ; Silent installs never start an interactive shell inside the installer token.
 FunctionEnd
 
 Function AbortIfRunning

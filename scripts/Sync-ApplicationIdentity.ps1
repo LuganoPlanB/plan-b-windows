@@ -12,5 +12,5 @@ if ($Check) {
     $installer = Get-Content -Raw (Join-Path $root 'Installer/CairoShell.nsi')
     if ($installer -match '(?im)^\s*(?:DeleteRegKey|WriteRegStr|InstallDirRegKey).*\\CairoShell(?:["\s]|$)') { throw 'Installer touches upstream registration' }
     if ([regex]::Matches($installer, 'OpenMutex\(i 0x100000, i 0, t "\$\{FORK_ID\}"\)').Count -ne 2) { throw 'Both installer mutex checks must use fork identity' }
-    if ($installer -notmatch 'DeleteRegKey HKLM "SOFTWARE\\\$\{FORK_ID\}"') { throw 'Fork uninstall registration missing' }
+    if ($installer -notmatch 'DeleteRegKey HKCU "SOFTWARE\\\$\{FORK_ID\}"') { throw 'Fork per-user uninstall registration missing' }
 } else { [IO.File]::WriteAllText($path, $expected) }
