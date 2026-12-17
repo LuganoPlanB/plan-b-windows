@@ -1,0 +1,31 @@
+#requires -Version 7.0
+param([string]$ArtifactsDirectory = 'artifacts/package-input-checks')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+$run = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) ([Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run -Force | Out-Null
+Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
+$original = [IO.File]::ReadAllBytes([System.Management.Automation.PSObject].Assembly.Location)
+$peOffset = [BitConverter]::ToInt32($original, 0x3c)
+$stream = [IO.MemoryStream]::new($original, $false)
+$reader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+try { $corOffset = $reader.PEHeaders.CorHeaderStartOffset } finally { $reader.Dispose(); $stream.Dispose() }
+$checks = @()
+foreach ($scenario in @('anycpu', 'amd64', 'arm64', 'managed32', 'malformed', 'empty')) {
+    $directory = Join-Path $run $scenario
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    $bytes = $original.Clone()
+    $machine = switch ($scenario) { amd64 {0x8664} arm64 {0xaa64} default {0x14c} }
+    [BitConverter]::GetBytes([uint16]$machine).CopyTo($bytes, $peOffset + 4)
+    [BitConverter]::GetBytes([uint32]$(if ($scenario -eq 'managed32') {3} else {1})).CopyTo($bytes, $corOffset + 16)
+    if ($scenario -eq 'malformed') { $bytes = [byte[]]@(1, 2, 3) }
+    if ($scenario -ne 'empty') { [IO.File]::WriteAllBytes((Join-Path $directory 'fixture.dll'), $bytes) }
+    $caught = $null
+    try { $inputs = @(Get-PackageInputs $directory) } catch { $caught = $_ }
+    $expectedPass = $scenario -in @('anycpu', 'amd64')
+    if ($expectedPass -and ($caught -or $inputs.Count -ne 1)) { throw "Architecture fixture $scenario unexpectedly failed: $caught" }
+    if (!$expectedPass -and !$caught) { throw "Architecture fixture $scenario unexpectedly passed" }
+    $checks += @{ scenario = $scenario; passed = $true; expectedRejection = !$expectedPass; observedAt = [DateTime]::UtcNow.ToString('o') }
+}
+$checks | ConvertTo-Json | Set-Content (Join-Path $run 'checks.json')
+Write-Host "Package input contracts: $($checks.Count) passed. Evidence: $run/checks.json"

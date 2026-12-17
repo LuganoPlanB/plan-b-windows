@@ -2,7 +2,7 @@
 param([string]$ArtifactsDirectory = 'artifacts/package-checks', [string]$NsisPath)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
-$output = [IO.Path]::GetFullPath($ArtifactsDirectory, $root)
+$output = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $checks = @()
 function Assert($Condition, [string]$Name) {
@@ -12,8 +12,9 @@ function Assert($Condition, [string]$Name) {
 function Get-SourceState {
     $status = @(& git -C $root status --porcelain --untracked-files=all)
     if ($LASTEXITCODE) { throw 'git status failed' }
-    $tracked = @(& git -C $root ls-files)
+    $trackedOutput = & git -C $root ls-files -z
     if ($LASTEXITCODE) { throw 'git ls-files failed' }
+    $tracked = ($trackedOutput -join "`n").Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
     @($status) + @(foreach ($path in $tracked) {
         $file = Join-Path $root $path
         if (Test-Path -LiteralPath $file -PathType Leaf) { "$path $((Get-FileHash -LiteralPath $file).Hash)" }
