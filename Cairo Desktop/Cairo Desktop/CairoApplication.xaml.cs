@@ -39,8 +39,10 @@ namespace CairoDesktop
         private bool _hostStopSettled = true;
 
         internal CairoApplication(IHost host, LifecycleShutdown shutdown, Action flush, Action restore, Action terminate)
-            : this(host, logger: null, options: null, initializationService: null, settings: null)
+            : this()
         {
+            Host = host;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _shutdown = shutdown;
             _flushForShutdown = flush;
             _restoreForShutdown = restore;
