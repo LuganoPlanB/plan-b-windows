@@ -1,0 +1,54 @@
+#requires -Version 7.0
+param([string]$ArtifactsDirectory = 'artifacts/package-checks', [string]$NsisPath)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+$output = [IO.Path]::GetFullPath($ArtifactsDirectory, $root)
+New-Item -ItemType Directory -Path $output -Force | Out-Null
+$checks = @()
+function Assert($Condition, [string]$Name) {
+    if (!$Condition) { throw "Package check failed: $Name" }
+    $script:checks += $Name
+}
+function Get-SourceState {
+    $status = @(& git -C $root status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE) { throw 'git status failed' }
+    $tracked = @(& git -C $root ls-files)
+    if ($LASTEXITCODE) { throw 'git ls-files failed' }
+    @($status) + @(foreach ($path in $tracked) {
+        $file = Join-Path $root $path
+        if (Test-Path -LiteralPath $file -PathType Leaf) { "$path $((Get-FileHash -LiteralPath $file).Hash)" }
+    })
+}
+$before = Get-SourceState
+try {
+    Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
+    $missing = Join-Path $output 'nonexistent-nsis/makensis.exe'
+    try { Resolve-Nsis $missing; throw 'Missing NSIS accepted' }
+    catch { Assert ($_.Exception.Message -like 'NSIS 3.10 is required*') 'missing NSIS fails clearly' }
+    $packages = @()
+    foreach ($iteration in 1..2) {
+        $destination = Join-Path $root 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64'
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $destination 'STALE-SENTINEL.txt') -Value 'must not ship'
+        & (Join-Path $root 'build.ps1') -Target Package -Profile x64 -NsisPath $NsisPath -ArtifactsDirectory (Join-Path $output "pass-$iteration")
+        $summaries = @(Get-ChildItem (Join-Path $output "pass-$iteration/runs") -Filter summary.json -Recurse)
+        Assert ($summaries.Count -eq 1) "pass $iteration summary"
+        $summary = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
+        Assert $summary.succeeded "pass $iteration succeeds"
+        $package = $summary.package
+        Assert (!(Test-Path (Join-Path $destination 'STALE-SENTINEL.txt'))) "pass $iteration removes stale publish file"
+        Assert (@($package.inputs | Where-Object { $_.path -like '*STALE*' }).Count -eq 0) "pass $iteration excludes stale package input"
+        Assert ((Split-Path $package.installer -Leaf) -eq "CairoShell.Dev-$($package.version)-net10.0-win-x64.exe") "pass $iteration filename"
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($package.installer)
+        Assert ($info.FileVersion -eq $package.version) "pass $iteration installer version"
+        Assert (@($package.inputs | Where-Object { $_.architecture -eq 'AMD64' }).Count -gt 0) "pass $iteration native AMD64 inputs"
+        Assert (@($package.inputs | Where-Object { $_.architecture -and $_.architecture -notin @('AMD64', 'AnyCPU-IL') }).Count -eq 0) "pass $iteration PE architecture inventory"
+        $packages += $package
+    }
+    Assert ($packages[0].version -eq $packages[1].version) 'repeat version'
+    Assert (($packages[0].inputs.path -join "`n") -ceq ($packages[1].inputs.path -join "`n")) 'repeat input names'
+    Assert (!(Compare-Object $before (Get-SourceState))) 'source unchanged'
+} finally {
+    @{ checks = $checks; passed = $checks.Count; observedAt = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $output 'checks.json')
+}
+Write-Host "Package checks: $($checks.Count) passed."

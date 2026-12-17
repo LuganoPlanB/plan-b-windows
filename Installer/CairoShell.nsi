@@ -7,6 +7,10 @@
 
 !include "ApplicationIdentity.nsh"
 
+!ifndef PACKAGE_INPUT | PACKAGE_OUTPUT | BUILD_VERSION
+!error "Use build.ps1 -Target Package -Profile x64."
+!endif
+
 ; The name of the installer
 Name "${FORK_DISPLAY_NAME}"
 
@@ -14,7 +18,11 @@ Name "${FORK_DISPLAY_NAME}"
 Unicode True
 
 ; The file to write
-OutFile "${OUTNAME}.exe"
+OutFile "${PACKAGE_OUTPUT}"
+VIProductVersion "${BUILD_VERSION}"
+VIAddVersionKey "ProductName" "${FORK_DISPLAY_NAME}"
+VIAddVersionKey "FileVersion" "${BUILD_VERSION}"
+VIAddVersionKey "ProductVersion" "${BUILD_VERSION}"
 
 ; The default installation directory
 InstallDir "$PROGRAMFILES${ARCBITS}\${FORK_ID}"
@@ -109,7 +117,7 @@ Section "$(SECT_cairo)" cairo
   
   ; Put file there
   DetailPrint "Installing Cairo files"
-  File /r "..\Cairo Desktop\Cairo Desktop\bin\Release\${NETTARGET}\publish-${ARCNAME}\"
+  File /r "${PACKAGE_INPUT}\*"
 
   ; Start menu shortcuts
   CreateShortcut "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk" "$INSTDIR\CairoDesktop.exe"
@@ -120,7 +128,7 @@ Section "$(SECT_cairo)" cairo
   ; Write the uninstall keys for Windows
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayName" "${FORK_DISPLAY_NAME}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "BUILD_VERSION"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "${BUILD_VERSION}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "URLInfoAbout" "https://cairodesktop.com"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Cairo Development Team"
