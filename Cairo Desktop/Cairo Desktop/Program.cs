@@ -45,23 +45,47 @@ namespace CairoDesktop
             catch (Exception ex)
             {
                 LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
-                RestoreExplorer();
-                System.Windows.MessageBox.Show("Cairo could not start. Explorer is available. Start Cairo with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                bool explorer = RestoreExplorer();
+                string desktop = explorer ? "Explorer was found or started." : "Explorer could not be restored. Use Task Manager to run explorer.exe.";
+                System.Windows.MessageBox.Show("Cairo could not start. " + desktop + " Start Cairo with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
                     "Cairo recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return ManagedShell.Common.Helpers.EnvironmentHelper.IsAppRunningAsShell ? 1 : 2;
             }
         }
 
-        internal static void RestoreExplorer()
+        internal static bool RestoreExplorer()
         {
             bool found = false;
+            bool uncertain = false;
             using var current = System.Diagnostics.Process.GetCurrentProcess();
             foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
             {
-                using (process) { if (process.SessionId == current.SessionId) found = true; }
+                using (process)
+                {
+                    try { if (process.SessionId == current.SessionId) found = true; }
+                    catch (InvalidOperationException) { LifecycleRecovery.Current?.Record("Explorer discovery", "process exited during observation"); }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        uncertain = true;
+                        LifecycleRecovery.Current?.Record("Explorer discovery failed", ex.GetType().Name);
+                    }
+                }
             }
-            if (!found)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true })?.Dispose();
+            if (found) return true;
+            if (uncertain) return false; // Do not launch a duplicate when session ownership is unknown.
+            try
+            {
+                using var launched = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
+                bool started = launched != null;
+                LifecycleRecovery.Current?.Record("Explorer launch", started ? "started" : "failed");
+                return started;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is System.IO.IOException)
+            {
+                LifecycleRecovery.Current?.Record("Explorer launch failed", ex.GetType().Name);
+                System.Diagnostics.Trace.TraceError("Explorer recovery launch failed: " + ex.GetType().Name);
+                return false;
+            }
         }
 
         private static int Run(string[] args)

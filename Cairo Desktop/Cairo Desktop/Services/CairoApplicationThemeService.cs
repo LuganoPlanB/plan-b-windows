@@ -88,10 +88,18 @@ namespace CairoDesktop.Services
 
             try
             {
-                CairoApplication.Current.Resources.MergedDictionaries.Add(new ResourceDictionary
+                ResourceDictionary dictionary;
+                if (theme == THEME_DEFAULT)
+                    dictionary = new ResourceDictionary { Source = new Uri(themeFilePath, UriKind.RelativeOrAbsolute) };
+                else
                 {
-                    Source = new Uri(themeFilePath, UriKind.RelativeOrAbsolute)
-                });
+                    // Own the stream even when the XAML parser fails. ResourceDictionary.Source
+                    // can retain its URI stream after malformed custom XAML throws.
+                    using var stream = File.OpenRead(themeFilePath);
+                    dictionary = (ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream,
+                        new System.Windows.Markup.ParserContext { BaseUri = new Uri(Path.GetFullPath(themeFilePath)) });
+                }
+                CairoApplication.Current.Resources.MergedDictionaries.Add(dictionary);
                 CheckForDynamicColor();
             }
             catch (Exception e)

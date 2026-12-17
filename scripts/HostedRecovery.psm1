@@ -17,7 +17,7 @@ function Invoke-HostedRecovery {
     Copy-Item -Path (Join-Path $AfterBin '*') -Destination $copy -Recurse
     New-Item -ItemType Directory -Path (Join-Path $copy 'Extensions') -Force | Out-Null
     Copy-Item -LiteralPath $Fixture -Destination (Join-Path $copy 'Extensions/CairoDesktop.RecoveryFixture.dll')
-    $report=[ordered]@{status='failed';scenarios=@();renderEvidence='controlled real dispatcher exceptions; GPU hardware failure not reproduced'}
+    $report=[ordered]@{status='failed';stage='prepare';scenarios=@();transientUiARetries=0;renderEvidence='controlled real dispatcher exceptions; GPU hardware failure not reproduced'}
     $owned=$false
     function Processes {
         @(Get-Process CairoDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $copy 'CairoDesktop.exe') })
@@ -26,7 +26,7 @@ function Invoke-HostedRecovery {
         $result=@()
         foreach ($candidate in @(Processes)) {
             $roots=@([Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,
-                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$candidate.Id)))
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$candidate.Id)))
             foreach ($root in $roots) {
                 if ($root.Current.AutomationId -ne 'RecoveryWindow') { continue }
                 if ($Id -eq 'RecoveryWindow') { $result+=$root }
@@ -42,7 +42,7 @@ function Invoke-HostedRecovery {
         $awareness=[HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
         if ($awareness -eq [IntPtr]::Zero) { throw 'Capture awareness unavailable.' }
         try {
-            $bitmap=[Drawing.Bitmap]::new($mode.w,$mode.h)
+            $bitmap=[Drawing.Bitmap]::new([int]$mode.w,[int]$mode.h)
             try {
                 $graphics=[Drawing.Graphics]::FromImage($bitmap)
                 try { $graphics.CopyFromScreen(0,0,0,0,$bitmap.Size,[Drawing.CopyPixelOperation]::SourceCopy) } finally { $graphics.Dispose() }
@@ -65,25 +65,32 @@ function Invoke-HostedRecovery {
             $settings | ConvertTo-Json | Set-Content (Join-Path $local 'settings.json')
             'retained user data' | Set-Content (Join-Path $roaming 'retained-data.txt')
             $retained=(Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash
+            $report.stage="$scenario-launch"
             $scenario | Set-Content (Join-Path $copy 'recovery-fixture-mode.txt')
             Remove-Item (Join-Path $copy 'fixture-starts.txt') -ErrorAction SilentlyContinue
             $initial=Start-Process (Join-Path $copy 'CairoDesktop.exe') -ArgumentList @('/noshell=true') -PassThru
+            $report.stage="$scenario-wait-window"
             for ($attempt=0;$attempt -lt 100;$attempt++) {
-                $windows=@(Controls 'RecoveryWindow')
+                try { $windows=@(Controls 'RecoveryWindow') }
+                catch [Windows.Automation.ElementNotAvailableException] { $windows=@(); $report.transientUiARetries++ }
                 if ($windows.Count -eq 1) { break }
                 Start-Sleep -Milliseconds 500
             }
             if ($windows.Count -ne 1) { throw "Recovery window missing: $scenario" }
             Start-Sleep -Seconds 5
+            $windows=@(Controls 'RecoveryWindow')
+            if ($windows.Count -ne 1) { throw 'Recovery window disappeared before inspection.' }
             $processes=@(Processes)
             if ($processes.Count -ne 1 -or $windows[0].Current.ProcessId -ne $processes[0].Id) { throw 'Duplicate or stale recovery process.' }
             $mode=[HostedDesktopNative]::Current()
+            $report.stage="$scenario-controls"
             foreach ($id in @('RecoveryDiagnostics','RecoveryExplorer')) {
                 $control=@(Controls $id)
                 if ($control.Count -ne 1 -or $control[0].Current.IsOffscreen -or -not $control[0].Current.IsEnabled) { throw "Recovery control unavailable: $id" }
                 $rect=$control[0].Current.BoundingRectangle
                 if ($rect.Left -lt 0 -or $rect.Top -lt 0 -or $rect.Right -gt $mode.w -or $rect.Bottom -gt $mode.h -or $rect.Height -lt 20) { throw 'Recovery control clipped.' }
             }
+            $report.stage="$scenario-journal"
             $journal=@(Get-Content (Join-Path $local 'lifecycle.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
             $launches=@($journal | Where-Object phase -eq 'launch')
             if ($scenario -eq 'render') {
@@ -95,8 +102,10 @@ function Invoke-HostedRecovery {
             if ($scenario -eq 'theme' -and @($journal | Where-Object detail -like 'theme load failed*').Count -lt 1) { throw 'Theme fault not observed.' }
             if ((Get-Content (Join-Path $local 'settings.json') -Raw | ConvertFrom-Json).Theme -ne $settings.Theme -or
                 (Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash -ne $retained) { throw 'User data changed.' }
+            $report.stage="$scenario-capture"
             $capture=Capture $scenario
             Copy-Item (Join-Path $local 'lifecycle.jsonl') (Join-Path $OutputDirectory "lifecycle-$scenario.jsonl")
+            $report.stage="$scenario-exit"
             $button=@(Controls 'RecoveryExplorer')[0]
             ([Windows.Automation.InvokePattern]$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke()
             for ($i=0;$i -lt 30 -and @(Processes).Count;$i++) { Start-Sleep -Milliseconds 500 }
@@ -107,6 +116,7 @@ function Invoke-HostedRecovery {
                 (Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash -ne $retained) { throw 'User data changed during final flush.' }
             # Deliberate user repair: change the bad extension fixture to its non-failing
             # behavior, select Default, and remove only the recovery marker. Retain data.
+            $report.stage="$scenario-normal-retry"
             'normal' | Set-Content (Join-Path $copy 'recovery-fixture-mode.txt')
             $repaired=Get-Content (Join-Path $local 'settings.json') -Raw | ConvertFrom-Json
             $repaired.Theme='Default'
@@ -126,6 +136,19 @@ function Invoke-HostedRecovery {
             $owned=$false
         }
         $report.status='passed'
+    } catch {
+        $exception=$_.Exception
+        $details=@()
+        for($depth=0;$depth -lt 3 -and $exception;$depth++) {
+            $message=($exception.Message -replace '[\r\n]+',' ') -replace [regex]::Escape($copy),'<owned-bin>'
+            $message=$message -replace [regex]::Escape($local),'<profile>'
+            if ($env:USERPROFILE) { $message=$message -replace [regex]::Escape($env:USERPROFILE),'<user-profile>' }
+            if($message.Length -gt 300){$message=$message.Substring(0,300)}
+            $details+=@{type=$exception.GetType().FullName;hresult=$exception.HResult;message=$message}
+            $exception=$exception.InnerException
+        }
+        $report.failure=@{stage=$report.stage;line=$_.InvocationInfo.ScriptLineNumber;details=$details}
+        throw
     } finally {
         if ($owned -and (Test-Path (Join-Path $local 'lifecycle.jsonl'))) {
             Copy-Item (Join-Path $local 'lifecycle.jsonl') (Join-Path $OutputDirectory 'lifecycle-incomplete.jsonl')

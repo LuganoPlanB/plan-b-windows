@@ -236,7 +236,11 @@ namespace CairoDesktop
             var explorer = new Button { Content = "Restore Explorer and exit Cairo", MinHeight = 36 };
             AutomationProperties.SetAutomationId(explorer, "RecoveryExplorer");
             explorer.Click += (_, _) => {
-                Program.RestoreExplorer();
+                if (!Program.RestoreExplorer())
+                {
+                    MessageBox.Show("Explorer could not be restored. Use Task Manager to run explorer.exe. Cairo remains open.", "Cairo recovery");
+                    return;
+                }
                 ExitCairo();
             };
             panel.Children.Add(explorer);

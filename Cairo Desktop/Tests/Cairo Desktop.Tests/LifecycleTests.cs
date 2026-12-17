@@ -78,19 +78,30 @@ namespace CairoDesktop.Tests
                     try
                     {
                         LifecycleRecovery.Current = new LifecycleRecovery(themeDirectory, () => DateTime.UtcNow);
+                        string valid = Path.Combine(themeDirectory, "valid");
+                        File.WriteAllText(Path.Combine(themeDirectory, "child.xaml"),
+                            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><SolidColorBrush x:Key=\"HostedRelativeBrush\" Color=\"Red\"/></ResourceDictionary>");
+                        File.WriteAllText(valid + ".xaml",
+                            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><ResourceDictionary.MergedDictionaries><ResourceDictionary Source=\"child.xaml\"/></ResourceDictionary.MergedDictionaries></ResourceDictionary>");
                         string broken = Path.Combine(themeDirectory, "broken");
                         File.WriteAllText(broken + ".xaml", "<ResourceDictionary malformed");
                         using var themes = new CairoApplicationThemeService(NullLogger<CairoApplicationThemeService>.Instance, new Settings());
+                        themes.SetTheme(valid);
+                        Assert.False(LifecycleRecovery.Current.IsRecovery);
+                        Assert.Equal(System.Windows.Media.Colors.Red,
+                            ((System.Windows.Media.SolidColorBrush)app.Resources["HostedRelativeBrush"]).Color);
                         themes.SetTheme(broken);
                         Assert.True(LifecycleRecovery.Current.IsRecovery);
+                        using (var released = File.Open(broken + ".xaml", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                            Assert.True(released.CanWrite);
                         int dictionaries = app.Resources.MergedDictionaries.Count;
                         int records = File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length;
-                        themes.SetTheme(broken);
+                        themes.SetTheme(valid); // A valid load must also be bypassed in recovery.
                         Assert.Equal(dictionaries, app.Resources.MergedDictionaries.Count);
                         Assert.Equal(records, File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length);
                         Assert.Contains("theme load failed", File.ReadAllText(Path.Combine(themeDirectory, "lifecycle.jsonl")));
                     }
-                    finally { LifecycleRecovery.Current = null; Directory.Delete(themeDirectory, true); }
+                    finally { app.Resources.MergedDictionaries.Clear(); LifecycleRecovery.Current = null; Directory.Delete(themeDirectory, true); }
                     app.Exit += (_, _) => host.Calls.Add("exit callbacks");
                     bool lateCallback = false;
                     app.Dispatch(() => lateCallback = true);
