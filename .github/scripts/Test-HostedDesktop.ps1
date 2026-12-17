@@ -83,6 +83,17 @@ Check 'native declarations compile and DEVMODE ABI is 220 bytes' {
     if (-not ('HostedDesktopNative' -as [type])) { Add-Type -Path (Join-Path $repo 'scripts/HostedDesktop.Native.cs') }
     if ([Runtime.InteropServices.Marshal]::SizeOf([type][HostedDesktopNative+Mode]) -ne 220) { throw 'DEVMODE ABI mismatch' }
 }
+Check 'recovery mode cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -RecoveryScenarios -AfterBin 'missing' -RecoveryFixture 'missing' -OutputDirectory (Join-Path $workspace 'recovery-must-not-exist')
+} -Reject
+Check 'recovery rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'recovery-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'recovery module parses' {
+    $parseErrors=$null
+    [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'scripts/HostedRecovery.psm1'),[ref]$null,[ref]$parseErrors) | Out-Null
+    if ($parseErrors.Count) { throw 'Parser error' }
+}
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
 exit 0

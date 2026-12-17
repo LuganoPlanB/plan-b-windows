@@ -3,6 +3,7 @@
     public class CommandLineOptions
     {
         public bool Restart { get; set; }
+        public bool Recovery { get; set; }
 
         public bool Tour { get; set; }
 

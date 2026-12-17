@@ -16,6 +16,8 @@ param(
     [ValidateSet('cold','stable')][string]$ComponentLoadMode = 'cold',
     [switch]$IncludeCandidateCold,
     [switch]$DisplayTransitions,
+    [switch]$RecoveryScenarios,
+    [string]$RecoveryFixture,
     [switch]$SettingsUpdates
 )
 $ErrorActionPreference = 'Stop'
@@ -42,7 +44,11 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($DisplayTransitions) {
+if ($RecoveryScenarios) {
+    if ($DisplayTransitions -or $SettingsUpdates -or $ComponentHost -or $BeforeBin -or $IncludeCandidateCold -or -not $AfterBin -or
+        -not $RecoveryFixture -or -not (Test-Path -LiteralPath $RecoveryFixture -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.exe') -PathType Leaf)) { throw 'Recovery mode requires candidate application and test-only extension only.' }
+} elseif ($DisplayTransitions) {
     if ($SettingsUpdates -or $ComponentHost -or $BeforeBin -or $IncludeCandidateCold -or -not $AfterBin -or -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.exe') -PathType Leaf)) { throw 'Display mode requires candidate application binaries only.' }
 } elseif ($SettingsUpdates) {
     if ($IncludeCandidateCold -or $ComponentLoadMode -ne 'cold') { throw 'Settings updates requires cold mode without supplementary scenarios.' }
@@ -175,6 +181,12 @@ try {
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
     $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
+    if ($RecoveryScenarios) {
+        $stage = 'recovery'
+        Import-Module (Join-Path $PSScriptRoot 'HostedRecovery.psm1') -Force
+        $observeCallback = ${function:Get-DesktopObservation}.GetNewClosure()
+        $report.recovery = Invoke-HostedRecovery -AfterBin $AfterBin -Fixture $RecoveryFixture -OutputDirectory $OutputDirectory -Scale $Scale -Observe $observeCallback -HostContext $context -Approval @{ TrustedRepository=$TrustedRepository; ReviewedHeadSha=$ReviewedHeadSha; ApprovedPullRequest=$ApprovedPullRequest; ApprovedHeadRef=$ApprovedHeadRef; ApprovedBaseRef=$ApprovedBaseRef; ReviewedSystemTest=[bool]$ReviewedSystemTest }
+    }
     if ($DisplayTransitions) {
         $stage = 'display-transitions'
         Import-Module (Join-Path $PSScriptRoot 'HostedDisplay.psm1') -Force

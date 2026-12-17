@@ -34,6 +34,7 @@ namespace CairoDesktop.Infrastructure.Services
                 }
                 catch (Exception ex)
                 {
+                    CairoDesktop.Common.LifecycleRecovery.Current?.RequireRecovery("extension initialization failed: " + ex.GetType().Name);
                     _logger.LogError($"Unable to start shell extension: {ex.Message}");
                 }
             }

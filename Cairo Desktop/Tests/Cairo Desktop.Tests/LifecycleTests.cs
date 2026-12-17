@@ -6,6 +6,9 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.Hosting;
 using System.Reflection;
+using System.IO;
+using CairoDesktop.Common;
+using CairoDesktop.Services;
 using CairoDesktop.Infrastructure.Services;
 using CairoDesktop.Application.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +16,10 @@ using Xunit;
 
 namespace CairoDesktop.Tests
 {
+    [CollectionDefinition("Lifecycle", DisableParallelization = true)]
+    public class LifecycleCollection { }
+
+    [Collection("Lifecycle")]
     public class LifecycleTests
     {
         private sealed class Host : IHost, IServiceProvider, IExtensionService
@@ -67,6 +74,23 @@ namespace CairoDesktop.Tests
                     Assert.False(app.IsShuttingDown);
                     Assert.Equal(0, armed);
                     Assert.Empty(host.Calls);
+                    string themeDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        LifecycleRecovery.Current = new LifecycleRecovery(themeDirectory, () => DateTime.UtcNow);
+                        string broken = Path.Combine(themeDirectory, "broken");
+                        File.WriteAllText(broken + ".xaml", "<ResourceDictionary malformed");
+                        using var themes = new CairoApplicationThemeService(NullLogger<CairoApplicationThemeService>.Instance, new Settings());
+                        themes.SetTheme(broken);
+                        Assert.True(LifecycleRecovery.Current.IsRecovery);
+                        int dictionaries = app.Resources.MergedDictionaries.Count;
+                        int records = File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length;
+                        themes.SetTheme(broken);
+                        Assert.Equal(dictionaries, app.Resources.MergedDictionaries.Count);
+                        Assert.Equal(records, File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length);
+                        Assert.Contains("theme load failed", File.ReadAllText(Path.Combine(themeDirectory, "lifecycle.jsonl")));
+                    }
+                    finally { LifecycleRecovery.Current = null; Directory.Delete(themeDirectory, true); }
                     app.Exit += (_, _) => host.Calls.Add("exit callbacks");
                     bool lateCallback = false;
                     app.Dispatch(() => lateCallback = true);
@@ -117,11 +141,16 @@ namespace CairoDesktop.Tests
         [Fact]
         public void PartialInitializationAndFailingExtensionDoNotSkipOtherExtensions()
         {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+            LifecycleRecovery.Current = new LifecycleRecovery(directory, () => DateTime.UtcNow);
             var app = new App();
             var first = new Extension { FailStart = true, FailStop = true };
             var second = new Extension();
             var service = new ExtensionService(app, NullLogger<ExtensionService>.Instance, new[] { first, second });
             service.Start();
+            Assert.True(LifecycleRecovery.Current.IsRecovery);
             Assert.Single(app.Extensions);
             service.Stop();
             service.Stop();
@@ -129,6 +158,8 @@ namespace CairoDesktop.Tests
             Assert.Empty(app.Extensions);
             Assert.Equal(1, first.Stops);
             Assert.Equal(1, second.Stops);
+            }
+            finally { LifecycleRecovery.Current = null; Directory.Delete(directory, true); }
         }
         private sealed class Deadline : IDisposable
         {

@@ -41,6 +41,31 @@ namespace CairoDesktop
         [STAThread]
         public static int Main(string[] args)
         {
+            try { return Run(args); }
+            catch (Exception ex)
+            {
+                LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
+                RestoreExplorer();
+                System.Windows.MessageBox.Show("Cairo could not start. Explorer is available. Start Cairo with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                    "Cairo recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return ManagedShell.Common.Helpers.EnvironmentHelper.IsAppRunningAsShell ? 1 : 2;
+            }
+        }
+
+        internal static void RestoreExplorer()
+        {
+            bool found = false;
+            using var current = System.Diagnostics.Process.GetCurrentProcess();
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            {
+                using (process) { if (process.SessionId == current.SessionId) found = true; }
+            }
+            if (!found)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true })?.Dispose();
+        }
+
+        private static int Run(string[] args)
+        {
             if (!SingleInstanceCheck())
             {
                 return 1;
@@ -57,6 +82,8 @@ namespace CairoDesktop
                 return 0;
             }
             ApplicationIdentity.Profile.EnsureDirectories();
+            LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
+                () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
 
             _host = new HostBuilder()
                 .ConfigureAppConfiguration((context, builder) =>
@@ -100,7 +127,9 @@ namespace CairoDesktop
                         ApplicationIdentity.Profile.ExtensionsDirectory
                     };
 
-                    services.AddDependencyLoadingServices(context.Configuration, extensionPaths); // TODO: this should not be a property of CairoApplication... Possible solution, use Configuration?
+                    LifecycleRecovery.Current.Record("extension discovery", "begin");
+                    if (!LifecycleRecovery.Current.IsRecovery)
+                        services.AddDependencyLoadingServices(context.Configuration, extensionPaths);
 
                     // Inbox extensions below
                     services.AddSingleton<IShellExtension, MenuBarExtensionsShellExtension>();

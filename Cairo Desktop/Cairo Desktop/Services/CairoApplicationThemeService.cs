@@ -50,7 +50,7 @@ namespace CairoDesktop.Services
         {
             SetTheme(THEME_DEFAULT);
 
-            if (_settings.Theme != THEME_DEFAULT)
+            if (LifecycleRecovery.Current?.IsRecovery != true && _settings.Theme != THEME_DEFAULT)
             {
                 SetTheme(_settings.Theme);
             }
@@ -60,6 +60,7 @@ namespace CairoDesktop.Services
 
         public void SetTheme(string theme)
         {
+            if (LifecycleRecovery.Current?.IsRecovery == true && theme != THEME_DEFAULT) return;
             string themeFilePath = "";
 
             if (theme == THEME_DEFAULT)
@@ -95,6 +96,7 @@ namespace CairoDesktop.Services
             }
             catch (Exception e)
             {
+                LifecycleRecovery.Current?.RequireRecovery("theme load failed: " + theme);
                 ShellLogger.Error($"ThemeService: Unable to load theme {theme}: {e.Message}");
             }
         }
@@ -128,6 +130,7 @@ namespace CairoDesktop.Services
         /// <param name="e">Additional arguments passed by the event</param>
         private void RegistryChangedEvent(object sender, EventArrivedEventArgs e)
         {
+            if (_isDisposed || CairoApplication.Current?.IsShuttingDown == true) return;
             this.SetThemeFromSettings();
         }
 
