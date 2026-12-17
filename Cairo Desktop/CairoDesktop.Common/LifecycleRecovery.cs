@@ -98,8 +98,8 @@ namespace CairoDesktop.Common
         {
             if (IsRecovery || stable < TimeSpan.FromSeconds(60)) return;
             _state = new State();
-            Save();
-            Record("healthy", "restart budget reset after 60 seconds");
+            if (Save())
+                Record("healthy", "restart budget reset after 60 seconds");
         }
     }
 }

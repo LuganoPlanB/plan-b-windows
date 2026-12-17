@@ -69,6 +69,38 @@ namespace CairoDesktop.Tests
         }
 
         [Fact]
+        public void FailedHealthyResetRetainsDurableBudgetAndBlocksUnreservedLaunch()
+        {
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                var now = DateTime.UtcNow;
+                var state = new LifecycleRecovery(path, () => now);
+                int launches = 0;
+                Assert.True(state.TryRestart(_ => { launches++; return true; }));
+                string stateFile = Path.Combine(path, "recovery-state.json");
+                string reserved = File.ReadAllText(stateFile);
+                Assert.Contains("\"Attempts\":1", reserved);
+                Directory.CreateDirectory(stateFile + ".tmp");
+
+                state.Healthy(TimeSpan.FromSeconds(60));
+
+                Assert.True(state.IsRecovery);
+                Assert.Equal(reserved, File.ReadAllText(stateFile));
+                string journal = File.ReadAllText(Path.Combine(path, "lifecycle.jsonl"));
+                Assert.Contains("state write failed", journal);
+                Assert.DoesNotContain("restart budget reset", journal);
+                Assert.False(state.TryRestart(_ => { launches++; return true; }));
+                var restarted = new LifecycleRecovery(path, () => now);
+                Assert.False(restarted.TryRestart(_ => { launches++; return true; }));
+                Assert.True(restarted.IsRecovery);
+                Assert.Equal(1, launches);
+                Assert.Equal(reserved, File.ReadAllText(stateFile));
+            }
+            finally { Directory.Delete(path, true); }
+        }
+
+        [Fact]
         public void WindowExpiryAndHealthyResetAllowNewBudgetButShortStartupDoesNot()
         {
             string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
