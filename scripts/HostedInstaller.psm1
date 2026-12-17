@@ -144,6 +144,28 @@ function Invoke-HostedInstaller {
             Uninstall
             Check "$phase uninstall preserves original" ((ReadValue $shellKey 'Shell').value -ceq $unsupported.value -and (ReadValue $shellKey 'Shell').kind -eq $unsupported.kind)
         }
+        foreach ($startupScenario in @('absent','existing','changed')) {
+            $phase = "startup-$startupScenario"
+            $startupPrior = if ($startupScenario -eq 'absent') { @{exists=$false;value=$null;kind=$null} } else { @{exists=$true;value='previous-startup.exe';kind='String'} }
+            WriteValue $shellKey 'Shell' @{exists=$true;value='explorer.exe';kind='String'}
+            WriteValue $runKey 'CairoShell.Dev' $startupPrior
+            Check "$phase install" ((RunInstaller '/S /STARTUP') -eq 0)
+            $expectedStartup = '"' + (Join-Path $install 'CairoDesktop.exe') + '"'
+            Check "$phase opt-in applied" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $expectedStartup)
+            Check "$phase leaves shell unchanged" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
+            if ($startupScenario -eq 'changed') {
+                $startupPrior = @{exists=$true;value='later-startup.exe';kind='String'}
+                WriteValue $runKey 'CairoShell.Dev' $startupPrior
+                $expectedStartup = $startupPrior.value
+            }
+            foreach ($upgrade in 1..2) {
+                Check "$phase upgrade $upgrade" ((RunInstaller '/S /STARTUP') -eq 0)
+                Check "$phase upgrade $upgrade preserves ownership" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $expectedStartup)
+            }
+            Uninstall
+            $restoredStartup = ReadValue $runKey 'CairoShell.Dev'
+            Check "$phase restore" ($restoredStartup.exists -eq $startupPrior.exists -and $restoredStartup.value -ceq $startupPrior.value -and $restoredStartup.kind -eq $startupPrior.kind)
+        }
         $phase = 'no-opt-ins'
         WriteValue $shellKey 'Shell' @{exists=$true;value='leave-shell.exe';kind='String'}
         WriteValue $runKey 'CairoShell.Dev' @{exists=$true;value='leave-startup.exe';kind='String'}
@@ -190,7 +212,13 @@ function Invoke-HostedInstaller {
             Check 'different user preserves data' ((Get-Content (Join-Path $data 'installer-sentinel.txt') -Raw).Trim() -eq 'retain-user-data')
             $alternate = @{verified=$true;receipt='alternate/receipt.json';method='Start-Process -Credential with a temporary local administrator; token differs from interactive user; no elevation prompt or session change'}
         } catch {
-            $alternate = @{verified=$false;reason='Windows alternate-user fixture unavailable or failed';errorType=$_.Exception.GetType().Name;line=$_.InvocationInfo.ScriptLineNumber}
+            $nativeError = $null
+            $exception = $_.Exception
+            while ($exception) {
+                if ($exception -is [ComponentModel.Win32Exception]) { $nativeError = $exception.NativeErrorCode; break }
+                $exception = $exception.InnerException
+            }
+            $alternate = @{verified=$false;reason='Windows alternate-user fixture unavailable or failed';errorType=$_.Exception.GetType().Name;hresult=$_.Exception.HResult;nativeError=$nativeError;line=$_.InvocationInfo.ScriptLineNumber}
             throw
         } finally {
             if ($created) { Remove-LocalUser -Name $account }

@@ -86,6 +86,7 @@ RequestExecutionLevel user
 
 Function .onInit
   SetShellVarContext current
+  SetRegView 64
   Call CheckInteractiveOwner
   ; /D cannot redirect ownership or deletion to an arbitrary directory.
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${FORK_ID}"
@@ -95,6 +96,7 @@ FunctionEnd
 
 Function un.onInit
   SetShellVarContext current
+  SetRegView 64
   Call un.CheckInteractiveOwner
   StrCmp $INSTDIR "$LOCALAPPDATA\Programs\${FORK_ID}" +3
     SetErrorLevel 5
@@ -168,7 +170,7 @@ SectionEnd
 
   LangString PAGE_Welcome_Text ${LANG_ENGLISH} "This installer will guide you through the installation of Cairo.\r\n\r\nBefore installing, please ensure that any running instance of Cairo is ended.\r\n\r\nClick Next to continue."
   LangString PAGE_Finish_RunText ${LANG_ENGLISH} "Start Cairo Desktop Environment"
-  LangString PAGE_UnDir_TopText ${LANG_ENGLISH} "Please be sure that you have closed Cairo before uninstalling to ensure that all files are removed. All files in the directory below will be removed."
+  LangString PAGE_UnDir_TopText ${LANG_ENGLISH} "Please close Cairo before uninstalling. Only files installed by this package are removed. User data and unrelated files are retained."
   LangString DLOG_RunningText ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu and run this installer again."
   LangString DLOG_RunningText2 ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu."
   LangString SECT_cairo ${LANG_ENGLISH} "Cairo Desktop (required)"
@@ -180,7 +182,7 @@ SectionEnd
 
   LangString PAGE_Welcome_Text ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de Cairo.\r\n\r\nAvant d'installer, veuillez vous assurer que vous avez quitté toute instance de Cairo encore en cours de fonctionnement.\r\n\r\nCliquez sur Suivant pour continuer."
   LangString PAGE_Finish_RunText ${LANG_FRENCH} "Démarrer l'environnement de bureau Cairo"
-  LangString PAGE_UnDir_TopText ${LANG_FRENCH} "Veuillez vérifier que vous avez fermé Cairo avant de le désinstaller pour assurer que tous les fichiers soient supprimés. All files in the directory below will be removed."
+  LangString PAGE_UnDir_TopText ${LANG_FRENCH} "Veuillez fermer Cairo avant de le désinstaller. Seuls les fichiers installés par ce paquet sont supprimés. Les données utilisateur et les autres fichiers sont conservés."
   LangString DLOG_RunningText ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo et lancer de nouveau cet installateur."
   LangString DLOG_RunningText2 ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo."
   LangString SECT_cairo ${LANG_FRENCH} "Bureau Cairo (requis)"
@@ -192,7 +194,7 @@ SectionEnd
   
   LangString PAGE_Welcome_Text ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa Cairo.\r\n\r\nPred namestitvijo se prepričajte, da je morebitna zagnana instanca programa Cairo ustavljena.\r\n\r\nKliknite Naprej za nadaljevanje."
   LangString PAGE_Finish_RunText ${LANG_SLOVENIAN} "Zaženi Cairo namizno okolje"
-  LangString PAGE_UnDir_TopText ${LANG_SLOVENIAN} "Pred odstranitvijo se prepričajte, da je program Cairo zaprt, da zagotovite odstranitev vseh datotek. Vse datoteke v spodnji mapi bodo odstranjene."
+  LangString PAGE_UnDir_TopText ${LANG_SLOVENIAN} "Pred odstranitvijo zaprite Cairo. Odstranjene bodo samo datoteke tega paketa. Uporabniški podatki in druge datoteke bodo ohranjeni."
   LangString DLOG_RunningText ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo in znova zaženite ta namestitveni program."
   LangString DLOG_RunningText2 ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo."
   LangString SECT_cairo ${LANG_SLOVENIAN} "Cairo namizje (obvezno)"
@@ -205,7 +207,7 @@ SectionEnd
 
 LangString PAGE_Welcome_Text ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere Cairo.\r\n\r\nFør installasjon, sørg for at alle kjørende Cairo-prosesser er avsluttet.\r\n\r\nKlikk Neste for å fortsette."
 LangString PAGE_Finish_RunText ${LANG_NORWEGIAN} "Start Cairo Desktop-miljø"
-LangString PAGE_UnDir_TopText ${LANG_NORWEGIAN} "Vennligst sørg for at Cairo er avsluttet før du avinstallerer, for å sikre at alle filer fjernes. Alle filer i katalogen nedenfor vil bli slettet."
+LangString PAGE_UnDir_TopText ${LANG_NORWEGIAN} "Lukk Cairo før avinstallering. Bare filer installert av denne pakken blir fjernet. Brukerdata og andre filer beholdes."
 LangString DLOG_RunningText ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen og kjør installasjonsprogrammet igjen."
 LangString DLOG_RunningText2 ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen."
 LangString SECT_cairo ${LANG_NORWEGIAN} "Cairo Desktop (påkrevd)"
