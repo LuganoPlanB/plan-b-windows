@@ -36,18 +36,20 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 41361f6863b34d345f7a35c1fef74d1e4201ff5f') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 22fe4f1e4f577295a03c6849dda3ad5ba6addece') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne '80fb2fade8219bae45fa9c581e371e7f79a7fdbd') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'd642c744abfd32516438e7be7dadfe465f7bd789') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Exercise the hosted desktop guard without system actions
         run: ./.github/scripts/Test-HostedDesktop.ps1
+      - name: Verify installer identity
+        run: ./scripts/Sync-ApplicationIdentity.ps1 -Check
       - name: Test build failure handling
         run: ./.github/scripts/Test-Build.ps1
       - name: Test scoped coverage policy
@@ -74,13 +76,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 41361f6863b34d345f7a35c1fef74d1e4201ff5f') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 22fe4f1e4f577295a03c6849dda3ad5ba6addece') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne '80fb2fade8219bae45fa9c581e371e7f79a7fdbd') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'd642c744abfd32516438e7be7dadfe465f7bd789') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -134,13 +136,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 41361f6863b34d345f7a35c1fef74d1e4201ff5f') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 22fe4f1e4f577295a03c6849dda3ad5ba6addece') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne '80fb2fade8219bae45fa9c581e371e7f79a7fdbd') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'd642c744abfd32516438e7be7dadfe465f7bd789') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -237,13 +239,13 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 41361f6863b34d345f7a35c1fef74d1e4201ff5f') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 22fe4f1e4f577295a03c6849dda3ad5ba6addece') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
           [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
           $observed = git hash-object --no-filters -- $listFile
-          if ($LASTEXITCODE -or $observed -cne '80fb2fade8219bae45fa9c581e371e7f79a7fdbd') { throw 'Review the changed job inputs before testing' }
+          if ($LASTEXITCODE -or $observed -cne 'd642c744abfd32516438e7be7dadfe465f7bd789') { throw 'Review the changed job inputs before testing' }
           $dirty = git status --porcelain --untracked-files=all
           if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
           "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append

@@ -70,9 +70,12 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
         while ($parent) { $parent.Replace([IO.Path]::DirectorySeparatorChar, '\'); $parent = [IO.Path]::GetDirectoryName($parent) }
     } | Sort-Object -Unique | Sort-Object Length -Descending)
     $lines = @('!macro CheckPackageCollisions', 'ReadRegStr $0 HKCU "Software\${FORK_ID}" "Install_Dir"', '${If} $0 != $INSTDIR', '${If} ${FileExists} "$INSTDIR\*.*"', 'SetErrorLevel 5', 'Abort "Installation directory already exists without fork ownership."', '${EndIf}', '${EndIf}')
+    $pathChecks = @('!macro CheckPackagePaths')
     foreach ($directory in @('$LOCALAPPDATA', '$LOCALAPPDATA\Programs', '$INSTDIR') + @($directories | ForEach-Object { '$INSTDIR\' + $_ })) {
-        $lines += @("System::Call 'kernel32::GetFileAttributesW(w `"$directory`")i.r0'", '${If} $0 != -1', 'IntOp $0 $0 & 0x400', '${If} $0 != 0', 'SetErrorLevel 5', 'Abort "Installation path contains a reparse point."', '${EndIf}', '${EndIf}')
+        $pathChecks += @("System::Call 'kernel32::GetFileAttributesW(w `"$directory`")i.r0'", '${If} $0 != -1', 'IntOp $0 $0 & 0x400', '${If} $0 != 0', 'SetErrorLevel 5', 'Abort "Installation path contains a reparse point."', '${EndIf}', '${EndIf}')
     }
+    $pathChecks += '!macroend'
+    $lines += '!insertmacro CheckPackagePaths'
     foreach ($path in $paths) {
         $lines += @("`${If} `${FileExists} `"`$INSTDIR\$path`"", "ReadINIStr `$0 `"`$INSTDIR\.cairo-owned.ini`" `"Files`" `"$path`"", '${If} $0 != "1"', 'SetErrorLevel 5', 'Abort "Package file conflicts with an unowned file."', '${EndIf}', '${EndIf}')
     }
@@ -82,7 +85,7 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     foreach ($path in $paths) { $lines += "Delete `"`$INSTDIR\$path`"" }
     foreach ($directory in $directories) { $lines += "RMDir `"`$INSTDIR\$directory`"" }
     $lines += '!macroend'
-    $lines | Set-Content -LiteralPath $filesInclude
+    @($pathChecks) + @($lines) | Set-Content -LiteralPath $filesInclude
     Push-Location (Join-Path $RepositoryRoot 'Installer')
     try {
         & $Compiler /V3 "/DPACKAGE_INPUT=$PublishDirectory" "/DPACKAGE_OUTPUT=$output" "/DPACKAGE_FILES=$filesInclude" "/DBUILD_VERSION=$version" CairoShell_x64.nsi *> $log

@@ -120,6 +120,14 @@ Section "$(SECT_cairo)" cairo
   DetailPrint "Installing Cairo files"
   File /r "${PACKAGE_INPUT}\*"
   !insertmacro RecordPackageFiles
+  ReadRegDWORD $0 HKCU "Software\${FORK_ID}\Ownership" "ShortcutDecided"
+  ${If} $0 != 1
+    WriteRegDWORD HKCU "Software\${FORK_ID}\Ownership" "ShortcutDecided" 1
+    ${IfNot} ${FileExists} "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk"
+      CreateShortcut "$INSTDIR\.fork-shortcut.lnk" "$INSTDIR\CairoDesktop.exe"
+      CopyFiles /SILENT "$INSTDIR\.fork-shortcut.lnk" "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk"
+    ${EndIf}
+  ${EndIf}
 
   ; Write the installation path into the registry
   WriteRegStr HKCU "SOFTWARE\${FORK_ID}" "Install_Dir" "$INSTDIR"
@@ -138,14 +146,20 @@ SectionEnd
 
 ; Run at startup
 Section /o "$(SECT_startupCU)" startupCU
-  
+  ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "ShellOwned"
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
+  ${If} $0 != ""
+    StrCmpS $0 $1 startup_already_shell
+  ${EndIf}
   !insertmacro AcquireValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  startup_already_shell:
   
 SectionEnd
 
 ; Replace Explorer
 Section /o "$(SECT_shellCU)" shellCU
   
+  !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   !insertmacro AcquireValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
   
 SectionEnd
@@ -222,16 +236,17 @@ Section "Uninstall"
   notRunning:
 
   ; Remove registry keys
+  !insertmacro CheckPackagePaths
   !insertmacro RestoreValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
   !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
   DeleteRegKey HKCU "SOFTWARE\${FORK_ID}"
 
-  ; Remove files and uninstaller. Includes historical files
-  ; If we allowed customizing the install dir, this would be bad
-  ; (e.g. if someone installed into another existing directory)
-  ; If we allow this in the future, need to write an uninstall log.
+  ; Remove only the compiled package file list. Unknown files and user data
+  ; remain; directories are removed only when empty.
   !insertmacro DeletePackageFiles
+  Call un.RemoveOwnedShortcut
+  Delete "$INSTDIR\.fork-shortcut.lnk"
   Delete "$INSTDIR\.cairo-owned.ini"
   Delete "$INSTDIR\RemoveCairo.exe"
   RMDir "$INSTDIR"
@@ -259,8 +274,9 @@ Function InitializeSectionDefaults
     SectionSetFlags ${startupCU} 1
   ClearErrors
   ${GetOptions} $0 "/SHELL" $1
-  IfErrors +2
+  IfErrors +3
     SectionSetFlags ${shellCU} 1
+    SectionSetFlags ${startupCU} 0
 FunctionEnd
 
 Function .onInstSuccess

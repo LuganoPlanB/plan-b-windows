@@ -10,13 +10,19 @@ function Invoke-HostedInstaller {
     $local = [Environment]::GetFolderPath('LocalApplicationData')
     $install = Join-Path $local 'Programs/CairoShell.Dev'
     $data = Join-Path $local 'CairoShell.Dev'
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'CairoShell Development.lnk'
     $fork = 'HKCU:\Software\CairoShell.Dev'
     $shellKey = 'Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
     $runKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
-    if ((Test-Path $install) -or (Test-Path $data) -or (Test-Path $fork)) { throw 'Installer scenarios require a fresh development profile and install path.' }
+    if ((Test-Path $install) -or (Test-Path $data) -or (Test-Path $fork) -or (Test-Path $shortcut)) { throw 'Installer scenarios require a fresh development profile, shortcut and install path.' }
     $results = [Collections.Generic.List[object]]::new()
     $captures = [Collections.Generic.List[object]]::new()
     $active = $null
+    $failure = $null
+    $cleanupFailures = [Collections.Generic.List[object]]::new()
+    $phase = 'prepare'
+    $script:installerLastCheck = $null
+    $alternate = @{verified=$false;reason='Not executed.'}
     function ReadValue([string]$Key,[string]$Name) {
         $keyObject = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Key)
         try {
@@ -32,6 +38,7 @@ function Invoke-HostedInstaller {
         } finally { $keyObject.Dispose() }
     }
     function Check([string]$Name,[bool]$Condition) {
+        $script:installerLastCheck = $Name
         if (!$Condition) { throw "Installer scenario failed: $Name" }
         $results.Add(@{name=$Name;passed=$true;observedAt=[DateTime]::UtcNow.ToString('o')})
     }
@@ -44,7 +51,7 @@ function Invoke-HostedInstaller {
         $process = Start-Process -FilePath (Join-Path $install 'RemoveCairo.exe') -ArgumentList '/S' -PassThru
         if (!$process.WaitForExit(90000)) { throw 'Uninstaller timed out.' }
         for ($i=0;$i -lt 100;$i++) {
-            if (!(Test-Path $fork) -and !(Test-Path (Join-Path $install 'CairoDesktop.exe'))) { return }
+            if (!(Test-Path $fork) -and !(Test-Path (Join-Path $install 'CairoDesktop.exe')) -and !(Test-Path (Join-Path $install '.cairo-owned.ini')) -and !(Test-Path (Join-Path $install 'RemoveCairo.exe'))) { Start-Sleep -Milliseconds 200; return }
             Start-Sleep -Milliseconds 200
         }
         throw 'Uninstaller did not remove owned registration and apphost.'
@@ -74,6 +81,7 @@ function Invoke-HostedInstaller {
     $originalStartup = ReadValue $runKey 'CairoShell.Dev'
     $status = 'failed'
     try {
+        $phase = 'cancel'
         New-Item -ItemType Directory -Path $data -Force | Out-Null
         Set-Content (Join-Path $data 'installer-sentinel.txt') 'retain-user-data'
         # A visible, real installer is cancelled before any installation writes.
@@ -90,7 +98,8 @@ function Invoke-HostedInstaller {
         }
         Check 'cancelled installer exits' ($active.WaitForExit(15000))
         Check 'cancelled install leaves no ownership or files' (!(Test-Path $fork) -and !(Test-Path $install))
-        foreach ($scenario in @('absent','explorer','custom','expanded','later-change')) {
+        foreach ($scenario in @('absent','explorer','custom','expanded','later-change','case-change')) {
+            $phase = $scenario
             $prior = switch ($scenario) {
                 absent { @{exists=$false;value=$null;kind=$null} }
                 explorer { @{exists=$true;value='explorer.exe';kind='String'} }
@@ -104,16 +113,18 @@ function Invoke-HostedInstaller {
             Set-Content (Join-Path $install 'unrelated-sentinel.txt') 'retain-unrelated-file'
             $owned = ReadValue $shellKey 'Shell'
             Check "$scenario shell is quoted fork path" ($owned.value -eq ('"' + (Join-Path $install 'CairoDesktop.exe') + '"'))
-            if ($scenario -eq 'later-change') {
-                $prior = @{exists=$true;value='user-changed-shell.exe';kind='String'}
+            Check "$scenario no duplicate fork startup" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $startup.value)
+            if ($scenario -in @('later-change','case-change')) {
+                $changedShell = if ($scenario -eq 'case-change') { $owned.value.ToUpperInvariant() } else { 'user-changed-shell.exe' }
+                $prior = @{exists=$true;value=$changedShell;kind='String'}
                 $startup = @{exists=$true;value='user-changed-startup.exe';kind='String'}
                 WriteValue $shellKey 'Shell' $prior
                 WriteValue $runKey 'CairoShell.Dev' $startup
             }
             foreach ($upgrade in 1..2) {
                 Check "$scenario upgrade $upgrade" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
-                $expected = if ($scenario -eq 'later-change') { $prior.value } else { $owned.value }
-                Check "$scenario upgrade $upgrade respects current ownership" ((ReadValue $shellKey 'Shell').value -eq $expected)
+                $expected = if ($scenario -in @('later-change','case-change')) { $prior.value } else { $owned.value }
+                Check "$scenario upgrade $upgrade respects current ownership" ((ReadValue $shellKey 'Shell').value -ceq $expected)
             }
             Uninstall
             $restored = ReadValue $shellKey 'Shell'
@@ -123,6 +134,27 @@ function Invoke-HostedInstaller {
             Remove-Item -LiteralPath (Join-Path $install 'unrelated-sentinel.txt')
             Remove-Item -LiteralPath $install
         }
+        foreach ($unsupported in @(@{name='unsupported-kind';exists=$true;value=42;kind='DWord'},@{name='overlong';exists=$true;value=('x' * 2048);kind='String'})) {
+            $phase = $unsupported.name
+            WriteValue $shellKey 'Shell' $unsupported
+            WriteValue $runKey 'CairoShell.Dev' $unsupported
+            Check "$phase install" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
+            Check "$phase shell preserved" ((ReadValue $shellKey 'Shell').value -ceq $unsupported.value)
+            Check "$phase startup preserved" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $unsupported.value)
+            Uninstall
+            Check "$phase uninstall preserves original" ((ReadValue $shellKey 'Shell').value -ceq $unsupported.value -and (ReadValue $shellKey 'Shell').kind -eq $unsupported.kind)
+        }
+        $phase = 'no-opt-ins'
+        WriteValue $shellKey 'Shell' @{exists=$true;value='leave-shell.exe';kind='String'}
+        WriteValue $runKey 'CairoShell.Dev' @{exists=$true;value='leave-startup.exe';kind='String'}
+        Set-Content -LiteralPath $shortcut 'pre-existing-user-shortcut'
+        Check 'no-opt-in install' ((RunInstaller '/S') -eq 0)
+        Check 'no-opt-in shell unchanged' ((ReadValue $shellKey 'Shell').value -ceq 'leave-shell.exe')
+        Check 'no-opt-in startup unchanged' ((ReadValue $runKey 'CairoShell.Dev').value -ceq 'leave-startup.exe')
+        Uninstall
+        Check 'pre-existing shortcut preserved' ((Get-Content -LiteralPath $shortcut -Raw).Trim() -ceq 'pre-existing-user-shortcut')
+        Remove-Item -LiteralPath $shortcut
+        $phase = 'pre-existing-file'
         # Refuse acquisition of a directory containing files before first install.
         New-Item -ItemType Directory -Path $install | Out-Null
         Set-Content (Join-Path $install 'CairoDesktop.exe') 'pre-existing-user-file'
@@ -131,17 +163,57 @@ function Invoke-HostedInstaller {
         Remove-Item -LiteralPath (Join-Path $install 'CairoDesktop.exe')
         Remove-Item -LiteralPath $install
         Check 'user data retained' ((Get-Content (Join-Path $data 'installer-sentinel.txt') -Raw).Trim() -eq 'retain-user-data')
+        $phase = 'alternate-user'
+        $account = 'CairoTest' + [guid]::NewGuid().ToString('N').Substring(0,8)
+        $created = $false
+        $secure = $null
+        try {
+            $secure = ConvertTo-SecureString ('G!7a' + [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))) -AsPlainText -Force
+            New-LocalUser -Name $account -Password $secure -AccountNeverExpires -PasswordNeverExpires | Out-Null
+            $created = $true
+            $administrators = ([Security.Principal.SecurityIdentifier]'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+            Add-LocalGroupMember -Group $administrators -Member $account
+            $credential = [PSCredential]::new("$env:COMPUTERNAME\$account",$secure)
+            $receiptDirectory = Join-Path $OutputDirectory 'alternate'
+            New-Item -ItemType Directory -Path $receiptDirectory | Out-Null
+            & icacls.exe $receiptDirectory /grant "${account}:(OI)(CI)M" *> $null
+            if ($LASTEXITCODE) { throw 'Alternate receipt permissions failed.' }
+            $receipt = Join-Path $receiptDirectory 'receipt.json'
+            $arguments = '-NoProfile -File "' + (Join-Path $PSScriptRoot 'HostedInstaller.Alternate.ps1') + '" -Installer "' + $Installer + '" -Receipt "' + $receipt + '" -OriginalSid "' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '"'
+            $child = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -Credential $credential -LoadUserProfile -ArgumentList $arguments -PassThru
+            if (!$child.WaitForExit(45000)) { $child.Kill(); throw 'Alternate fixture timed out.' }
+            if ($child.ExitCode -ne 0 -or !(Test-Path $receipt)) { throw 'Alternate fixture did not produce evidence.' }
+            $observation = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+            Check 'alternate token differs' $observation.differentToken
+            Check 'different user installer refused before writes' ($observation.exit -eq 5 -and !$observation.ownedDirectoryCreated)
+            Check 'different user preserves current shell' ((ReadValue $shellKey 'Shell').value -ceq 'leave-shell.exe')
+            Check 'different user preserves data' ((Get-Content (Join-Path $data 'installer-sentinel.txt') -Raw).Trim() -eq 'retain-user-data')
+            $alternate = @{verified=$true;receipt='alternate/receipt.json';method='Start-Process -Credential with a temporary local administrator; token differs from interactive user; no elevation prompt or session change'}
+        } catch {
+            $alternate = @{verified=$false;reason='Windows alternate-user fixture unavailable or failed';errorType=$_.Exception.GetType().Name;line=$_.InvocationInfo.ScriptLineNumber}
+            throw
+        } finally {
+            if ($created) { Remove-LocalUser -Name $account }
+            if ($secure) { $secure.Dispose() }
+        }
         $desktop = & $Observe
         Assert-HostedDesktopObservation -Observation $desktop -RequireClearDesktop
         Capture 'recovered-desktop'
         $status = 'passed'
+    } catch {
+        $failure = @{phase=$phase;check=$script:installerLastCheck;line=$_.InvocationInfo.ScriptLineNumber;errorType=$_.Exception.GetType().Name}
+        throw
     } finally {
-        if ($active -and !$active.HasExited) { $active.Kill(); $active.WaitForExit() }
-        if (Test-Path (Join-Path $install 'RemoveCairo.exe')) { Uninstall }
-        WriteValue $shellKey 'Shell' $originalShell
-        WriteValue $runKey 'CairoShell.Dev' $originalStartup
-        if (Test-Path (Join-Path $data 'installer-sentinel.txt')) { Remove-Item -LiteralPath (Join-Path $data 'installer-sentinel.txt'); Remove-Item -LiteralPath $data }
-        @{status=$status;checks=$results.ToArray();captures=$captures.ToArray();installerHash=(Get-FileHash $Installer).Hash;logon=@{verified=$false;reason='Job session is not terminated; no reboot or logon was performed.'};differentElevationUser=@{verified=$false;reason='Requires independent guest token fixture; not inferred from same-user elevation.'}} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $OutputDirectory 'installer.json')
+        foreach ($cleanup in @(
+            @{name='process';action={if ($active -and !$active.HasExited) { $active.Kill(); $active.WaitForExit() }}},
+            @{name='uninstall';action={if (Test-Path (Join-Path $install 'RemoveCairo.exe')) { Uninstall }}},
+            @{name='shell';action={WriteValue $shellKey 'Shell' $originalShell}},
+            @{name='startup';action={WriteValue $runKey 'CairoShell.Dev' $originalStartup}},
+            @{name='data';action={if (Test-Path (Join-Path $data 'installer-sentinel.txt')) { Remove-Item -LiteralPath (Join-Path $data 'installer-sentinel.txt'); Remove-Item -LiteralPath $data }}}
+        )) {
+            try { & $cleanup.action } catch { $cleanupFailures.Add(@{phase=$cleanup.name;line=$_.InvocationInfo.ScriptLineNumber;errorType=$_.Exception.GetType().Name});$status='failed' }
+        }
+        @{status=$status;failure=$failure;cleanupFailures=$cleanupFailures.ToArray();checks=$results.ToArray();captures=$captures.ToArray();installerHash=(Get-FileHash $Installer).Hash;logon=@{verified=$false;reason='Job session is not terminated; no reboot or logon was performed.'};differentElevationUser=$alternate} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $OutputDirectory 'installer.json')
     }
     if ($status -ne 'passed') { throw 'Hosted installer scenarios failed.' }
     @{status=$status;passed=$results.Count;failed=0;skipped=0;metadata='installer.json'}
