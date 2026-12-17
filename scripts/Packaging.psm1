@@ -41,6 +41,10 @@ function Get-PackageInputs([string]$Directory) {
     return $manifest
 }
 
+function Assert-NsisLog([string]$Path) {
+    if (Select-String -LiteralPath $Path -Pattern '^\s*warning\s+\d+:' -Quiet) { throw "NSIS compiler warnings are not permitted. See $Path" }
+}
+
 function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [string]$Compiler, [string]$RepositoryRoot) {
     $manifest = @(Get-PackageInputs $PublishDirectory)
     $app = Join-Path $PublishDirectory 'CairoDesktop.exe'
@@ -58,9 +62,10 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     try {
         & $Compiler /V3 "/DPACKAGE_INPUT=$PublishDirectory" "/DPACKAGE_OUTPUT=$output" "/DBUILD_VERSION=$version" CairoShell_x64.nsi *> $log
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output)) { throw "NSIS packaging failed. See $log" }
+        Assert-NsisLog $log
     } finally { Pop-Location }
     $result = @{ version = $version; profile = 'x64'; framework = 'net10.0-windows'; inputs = $manifest; installer = $output; sha256 = (Get-FileHash -LiteralPath $output).Hash; nsis = '3.10' }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'package.json')
     return $result
 }
-Export-ModuleMember -Function Resolve-Nsis, Get-PackageInputs, New-CairoPackage
+Export-ModuleMember -Function Resolve-Nsis, Get-PackageInputs, Assert-NsisLog, New-CairoPackage

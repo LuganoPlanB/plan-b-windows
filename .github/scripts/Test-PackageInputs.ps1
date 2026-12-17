@@ -27,5 +27,13 @@ foreach ($scenario in @('anycpu', 'amd64', 'arm64', 'managed32', 'malformed', 'e
     if (!$expectedPass -and !$caught) { throw "Architecture fixture $scenario unexpectedly passed" }
     $checks += @{ scenario = $scenario; passed = $true; expectedRejection = !$expectedPass; observedAt = [DateTime]::UtcNow.ToString('o') }
 }
+foreach ($scenario in @('clean', 'warning')) {
+    $log = Join-Path $run "$scenario.log"
+    Set-Content -LiteralPath $log -Value $(if ($scenario -eq 'clean') { 'Output: installer.exe' } else { 'warning 9100: generating version information without standard attribute' })
+    $caught = $null
+    try { Assert-NsisLog $log } catch { $caught = $_ }
+    if (($scenario -eq 'warning') -ne ($null -ne $caught)) { throw "NSIS log fixture $scenario failed" }
+    $checks += @{ scenario = "nsis-$scenario"; passed = $true; expectedRejection = $scenario -eq 'warning'; observedAt = [DateTime]::UtcNow.ToString('o') }
+}
 $checks | ConvertTo-Json | Set-Content (Join-Path $run 'checks.json')
 Write-Host "Package input contracts: $($checks.Count) passed. Evidence: $run/checks.json"

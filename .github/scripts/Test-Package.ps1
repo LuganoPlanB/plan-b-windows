@@ -42,6 +42,12 @@ try {
         Assert ((Split-Path $package.installer -Leaf) -eq "CairoShell.Dev-$($package.version)-net10.0-win-x64.exe") "pass $iteration filename"
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($package.installer)
         Assert ($info.FileVersion -eq $package.version) "pass $iteration installer version"
+        Assert ($info.ProductVersion -eq $package.version) "pass $iteration installer product version"
+        Assert ($info.FileDescription -eq 'CairoShell Development installer') "pass $iteration installer description"
+        Assert ($info.LegalCopyright -eq 'Copyright (c) 2022 Cairo Development Team') "pass $iteration installer attribution"
+        $compilerLog = Join-Path (Split-Path $package.installer) 'nsis.log'
+        Assert (!(Select-String -LiteralPath $compilerLog -Pattern '^\s*warning\s+\d+:' -Quiet)) "pass $iteration zero compiler warnings"
+        Assert (@($package.inputs | Where-Object { $_.path -eq 'CairoDesktop.pdb' }).Count -eq 1) "pass $iteration Development symbols retained"
         Assert (@($package.inputs | Where-Object { $_.architecture -eq 'AMD64' }).Count -gt 0) "pass $iteration native AMD64 inputs"
         Assert (@($package.inputs | Where-Object { $_.architecture -and $_.architecture -notin @('AMD64', 'AnyCPU-IL') }).Count -eq 0) "pass $iteration PE architecture inventory"
         $packages += $package

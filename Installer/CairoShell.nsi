@@ -21,6 +21,8 @@ Unicode True
 OutFile "${PACKAGE_OUTPUT}"
 VIProductVersion "${BUILD_VERSION}"
 VIAddVersionKey "ProductName" "${FORK_DISPLAY_NAME}"
+VIAddVersionKey "FileDescription" "${FORK_DISPLAY_NAME} installer"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2022 Cairo Development Team"
 VIAddVersionKey "FileVersion" "${BUILD_VERSION}"
 VIAddVersionKey "ProductVersion" "${BUILD_VERSION}"
 
@@ -74,6 +76,7 @@ RequestExecutionLevel Admin
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "Slovenian"
+!insertmacro MUI_LANGUAGE "Norwegian"
 
 ;--------------------------------
 ; Initialization
