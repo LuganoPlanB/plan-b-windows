@@ -11,6 +11,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Threading;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -28,6 +30,22 @@ namespace CairoDesktop
         private readonly IOptionsMonitor<CommandLineOptions> _options;
         private readonly IInitializationService _initializationService;
         private readonly Settings _settings;
+        private LifecycleShutdown _shutdown;
+        private Action _flushForShutdown = () => {
+            if (!Settings.Flush(TimeSpan.FromSeconds(2))) Trace.TraceWarning("Settings flush timed out.");
+        };
+        private Action _restoreForShutdown;
+        private Action _terminateForShutdown;
+        private bool _hostStopSettled = true;
+
+        internal CairoApplication(IHost host, LifecycleShutdown shutdown, Action flush, Action restore, Action terminate)
+            : this(host, logger: null, options: null, initializationService: null, settings: null)
+        {
+            _shutdown = shutdown;
+            _flushForShutdown = flush;
+            _restoreForShutdown = restore;
+            _terminateForShutdown = terminate;
+        }
 
         public new static CairoApplication Current => System.Windows.Application.Current as CairoApplication;
 
@@ -105,17 +123,9 @@ namespace CairoDesktop
 #endif
         }
 
-        protected override async void OnSessionEnding(SessionEndingCancelEventArgs e)
+        protected override void OnExit(ExitEventArgs e)
         {
-            base.OnSessionEnding(e);
-
-            await GracefullyExit();
-        }
-
-        protected override async void OnExit(ExitEventArgs e)
-        {
-            if (!Settings.Flush(TimeSpan.FromSeconds(2)))
-                Trace.TraceWarning("Settings flush did not complete before shutdown.");
+            IsShuttingDown = true;
             if (EnvironmentHelper.IsAppRunningAsShell)
             {
                 // WinLogon will automatically launch the local machine shell if AutoRestartShell is enabled and the shell window process exits with code 0.
@@ -123,17 +133,68 @@ namespace CairoDesktop
                 e.ApplicationExitCode = 1;
             }
 
-            base.OnExit(e);
-
-            await GracefullyExit();
+            GracefullyExit(e);
         }
 
-        private async Task GracefullyExit()
+        private void GracefullyExit(ExitEventArgs e)
         {
-            if (Host != null)
+            bool shellMode = EnvironmentHelper.IsAppRunningAsShell;
+            _terminateForShutdown ??= () => TerminateCurrentProcess(shellMode ? 1u : 2u);
+            _shutdown ??= new LifecycleShutdown(
+                expired => new Timer(_ => expired(), null, TimeSpan.FromSeconds(8), Timeout.InfiniteTimeSpan),
+                message => Trace.TraceWarning(message), _terminateForShutdown);
+            _shutdown.Stop(
+                ("exit callbacks", () => base.OnExit(e)),
+                ("settings flush", _flushForShutdown),
+                ("Explorer restoration", _restoreForShutdown ?? (() => {
+                    var shell = Host?.Services.GetService<ShellManagerService>();
+                    if (shell != null) shell.ShellManager.ExplorerHelper.HideExplorerTaskbar = false;
+                })),
+                ("extensions", () => Host?.Services.GetService<IExtensionService>()?.Stop()),
+                ("host stop", () => WaitForHostStop()),
+                ("host disposal", () => { if (_hostStopSettled) Host?.Dispose(); }));
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+        private static void TerminateCurrentProcess(uint exitCode)
+        {
+            // -1 is the Windows pseudo-handle for this process only. Avoid managed
+            // ProcessExit handlers, which may themselves be stuck extension code.
+            if (!TerminateProcess(new IntPtr(-1), exitCode))
+                Environment.FailFast("Unable to terminate Cairo after its shutdown deadline.");
+        }
+
+        private void WaitForHostStop()
+        {
+            if (Host == null) return;
+            using (var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
             {
-                await Host.StopAsync();
-                Host.Dispose();
+                var stop = Host.StopAsync(cancellation.Token);
+                _hostStopSettled = stop.IsCompleted;
+                // Keep UI-affine continuations alive until stop settles. The process deadline
+                // bounds even a service that ignores cancellation; never dispose beneath it.
+                if (!stop.IsCompleted)
+                {
+                    var frame = new DispatcherFrame();
+                    stop.ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => frame.Continue = false)),
+                        CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    try { Dispatcher.PushFrame(frame); }
+                    finally
+                    {
+                        if (!stop.IsCompleted)
+                        {
+                            // Never dispose services still in use, even if dispatcher shutdown
+                            // interrupts the nested frame before the hard deadline.
+                            _terminateForShutdown();
+                        }
+                    }
+                }
+                _hostStopSettled = stop.IsCompleted;
+                if (!_hostStopSettled) return;
+                stop.GetAwaiter().GetResult();
             }
         }
 
@@ -231,15 +292,21 @@ namespace CairoDesktop
 
         public void ExitCairo()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(ExitCairo));
+                return;
+            }
+            if (IsShuttingDown) return;
             IsShuttingDown = true;
-            Host.Services.GetService<ShellManagerService>()?.ShellManager.AppBarManager.SignalGracefulShutdown();
-
-            Dispatcher.Invoke(Shutdown, DispatcherPriority.Normal);
+            try { Host?.Services.GetService<ShellManagerService>()?.ShellManager.AppBarManager.SignalGracefulShutdown(); }
+            finally { Shutdown(); }
         }
 
         public void Dispatch(Action action)
         {
-            Dispatcher.BeginInvoke(action);
+            if (!IsShuttingDown)
+                Dispatcher.BeginInvoke(new Action(() => { if (!IsShuttingDown) action(); }));
         }
         
         public bool IsShuttingDown { get; private set; }

@@ -51,6 +51,7 @@ namespace CairoDesktop.Infrastructure.Services
 
         public void Dispose()
         {
+            _settings.PropertyChanged -= Settings_PropertyChanged;
             ShellManager.Dispose();
         }
     }

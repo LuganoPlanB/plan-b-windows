@@ -17,7 +17,8 @@
     "Cairo Desktop/CairoDesktop.Infrastructure/Services/WinSparkleUpdateService.cs",
     "Cairo Desktop/Cairo Desktop/Commands/CheckForUpdatesCommand.cs",
     "Cairo Desktop/CairoDesktop.Common/ApplicationIdentity.cs",
-    "Cairo Desktop/CairoDesktop.Infrastructure/Services/DisplayChangeState.cs"
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/DisplayChangeState.cs",
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/LifecycleShutdown.cs"
   ],
   "scopeReason": "Per-refresh immutable sort keys and the single-query timestamp reader require at least 80% executed source lines on the maintained target.",
   "exclusions": [
