@@ -6,6 +6,7 @@ using ManagedShell.Common.Logging;
 using ManagedShell.ShellFolders;
 using ManagedShell.ShellFolders.Interfaces;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -91,7 +92,7 @@ namespace CairoDesktop.AppGrabber
 
         public AppGrabberService(string configFile)
         {
-            ConfigFile = configFile ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\CairoAppConfig.xml";
+            ConfigFile = configFile ?? ApplicationIdentity.Profile.AppGrabberFile;
 
             Load();
             NewApps = new List<ApplicationInfo>();
@@ -100,22 +101,27 @@ namespace CairoDesktop.AppGrabber
 
         public void Load()
         {
-            if (ShellHelper.Exists(ConfigFile))
-            {
-                CategoryList = CategoryList.Deserialize(ConfigFile);
-            }
-            else
-            {
-                // config file not initialized, run first start logic
-                CategoryList = new CategoryList(true);
-
+            _quickLaunch = null;
+            var store = new SettingsStore<CategoryList>(ConfigFile, new CategoryList(true), read: CategoryList.ReadXml);
+            CategoryList = store.Value;
+            ShellLogger.Info($"AppGrabber: {store.Diagnostic}");
+            // Only a genuinely new profile imports Windows pins.
+            if (store.CanSave && !store.PrimaryValid)
                 getPinnedApps();
-            }
         }
 
         public void Save()
         {
-            CategoryList.Serialize(ConfigFile);
+            try
+            {
+                CategoryList.Serialize(ConfigFile);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException ||
+                ex is System.Xml.XmlException || ex is NotSupportedException || ex is ArgumentException ||
+                ex is InvalidOperationException)
+            {
+                ShellLogger.Error($"AppGrabber: Unable to save categories: {ex.Message}");
+            }
         }
 
         private void getPinnedApps()

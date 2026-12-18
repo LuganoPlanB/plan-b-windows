@@ -158,6 +158,7 @@ namespace CairoDesktop.DynamicDesktop.Services
             }
 
             // remove desktop icons control
+            DesktopIconsControl?.Dispose();
             DesktopWindow?.grid.Children.Clear();
 
             DesktopIconsControl = null;
@@ -476,30 +477,25 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         private void NavigationManager_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != "CurrentPath")
+            if (e.PropertyName != "CurrentPath" || DesktopIconsControl == null || NavigationManager == null)
                 return;
+
+            var icons = DesktopIconsControl;
+            if (!icons.Dispatcher.CheckAccess())
+            {
+                if (!icons.Dispatcher.HasShutdownStarted && !icons.Dispatcher.HasShutdownFinished)
+                    icons.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (ReferenceEquals(icons, DesktopIconsControl)) NavigationManager_PropertyChanged(sender, e);
+                    }));
+                return;
+            }
 
             if (DesktopIconsControl.Location != null &&
                 DesktopIconsControl.Location.Path == NavigationManager.CurrentItem.Path)
                 return;
 
-            // dispose of current directory so that we don't keep a lock on it
-            ShellFolder previousFolder = null;
-            if (DesktopIconsControl.Location != null)
-            {
-                previousFolder = DesktopIconsControl.Location;
-            }
-
             DesktopIconsControl.SetIconLocation();
-
-            try
-            {
-                previousFolder?.Dispose();
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning($"Exception during ShellFolder disposal: {exception.Message}");
-            }
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -613,6 +609,7 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         public void Dispose()
         {
+            _settings.PropertyChanged -= Settings_PropertyChanged;
             if (_windowManager != null)
             {
                 _windowManager.DwmChanged -= DwmChanged;

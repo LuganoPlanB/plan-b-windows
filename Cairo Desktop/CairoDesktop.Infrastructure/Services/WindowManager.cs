@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Threading;
 using CairoDesktop.Application.Interfaces;
@@ -14,9 +15,10 @@ namespace CairoDesktop.Infrastructure.Services
     {
         private bool _isSettingDisplays;
         private bool hasCompletedInitialDisplaySetup;
-        private int pendingDisplayEvents;
+        private readonly DisplayChangeState displayChanges = new DisplayChangeState();
+        private readonly Dispatcher dispatcher;
+        private bool requiresReconciliation;
         private TaskbarCreatedMonitor _taskbarCreatedMonitor;
-        private static readonly object displaySetupLock = new object();
 
         private readonly ICairoApplication _app;
         private readonly List<IWindowService> _windowServices = new List<IWindowService>();
@@ -62,27 +64,10 @@ namespace CairoDesktop.Infrastructure.Services
             _appBarManager = shellManagerService.ShellManager.AppBarManager;
             _logger = logger;
 
-            // start a timer to handle orphaned display events
-            DispatcherTimer notificationCheckTimer = new DispatcherTimer();
+            dispatcher = System.Windows.Application.Current.Dispatcher;
 
-            notificationCheckTimer = new DispatcherTimer(DispatcherPriority.Background, System.Windows.Application.Current.Dispatcher)
-            {
-                Interval = new TimeSpan(0, 0, 0, 0, 100)
-            };
-
-            notificationCheckTimer.Tick += NotificationCheck_Tick;
-            notificationCheckTimer.Start();
         }
 
-        private void NotificationCheck_Tick(object sender, EventArgs e)
-        {
-            if (!IsSettingDisplays && pendingDisplayEvents > 0)
-            {
-                _logger.LogDebug("Processing additional display events");
-                ProcessDisplayChanges(WindowManagerEventReason.Reconciliation);
-            }
-        }
-        
         public void RegisterWindowService(IWindowService service)
         {
             _windowServices.Add(service);
@@ -90,100 +75,73 @@ namespace CairoDesktop.Infrastructure.Services
 
         public void InitialSetup()
         {
-            IsSettingDisplays = true;
-
-            DisplaySetup(WindowManagerEventReason.FirstRun);
-            _taskbarCreatedMonitor = new TaskbarCreatedMonitor(this);
-
-            hasCompletedInitialDisplaySetup = true;
-            IsSettingDisplays = false;
+            dispatcher.VerifyAccess();
+            displayChanges.Request(WindowManagerEventReason.FirstRun, value => IsSettingDisplays = value, ProcessDisplayChanges);
         }
 
         public void NotifyDisplayChange(WindowManagerEventReason reason)
         {
-            _logger.LogDebug($"Received {reason} notification");
-
-            if (reason == WindowManagerEventReason.DwmChange)
+            if (!dispatcher.CheckAccess())
             {
-                lock (displaySetupLock)
-                {
-                    DwmChanged?.Invoke(this, new WindowManagerEventArgs());
-                }
+                dispatcher.BeginInvoke(new Action(() => NotifyDisplayChange(reason)));
+                return;
             }
-            else
-            {
-                pendingDisplayEvents++;
 
-                if (!IsSettingDisplays)
-                {
-                    ProcessDisplayChanges(reason);
-                }
+            try
+            {
+                displayChanges.Request(reason, value => IsSettingDisplays = value, ProcessDisplayChanges);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Display change failed; a later notification can retry");
             }
         }
 
         private bool HaveDisplaysChanged()
         {
-            ResetScreenCache();
-
-            if (ScreenState.Count == Screen.AllScreens.Length)
-            {
-                bool same = true;
-                for (int i = 0; i < Screen.AllScreens.Length; i++)
-                {
-                    Screen current = Screen.AllScreens[i];
-                    if (!(ScreenState[i].Bounds == current.Bounds && ScreenState[i].DeviceName == current.DeviceName && ScreenState[i].Primary == current.Primary))
-                    {
-                        same = false;
-                        break;
-                    }
-                }
-
-                if (same)
-                {
-                    _logger.LogDebug("No display changes");
-                    return false;
-                }
-            }
-
-            return true;
+            if (!ScreenCacheCompatibility.TryReset(typeof(Screen)))
+                _logger.LogDebug("Private screen cache reset unavailable; using framework enumeration");
+            return !DisplayTopology.Matches(
+                ScreenState.Select(s => new DisplayTopology(s.DeviceName, s.Bounds, s.Primary)),
+                Screen.AllScreens.Select(s => new DisplayTopology(s.DeviceName, s.Bounds, s.Primary)));
         }
 
         private void ProcessDisplayChanges(WindowManagerEventReason reason)
         {
-            lock (displaySetupLock)
+            dispatcher.VerifyAccess();
+            if (reason == WindowManagerEventReason.DwmChange)
             {
-                IsSettingDisplays = true;
-
-                while (pendingDisplayEvents > 0)
-                {
-                    if (HaveDisplaysChanged())
-                    {
-                        DisplaySetup(reason);
-                    }
-                    else if (reason != WindowManagerEventReason.WorkArea)
-                    {
-                        // if this is only a DPI change, screens will be the same but we still need to reposition
-                        RefreshWindows(new WindowManagerEventArgs
-                        {
-                            DisplaysChanged = false,
-                            IsFastSetup = false,
-                            Reason = reason
-                        });
-                    }
-
-                    pendingDisplayEvents--;
-                }
-
-                IsSettingDisplays = false;
+                DwmChanged?.Invoke(this, new WindowManagerEventArgs());
+                return;
             }
-        }
-
-        private void ResetScreenCache()
-        {
-            // use reflection to empty screens cache
-            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
-            var fi = typeof(Screen).GetField("screens", flags) ?? typeof(Screen).GetField("s_screens", flags);
-            fi?.SetValue(null, null);
+            var previous = ScreenState;
+            try
+            {
+                if (!hasCompletedInitialDisplaySetup)
+                {
+                    DisplaySetup(WindowManagerEventReason.FirstRun);
+                    _taskbarCreatedMonitor = new TaskbarCreatedMonitor(this);
+                    hasCompletedInitialDisplaySetup = true;
+                    return;
+                }
+                if (HaveDisplaysChanged() || requiresReconciliation)
+                {
+                    DisplaySetup(reason);
+                }
+                else if (DisplayChangeState.ShouldRefresh(reason))
+                {
+                    RefreshWindows(new WindowManagerEventArgs
+                    {
+                        DisplaysChanged = false, IsFastSetup = false, Reason = reason
+                    });
+                }
+            }
+            catch
+            {
+                ScreenState = previous;
+                requiresReconciliation = true;
+                throw;
+            }
         }
 
         /// <summary>
@@ -206,7 +164,9 @@ namespace CairoDesktop.Infrastructure.Services
             List<string> removedScreens = new List<string>();
 
             // update our knowledge of the displays present
-            ScreenState = AppBarScreen.FromAllScreens();
+            var current = AppBarScreen.FromAllScreens();
+            if (current.Count == 0) return; // Retain the last usable topology during disconnect.
+            ScreenState = current;
 
             // enumerate screens based on currently open windows
             openScreens = GetOpenScreens();
@@ -214,7 +174,7 @@ namespace CairoDesktop.Infrastructure.Services
             sysScreens = GetScreenDeviceNames();
 
             // if we have 1 display before and after, skip setup and just refresh with new primary screen information
-            if (openScreens.Count == 1 && sysScreens.Count == 1)
+            if (!requiresReconciliation && openScreens.Count == 1 && sysScreens.Count == 1)
             {
                 RefreshWindows(new WindowManagerEventArgs
                 {
@@ -267,7 +227,8 @@ namespace CairoDesktop.Infrastructure.Services
             }
 
             // open windows on newly added screens
-            ProcessAddedScreens(addedScreens);
+            ProcessAddedScreens(sysScreens);
+            requiresReconciliation = false;
 
             _logger.LogDebug("Completed display setup");
         }
@@ -337,10 +298,9 @@ namespace CairoDesktop.Infrastructure.Services
                 {
                     _logger.LogDebug("Opening windows on screen " + screen.DeviceName);
 
-                    foreach (var windowService in _windowServices)
-                    {
-                        windowService.HandleScreenAdded(screen);
-                    }
+                    DisplayChangeState.AddMissing(_windowServices, screen.DeviceName,
+                        (service, name) => service.Windows.Any(window => window.Screen?.DeviceName == name),
+                        service => service.HandleScreenAdded(screen));
                 }
             }
         }

@@ -28,9 +28,13 @@ namespace CairoDesktop.Common
             }
         }
 
-        private static string _settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
+        private static string _settingsPath = ApplicationIdentity.Profile.SettingsFile;
         private static bool _isInitializing = true;
-        private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings());
+        private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings(),
+            value => value != null && SettingsValidation.RequiredFields(value.Theme,
+                value.DesktopOverlayHotKey, value.CairoMenuHotKey));
+
+        public static bool Flush(TimeSpan timeout) => _settingsFile.Flush(timeout);
         
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -42,7 +46,7 @@ namespace CairoDesktop.Common
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (_isInitializing)
+            if (_isInitializing || !ReferenceEquals(this, instance))
             {
                 return;
             }

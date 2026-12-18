@@ -72,6 +72,7 @@ namespace CairoDesktop
             catch (Exception ex)
             {
                 _logger.LogError($"Unable to start extension service due to exception in {ex.TargetSite?.Module}: {ex.Message}");
+                CairoDesktop.Common.LifecycleRecovery.Current?.RequireRecovery("extension initialization failed: " + ex.GetType().Name);
             }
         }
 

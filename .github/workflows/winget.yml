@@ -1,12 +1,11 @@
-name: Publish to WinGet
+name: WinGet submission disabled
+# Independent branding and distribution are deferred. No release submission.
 on:
-  release:
-    types: [released]
+  workflow_dispatch:
+permissions: {}
 jobs:
-  publish:
-    runs-on: windows-latest # action can only be run on windows
+  disabled:
+    if: ${{ false }}
+    runs-on: windows-latest
     steps:
-      - uses: vedantmgoyal2009/winget-releaser@v2
-        with:
-          identifier: Cairo.Cairo
-          token: ${{ secrets.WINGET_TOKEN }}
+      - run: Write-Output 'Distribution is disabled for development builds.'

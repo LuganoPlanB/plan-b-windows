@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.IO;
 using CairoDesktop.Commands;
 using CairoDesktop.Infrastructure.ObjectModel;
@@ -27,7 +28,7 @@ namespace CairoDesktop
 {
     internal sealed class Program
     {
-        private const string MutexName = "CairoShell";
+        private const string MutexName = ApplicationIdentity.MutexName;
         private const int MutexAttempts = 10;
         private const int MutexWaitMs = 1000;
 
@@ -40,10 +41,73 @@ namespace CairoDesktop
         [STAThread]
         public static int Main(string[] args)
         {
+            try { return Run(args); }
+            catch (Exception ex)
+            {
+                LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
+                bool explorer = RestoreExplorer();
+                string desktop = explorer ? "Explorer was found or started." : "Explorer could not be restored. Use Task Manager to run explorer.exe.";
+                System.Windows.MessageBox.Show("Cairo could not start. " + desktop + " Start Cairo with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                    "Cairo recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return ManagedShell.Common.Helpers.EnvironmentHelper.IsAppRunningAsShell ? 1 : 2;
+            }
+        }
+
+        internal static bool RestoreExplorer()
+        {
+            bool found = false;
+            bool uncertain = false;
+            using var current = System.Diagnostics.Process.GetCurrentProcess();
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            {
+                using (process)
+                {
+                    try { if (process.SessionId == current.SessionId) found = true; }
+                    catch (InvalidOperationException) { LifecycleRecovery.Current?.Record("Explorer discovery", "process exited during observation"); }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        uncertain = true;
+                        LifecycleRecovery.Current?.Record("Explorer discovery failed", ex.GetType().Name);
+                    }
+                }
+            }
+            if (found) return true;
+            if (uncertain) return false; // Do not launch a duplicate when session ownership is unknown.
+            try
+            {
+                using var launched = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
+                bool started = launched != null;
+                LifecycleRecovery.Current?.Record("Explorer launch", started ? "started" : "failed");
+                return started;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is System.IO.IOException)
+            {
+                LifecycleRecovery.Current?.Record("Explorer launch failed", ex.GetType().Name);
+                System.Diagnostics.Trace.TraceError("Explorer recovery launch failed: " + ex.GetType().Name);
+                return false;
+            }
+        }
+
+        private static int Run(string[] args)
+        {
             if (!SingleInstanceCheck())
             {
                 return 1;
             }
+
+            if (Array.Exists(args, arg => string.Equals(arg, "--import-upstream-profile", StringComparison.Ordinal)))
+            {
+                try { ApplicationIdentity.Profile.ImportUpstream(); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    System.Windows.MessageBox.Show(ex.Message, ApplicationIdentity.DisplayName);
+                    return 2;
+                }
+                return 0;
+            }
+            ApplicationIdentity.Profile.EnsureDirectories();
+            LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
+                () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
 
             _host = new HostBuilder()
                 .ConfigureAppConfiguration((context, builder) =>
@@ -84,10 +148,12 @@ namespace CairoDesktop
                     var extensionPaths = new[]
                     {
                         Path.Combine(CairoApplication.StartupPath, "Extensions"),
-                        Path.Combine(CairoApplication.CairoApplicationDataFolder, "Extensions")
+                        ApplicationIdentity.Profile.ExtensionsDirectory
                     };
 
-                    services.AddDependencyLoadingServices(context.Configuration, extensionPaths); // TODO: this should not be a property of CairoApplication... Possible solution, use Configuration?
+                    LifecycleRecovery.Current.Record("extension discovery", "begin");
+                    if (!LifecycleRecovery.Current.IsRecovery)
+                        services.AddDependencyLoadingServices(context.Configuration, extensionPaths);
 
                     // Inbox extensions below
                     services.AddSingleton<IShellExtension, MenuBarExtensionsShellExtension>();
@@ -152,9 +218,7 @@ namespace CairoDesktop
 
         private static bool GetMutex()
         {
-            _cairoMutex = new System.Threading.Mutex(true, MutexName, out bool ok);
-
-            return ok;
+            return ApplicationIdentity.TryAcquireInstance(MutexName, out _cairoMutex);
         }
 
         private static bool SingleInstanceCheck()

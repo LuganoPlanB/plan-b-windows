@@ -16,6 +16,7 @@ namespace CairoDesktop.Infrastructure.DependencyInjection
     {
         public static IServiceCollection LoadDependencies(this IServiceCollection serviceCollection, string path, string pattern = null)
         {
+            if (CairoDesktop.Common.LifecycleRecovery.Current?.IsRecovery == true) return serviceCollection;
             if (string.IsNullOrWhiteSpace(path))
             {
                 return serviceCollection;
@@ -50,6 +51,7 @@ namespace CairoDesktop.Infrastructure.DependencyInjection
             }
             catch (ReflectionTypeLoadException typeLoadException)
             {
+                CairoDesktop.Common.LifecycleRecovery.Current?.RequireRecovery("extension discovery failed");
                 var builder = new StringBuilder();
                 foreach (Exception loaderException in typeLoadException.LoaderExceptions)
                 {
@@ -60,6 +62,7 @@ namespace CairoDesktop.Infrastructure.DependencyInjection
             }
             catch (Exception ex)
             {
+                CairoDesktop.Common.LifecycleRecovery.Current?.RequireRecovery("extension discovery failed: " + ex.GetType().Name);
                 ShellLogger.Error($"DependencyLoader: Error registering module: {ex.Message}");
             }
 

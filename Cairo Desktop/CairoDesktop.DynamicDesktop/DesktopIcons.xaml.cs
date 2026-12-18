@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.ComponentModel;
@@ -22,11 +22,15 @@ namespace CairoDesktop.DynamicDesktop
     /// <summary>
     /// Interaction logic for DesktopIcons.xaml
     /// </summary>
-    public partial class DesktopIcons : UserControl
+    public partial class DesktopIcons : UserControl, IDisposable
     {
         private readonly ICommandService _commandService;
         private readonly DesktopManager _desktopManager;
         private readonly Settings _settings;
+        private FolderView folderView;
+        private bool settingsObserved;
+        private int disposed;
+        private ShellFolder ownedFolder;
 
         internal bool RenameNewIcon;
         private Icon LastIconSelected;
@@ -46,18 +50,44 @@ namespace CairoDesktop.DynamicDesktop
             }
             set
             {
-                if (!Dispatcher.CheckAccess())
-                {
-                    Dispatcher.Invoke(() =>
-                    {
-                        Location = value;
-                        IconsControl.ItemsSource = new FolderView(value).DisplayItems;
-                    });
-                    return;
-                }
+                SetLocation(value, false);
+            }
+        }
 
+        private void SetLocation(ShellFolder value, bool isOwned)
+        {
+            if (System.Threading.Volatile.Read(ref disposed) != 0) throw new ObjectDisposedException(nameof(DesktopIcons));
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(() => SetLocation(value, isOwned));
+                return;
+            }
+            if (ReferenceEquals(Location, value) && folderView != null) { folderView.DisplayItems.Refresh(); return; }
+            var next = new FolderView(value, isOwned);
+            FolderView previous = folderView;
+            ShellFolder previousLocation = Location;
+            var previousItems = IconsControl.ItemsSource;
+            try
+            {
+                if (System.Threading.Volatile.Read(ref disposed) != 0) throw new ObjectDisposedException(nameof(DesktopIcons));
                 SetValue(locationProperty, value);
-                IconsControl.ItemsSource = new FolderView(value).DisplayItems;
+                IconsControl.ItemsSource = next.DisplayItems;
+                folderView = next;
+            }
+            catch
+            {
+                SetValue(locationProperty, previousLocation);
+                IconsControl.ItemsSource = previousItems;
+                next.Dispose();
+                throw;
+            }
+            LastIconSelected = null;
+            previous?.Dispose();
+            if (isOwned)
+            {
+                ShellFolder previousOwned = ownedFolder;
+                ownedFolder = value;
+                DisposeOwnedFolder(previousOwned);
             }
         }
 
@@ -69,10 +99,14 @@ namespace CairoDesktop.DynamicDesktop
             _desktopManager = manager;
             _settings = settings;
 
-            _settings.PropertyChanged += Settings_PropertyChanged;
-
-            setPosition();
-            SetIconLocation();
+            try
+            {
+                WeakEventManager<System.Windows.Threading.Dispatcher, EventArgs>.AddHandler(Dispatcher, nameof(Dispatcher.ShutdownStarted), Dispatcher_ShutdownStarted);
+                ObserveSettings();
+                setPosition();
+                SetIconLocation();
+            }
+            catch { Dispose(); throw; }
         }
 
         public RenderTargetBitmap GenerateBitmap(Grid sourceGrid)
@@ -86,6 +120,8 @@ namespace CairoDesktop.DynamicDesktop
 
         public void SetIconLocation()
         {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(SetIconLocation); return; }
+            if (System.Threading.Volatile.Read(ref disposed) != 0) return;
             IntPtr desktopPtr = IntPtr.Zero;
             if (_desktopManager.IsOverlayOpen && _desktopManager.DesktopOverlayWindow != null)
             {
@@ -96,10 +132,17 @@ namespace CairoDesktop.DynamicDesktop
                 desktopPtr = _desktopManager.DesktopWindow.Handle;
             }
             
-            Location = new ShellFolder(_desktopManager.NavigationManager.CurrentItem.Path, desktopPtr, true);
-            
-            // set the display name for navigation history
-            _desktopManager.NavigationManager.CurrentItem.DisplayName = Location.DisplayName;
+            var next = new ShellFolder(_desktopManager.NavigationManager.CurrentItem.Path, desktopPtr, true);
+            try
+            {
+                SetLocation(next, true);
+                _desktopManager.NavigationManager.CurrentItem.DisplayName = next.DisplayName;
+            }
+            catch
+            {
+                if (!ReferenceEquals(Location, next)) next.Dispose();
+                throw;
+            }
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -369,7 +412,66 @@ namespace CairoDesktop.DynamicDesktop
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
-            _settings.PropertyChanged -= Settings_PropertyChanged;
+            StopObservingSettings();
+        }
+
+        private void UserControl_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (System.Threading.Volatile.Read(ref disposed) != 0) return;
+            ObserveSettings();
+            setPosition();
+        }
+
+        private void ObserveSettings()
+        {
+            if (settingsObserved) return;
+            PropertyChangedEventManager.AddHandler(_settings, Settings_PropertyChanged, string.Empty);
+            settingsObserved = true;
+        }
+
+        private void StopObservingSettings()
+        {
+            if (!settingsObserved) return;
+            PropertyChangedEventManager.RemoveHandler(_settings, Settings_PropertyChanged, string.Empty);
+            settingsObserved = false;
+        }
+
+        public void Dispose()
+        {
+            if (System.Threading.Interlocked.Exchange(ref disposed, 1) != 0) return;
+            if (!Dispatcher.CheckAccess())
+            {
+                folderView?.Dispose();
+                if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished) Dispatcher.BeginInvoke(new Action(ReleaseView));
+                return;
+            }
+            ReleaseView();
+        }
+
+        private void ReleaseView()
+        {
+            WeakEventManager<System.Windows.Threading.Dispatcher, EventArgs>.RemoveHandler(Dispatcher, nameof(Dispatcher.ShutdownStarted), Dispatcher_ShutdownStarted);
+            StopObservingSettings();
+            folderView?.Dispose();
+            folderView = null;
+            IconsControl.ItemsSource = null;
+            LastIconSelected = null;
+            SetValue(locationProperty, null);
+            ShellFolder previousOwned = ownedFolder;
+            ownedFolder = null;
+            DisposeOwnedFolder(previousOwned);
+        }
+
+        private void Dispatcher_ShutdownStarted(object sender, EventArgs e)
+        {
+            System.Threading.Interlocked.Exchange(ref disposed, 1);
+            ReleaseView();
+        }
+
+        private static void DisposeOwnedFolder(ShellFolder folder)
+        {
+            try { folder?.Dispose(); }
+            catch (Exception exception) { System.Diagnostics.Trace.TraceWarning("ShellFolder disposal failed ({0}).", exception.GetType().Name); }
         }
     }
 }

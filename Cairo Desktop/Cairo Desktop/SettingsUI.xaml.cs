@@ -7,6 +7,7 @@ using ManagedShell;
 using ManagedShell.WindowsTray;
 using Microsoft.Win32;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
 using System.IO;
@@ -545,13 +546,15 @@ namespace CairoDesktop
         #region Startup checks
         private void checkUpdateConfig()
         {
+            chkEnableAutoUpdates.IsEnabled = _applicationUpdateService.IsAvailable;
+            txtUpdatesUnavailable.Visibility = _applicationUpdateService.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
             if (_applicationUpdateService.IsAvailable)
             {
                 chkEnableAutoUpdates.IsChecked = _applicationUpdateService.AutomaticUpdatesEnabled;
             }
             else
             {
-                chkEnableAutoUpdates.Visibility = Visibility.Collapsed;
+                chkEnableAutoUpdates.IsChecked = false;
             }
         }
 
@@ -569,7 +572,7 @@ namespace CairoDesktop
 
                 if (rKeyValueNames != null)
                 {
-                    if (rKeyValueNames.Contains("CairoShell"))
+                    if (rKeyValueNames.Contains(ApplicationIdentity.StartupEntry))
                     {
                         chkRunAtLogOn.IsChecked = true;
                     }
@@ -596,6 +599,11 @@ namespace CairoDesktop
 
         private void EnableAutoUpdates_Click(object sender, RoutedEventArgs e)
         {
+            if (!_applicationUpdateService.IsAvailable)
+            {
+                chkEnableAutoUpdates.IsChecked = false;
+                return;
+            }
             if (chkEnableAutoUpdates.IsChecked != null)
             {
                 _applicationUpdateService.AutomaticUpdatesEnabled = (bool)chkEnableAutoUpdates.IsChecked;
@@ -879,13 +887,13 @@ namespace CairoDesktop
                 if (chkBox.IsChecked.Equals(false))
                 {
                     //Delete SubKey
-                    rKey.DeleteValue("CairoShell");
+                    rKey.DeleteValue(ApplicationIdentity.StartupEntry, false);
                 }
                 else
                 {
                     string exePath = ExePath.GetExecutablePath();
                     //Write SubKey
-                    rKey.SetValue("CairoShell", exePath);
+                    rKey.SetValue(ApplicationIdentity.StartupEntry, "\"" + exePath + "\"");
                 }
             }
             catch (Exception exception)

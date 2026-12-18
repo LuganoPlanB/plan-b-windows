@@ -1,0 +1,14 @@
+root = true
+
+# Scope new automation and its documentation without reformatting legacy C#/XAML.
+[{build.ps1,.github/scripts/*.ps1}]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[docs/*.md]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true

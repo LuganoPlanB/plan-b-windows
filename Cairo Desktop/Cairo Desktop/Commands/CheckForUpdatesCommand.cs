@@ -19,9 +19,12 @@ namespace CairoDesktop.Commands
 
         public bool Execute(params (string name, object value)[] parameters)
         {
-            _applicationUpdateService?.CheckForUpdates();
-
-            return _applicationUpdateService != null;
+            if (_applicationUpdateService?.IsAvailable != true)
+            {
+                return false;
+            }
+            _applicationUpdateService.CheckForUpdates();
+            return true;
         }
     }
 

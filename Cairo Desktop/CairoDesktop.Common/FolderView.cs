@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.IO;
 using System.Threading;
 using System.Windows.Data;
 using System.Windows.Threading;
@@ -11,114 +11,214 @@ using ManagedShell.ShellFolders;
 
 namespace CairoDesktop.Common
 {
-    public class FolderView
+    public class FolderView : IDisposable
     {
         public ICollectionView DisplayItems;
-
-        private readonly bool isDesktop;
+        private readonly bool isDesktop, isFileSystem;
         private readonly string path;
-        private readonly HashSet<ShellFile> observedFiles = new HashSet<ShellFile>();
-        private int refreshPending;
-
+        private readonly Func<string, DateTime> readDateModified;
+        private readonly FolderPropertyChangeListener<FolderView> fileListener;
+        private readonly ConcurrentDictionary<object, int> observedFiles = new ConcurrentDictionary<object, int>(ReferenceItemComparer.Instance);
+        private readonly SnapshotComparer comparer = new SnapshotComparer();
+        private IEnumerable<ShellFile> sourceFiles;
+        private FolderCollectionView view;
+        private Dispatcher dispatcher;
+        private DispatcherOperation pendingOperation;
+        private int refreshPending, generation, disposed;
+        private int publishedGeneration = -1;
+        private bool needsRebuild, cleaned;
         private readonly string PublicDesktopPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory,
             Environment.SpecialFolderOption.DoNotVerify);
 
-        public FolderView(ShellFolder location)
+        public FolderView(ShellFolder location) : this(location, ReadDateModified) { }
+
+        internal FolderView(ShellFolder location, bool bufferInitialAdds) : this(location, ReadDateModified, bufferInitialAdds) { }
+
+        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified) : this(location, readDateModified, false) { }
+
+        internal FolderView(ShellFolder location, Func<string, DateTime> readDateModified, bool bufferInitialAdds)
         {
+            this.readDateModified = readDateModified ?? throw new ArgumentNullException(nameof(readDateModified));
+            fileListener = new FolderPropertyChangeListener<FolderView>(this, static (owner, sender, args) => owner.File_PropertyChanged(sender, args));
             isDesktop = location?.IsDesktop == true;
+            isFileSystem = location?.IsFileSystem == true;
             path = location?.Path;
-            
             DisplayItems = GetCollectionView(location);
+            if (bufferInitialAdds) view?.BeginInitialAdds();
         }
-        
+
         private ICollectionView GetCollectionView(ShellFolder location)
         {
-            if (location == null)
+            if (location == null) return CollectionViewSource.GetDefaultView(new List<ShellItem>());
+            sourceFiles = location.Files;
+            view = new FolderCollectionView(location.Files);
+            dispatcher = view.Dispatcher;
+            try
             {
-                return CollectionViewSource.GetDefaultView(new List<ShellItem>());
-            }
-
-            // Desktop and stacks can show the same folder. Keep their filters and sorting independent.
-            ListCollectionView cvs = new ListCollectionView(location.Files);
-
-            // Use DeferRefresh to batch all view changes and prevent intermediate UI updates
-            using (cvs.DeferRefresh())
-            {
-                cvs.Filter = IconsSource_Filter;
-
-                if (location.IsFileSystem)
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) throw new InvalidOperationException("The folder dispatcher is shutting down.");
+                view.BeforeRefresh = PrepareSnapshot;
+                view.BeforeChange = BeforeCollectionChange;
+                view.AfterChange = AfterCollectionChange;
+                System.Windows.WeakEventManager<Dispatcher, EventArgs>.AddHandler(dispatcher, nameof(Dispatcher.ShutdownStarted), Dispatcher_ShutdownStarted);
+                ObserveFiles(sourceFiles);
+                using (view.DeferRefresh())
                 {
-                    // ShellFile has no DateModified property to use in SortDescriptions.
-                    cvs.CustomSort = new DateModifiedComparer();
+                    view.Filter = IconsSource_Filter;
+                    if (isFileSystem) view.CustomSort = comparer;
+                    else view.SortDescriptions.Add(new SortDescription(nameof(ShellItem.DisplayName), ListSortDirection.Ascending));
                 }
+                return view;
+            }
+            catch { Dispose(); throw; }
+        }
+
+        private void ObserveFiles(IEnumerable files)
+        {
+            foreach (object item in files)
+            {
+                if (!(item is ShellFile file)) continue;
+                if (observedFiles.AddOrUpdate(file, 1, (_, count) => count + 1) == 1)
+                    file.PropertyChanged += fileListener.Handler;
+            }
+        }
+
+        private void UnobserveFiles(IEnumerable files)
+        {
+            foreach (object item in files)
+            {
+                if (!(item is ShellFile file) || !observedFiles.TryGetValue(file, out int count)) continue;
+                if (count > 1) observedFiles[file] = count - 1;
                 else
                 {
-                    // non-filesystem: fall back to name sorting
-                    cvs.SortDescriptions.Add(new SortDescription(nameof(ShellItem.DisplayName), ListSortDirection.Ascending));
-                }
-            } // DeferRefresh is disposed here, triggering a single refresh with all changes applied
-
-            CollectionChangedEventManager.AddHandler(location.Files, Files_CollectionChanged);
-            ObserveFiles(location.Files);
-            return cvs;
-        }
-
-        private void ObserveFiles(IEnumerable<ShellFile> files)
-        {
-            foreach (ShellFile file in files)
-            {
-                if (observedFiles.Add(file))
-                {
-                    PropertyChangedEventManager.AddHandler(file, File_PropertyChanged, nameof(ShellItem.DisplayName));
+                    observedFiles.TryRemove(file, out _);
+                    file.PropertyChanged -= fileListener.Handler;
                 }
             }
         }
 
-        private void Files_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+        private bool BeforeCollectionChange(NotifyCollectionChangedEventArgs change)
         {
-            if (e.Action == NotifyCollectionChangedAction.Reset)
+            if (Volatile.Read(ref disposed) != 0) return false;
+            int version = Interlocked.Increment(ref generation);
+            if (change.Action == NotifyCollectionChangedAction.Reset)
             {
-                foreach (ShellFile file in observedFiles)
-                {
-                    PropertyChangedEventManager.RemoveHandler(file, File_PropertyChanged, nameof(ShellItem.DisplayName));
-                }
+                foreach (object file in observedFiles.Keys)
+                    ((ShellFile)file).PropertyChanged -= fileListener.Handler;
                 observedFiles.Clear();
-                ObserveFiles((IEnumerable<ShellFile>)sender);
+                ObserveFiles(sourceFiles);
+                return true;
             }
-            else
+            if (change.OldItems != null) UnobserveFiles(change.OldItems);
+            if (change.NewItems != null) ObserveFiles(change.NewItems);
+            if (!isFileSystem) return true;
+            if (needsRebuild || comparer.Snapshot == null) { needsRebuild = true; QueueRefresh(); return false; }
+            if (change.NewItems != null)
             {
-                if (e.OldItems != null)
+                List<FolderSortItem> added = CaptureKeys(change.NewItems);
+                bool reusedPath = false;
+                foreach (FolderSortItem item in added) reusedPath |= comparer.Snapshot.ContainsPath(item.Path);
+                if (!comparer.Snapshot.Add(added, readDateModified, () => IsStale(version)))
                 {
-                    foreach (ShellFile file in e.OldItems)
-                    {
-                        PropertyChangedEventManager.RemoveHandler(file, File_PropertyChanged, nameof(ShellItem.DisplayName));
-                        observedFiles.Remove(file);
-                    }
+                    needsRebuild = true;
+                    QueueRefresh();
+                    return false;
                 }
-                if (e.NewItems != null)
-                {
-                    foreach (ShellFile file in e.NewItems)
-                    {
-                        ObserveFiles(new[] { file });
-                    }
-                }
+                // Keep old keys through WPF's binary insertion/removal, then invalidate aliases.
+                if (reusedPath || change.Action == NotifyCollectionChangedAction.Replace) QueueRefresh();
             }
+            return true;
+        }
+
+        private void AfterCollectionChange(NotifyCollectionChangedEventArgs change)
+        {
+            if (!isFileSystem || comparer.Snapshot == null || change.OldItems == null) return;
+            var retired = new List<object>();
+            foreach (object item in change.OldItems)
+                if (item != null && !observedFiles.ContainsKey(item)) retired.Add(item);
+            comparer.Snapshot.Remove(retired);
+        }
+
+        private List<FolderSortItem> CaptureKeys(IEnumerable files)
+        {
+            var result = new List<FolderSortItem>();
+            var captured = new HashSet<object>(ReferenceItemComparer.Instance);
+            foreach (object item in files)
+            {
+                if (Volatile.Read(ref disposed) != 0) break;
+                if (item is ShellFile file && captured.Add(item))
+                    result.Add(new FolderSortItem(item, file.Path, file.DisplayName));
+            }
+            return result;
+        }
+
+        private bool IsStale(int version) { return Volatile.Read(ref disposed) != 0 || Volatile.Read(ref generation) != version; }
+
+        private bool PrepareSnapshot()
+        {
+            if (Volatile.Read(ref disposed) != 0) return false;
+            int version = Volatile.Read(ref generation);
+            if (isFileSystem)
+            {
+                FolderSortSnapshot snapshot = FolderSortSnapshot.Create(CaptureKeys(sourceFiles), readDateModified, () => IsStale(version));
+                if (snapshot == null) { needsRebuild = true; QueueRefresh(); return false; }
+                comparer.Snapshot = snapshot;
+            }
+            publishedGeneration = version;
+            needsRebuild = false;
+            return true;
         }
 
         private void File_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            // ManagedShell's existing LastWrite watcher calls ShellItem.Refresh(), which raises
-            // DisplayName even when only the timestamp changed. Live sorting on DisplayName
-            // alone would miss that case because the bound name still has the same value.
-            // Notifications can arrive on the shell worker thread; coalesce them on the UI thread.
-            if (DisplayItems is ListCollectionView view && Interlocked.Exchange(ref refreshPending, 1) == 0)
+            // Worker callbacks inspect identity only. Shell getters stay on the view thread.
+            if (Volatile.Read(ref disposed) != 0 || sender == null || !observedFiles.ContainsKey(sender)) return;
+            Interlocked.Increment(ref generation);
+            QueueRefresh();
+        }
+
+        private void QueueRefresh()
+        {
+            if (Volatile.Read(ref disposed) != 0 || dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished ||
+                Interlocked.Exchange(ref refreshPending, 1) != 0) return;
+            try
             {
-                view.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+                pendingOperation = dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
                 {
+                    pendingOperation = null;
                     Interlocked.Exchange(ref refreshPending, 0);
-                    view.Refresh();
+                    if (Volatile.Read(ref disposed) == 0 && (needsRebuild || Volatile.Read(ref generation) != publishedGeneration))
+                        view.Refresh();
                 }));
             }
+            catch (InvalidOperationException) { Interlocked.Exchange(ref refreshPending, 0); }
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref disposed, 1);
+            Interlocked.Increment(ref generation);
+            pendingOperation?.Abort();
+            if (dispatcher == null || dispatcher.CheckAccess()) Cleanup();
+            else if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                try { dispatcher.BeginInvoke(new Action(Cleanup)); }
+                catch (InvalidOperationException) { }
+            }
+        }
+
+        private void Dispatcher_ShutdownStarted(object sender, EventArgs e) { Dispose(); }
+
+        private void Cleanup()
+        {
+            if (cleaned) return;
+            cleaned = true;
+            if (dispatcher != null) System.Windows.WeakEventManager<Dispatcher, EventArgs>.RemoveHandler(dispatcher, nameof(Dispatcher.ShutdownStarted), Dispatcher_ShutdownStarted);
+            foreach (object file in observedFiles.Keys)
+                ((ShellFile)file).PropertyChanged -= fileListener.Handler;
+            observedFiles.Clear();
+            sourceFiles = null;
+            view?.Close();
+            comparer.Snapshot = null;
         }
 
         private bool IconsSource_Filter(object obj)
@@ -150,74 +250,13 @@ namespace CairoDesktop.Common
             return true;
         }
 
-        /// <summary>
-        /// Sort filesystem items by current modification time, newest first, then by name.
-        /// </summary>
-        private class DateModifiedComparer : IComparer
+        internal static DateTime ReadDateModified(string itemPath) { return FileTimestampReader.Read(itemPath); }
+
+        private sealed class SnapshotComparer : IComparer
         {
-            public int Compare(object x, object y)
-            {
-                if (ReferenceEquals(x, y))
-                {
-                    return 0;
-                }
-
-                if (x is ShellFile fileX && y is ShellFile fileY)
-                {
-                    DateTime dateX = GetDateModified(fileX);
-                    DateTime dateY = GetDateModified(fileY);
-
-                    // Compare newest first (descending)
-                    int result = dateY.CompareTo(dateX);
-
-                    // If dates are equal, sort by name
-                    if (result == 0)
-                    {
-                        return string.Compare(fileX.DisplayName, fileY.DisplayName, StringComparison.CurrentCultureIgnoreCase);
-                    }
-
-                    return result;
-                }
-
-                // Fallback to name comparison for non-ShellFile items
-                if (x is ShellItem itemX && y is ShellItem itemY)
-                {
-                    return string.Compare(itemX.DisplayName, itemY.DisplayName, StringComparison.CurrentCultureIgnoreCase);
-                }
-
-                return 0;
-            }
-
-            private DateTime GetDateModified(ShellFile file)
-            {
-                try
-                {
-                    // UTC preserves chronological order across daylight-saving transitions.
-                    // Do not retain dates between comparisons: a write can change the order.
-                    if (!string.IsNullOrEmpty(file.Path) && File.Exists(file.Path))
-                    {
-                        return File.GetLastWriteTimeUtc(file.Path);
-                    }
-                    else if (!string.IsNullOrEmpty(file.Path) && Directory.Exists(file.Path))
-                    {
-                        return Directory.GetLastWriteTimeUtc(file.Path);
-                    }
-                }
-                catch (IOException)
-                {
-                    // The item may disappear while the view is being sorted.
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    // Keep inaccessible items visible, after dated items.
-                }
-                catch (System.Security.SecurityException)
-                {
-                    // A restricted location may not allow metadata reads.
-                }
-
-                return DateTime.MinValue;
-            }
+            internal FolderSortSnapshot Snapshot;
+            public int Compare(object x, object y) { return Snapshot?.Compare(x, y) ?? 0; }
         }
+
     }
 }

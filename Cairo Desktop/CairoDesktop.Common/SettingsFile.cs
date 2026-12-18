@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading;
 
 namespace CairoDesktop.Common
 {
@@ -20,6 +21,13 @@ namespace CairoDesktop.Common
         };
 
         private string _fileName;
+        private bool _canSave;
+        private readonly Func<T, bool> _validate;
+        private readonly object _valueGate = new object();
+        private SettingsWriter _writer;
+        private volatile bool _saveRejected;
+        private string _saveError;
+        public string LastSaveError => _saveError ?? _writer.LastError;
 
         private T _settings;
         public T Settings
@@ -27,53 +35,62 @@ namespace CairoDesktop.Common
             get => _settings;
             set
             {
-                _settings = value;
+                if (value == null) throw new ArgumentNullException(nameof(value));
+                lock (_valueGate)
+                {
+                    _settings = value;
+                    SaveToFile();
+                }
                 OnPropertyChanged();
-                SaveToFile();
             }
         }
 
-        public SettingsFile(string fileName, T defaultSettings)
+        public SettingsFile(string fileName, T defaultSettings) : this(fileName, defaultSettings, null) { }
+
+        public SettingsFile(string fileName, T defaultSettings, Func<T, bool> validate)
         {
             _fileName = fileName;
             _settings = defaultSettings;
+            _validate = validate;
 
-            if (!LoadFromFile())
-            {
-                ShellLogger.Info("SettingsFile: Using default settings");
-            }
+            LoadFromFile();
+            _writer = new SettingsWriter(json => SettingsAtomicWrite.Commit(_fileName, json, defaultSettings, _validate));
         }
 
-        private bool LoadFromFile()
+        private void LoadFromFile()
         {
-            try
-            {
-                string jsonString = File.ReadAllText(_fileName);
-                _settings = JsonSerializer.Deserialize<T>(jsonString);
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                ShellLogger.Error($"SettingsFile: Error loading settings file: {ex.Message}");
-                return false;
-            }
+            var store = new SettingsStore<T>(_fileName, _settings, _validate);
+            _settings = store.Value;
+            _canSave = store.CanSave || store.CanRecover;
+            ShellLogger.Info($"SettingsFile: {store.Diagnostic}");
         }
 
         private void SaveToFile()
         {
+            if (!_canSave)
+            {
+                _saveRejected = true;
+                _saveError = "Automatic settings saves are protected. Recover originals before restarting.";
+                return;
+            }
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_fileName));
-
+                if (_validate != null && !_validate(Settings)) throw new ArgumentException("Invalid settings.");
                 string jsonString = JsonSerializer.Serialize(Settings, options);
-                File.WriteAllText(_fileName, jsonString);
+                _writer.Enqueue(jsonString);
+                _saveRejected = false;
+                _saveError = null;
             }
             catch (Exception ex)
             {
+                _saveRejected = true;
+                _saveError = ex.Message;
                 ShellLogger.Error($"SettingsFile: Error saving settings file: {ex.Message}");
             }
         }
+
+        public bool Flush(TimeSpan timeout, CancellationToken cancellation = default)
+            => _writer.Flush(timeout, cancellation) && !_saveRejected;
 
         protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = "")
         {

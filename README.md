@@ -10,7 +10,9 @@ Cairo is a desktop environment for Windows. Our goal is to develop a desktop exp
 The latest version of Cairo can be downloaded **[on the Releases page](https://github.com/cairoshell/cairoshell/releases/latest)**.
 
 ## Requirements
-Windows 7 SP1, Windows 8.1, Windows 10, or Windows 11
+Builds target .NET 10 exclusively on supported Windows AMD64 (x64) releases.
+See the
+[build profile table](docs/BUILDING.md#publish-profiles) for architectures and runtime requirements.
 
 ## More information
 - For an overview of Cairo features, [visit our website](https://cairodesktop.com/).
