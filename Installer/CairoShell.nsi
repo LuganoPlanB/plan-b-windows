@@ -33,7 +33,7 @@ InstallDir "$LOCALAPPDATA\Programs\${FORK_ID}"
 ; overwrite the old one automatically)
 InstallDirRegKey HKCU "Software\${FORK_ID}" "Install_Dir"
 
-; Request admin rights on Vista+ (when UAC is turned on)
+; Use the interactive user's context without requesting elevation.
 RequestExecutionLevel user
 
 !define MUI_ABORTWARNING
@@ -232,7 +232,9 @@ Section "Uninstall"
   System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "${FORK_ID}")p.R1'
   IntPtrCmp $R1 0 notRunning
     System::Call 'kernel32::CloseHandle(p $R1)'
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(DLOG_RunningText)" /SD IDOK
+    SetErrorLevel 1618
+    IfSilent +2
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(DLOG_RunningText)"
     Quit
   
   notRunning:
@@ -242,7 +244,16 @@ Section "Uninstall"
   !insertmacro RestoreValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
   !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
-  DeleteRegKey HKCU "SOFTWARE\${FORK_ID}"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}" "Install_Dir"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellOwned"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellPrevious"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellType"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupOwned"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupPrevious"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupType"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShortcutDecided"
+  DeleteRegKey /ifempty HKCU "SOFTWARE\${FORK_ID}\Ownership"
+  DeleteRegKey /ifempty HKCU "SOFTWARE\${FORK_ID}"
 
   ; Remove only the compiled package file list. Unknown files and user data
   ; remain; directories are removed only when empty.
@@ -272,13 +283,17 @@ Function InitializeSectionDefaults
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/STARTUP" $1
-  IfErrors +2
+  ${IfNot} ${Errors}
+  ${AndIf} $1 == ""
     SectionSetFlags ${startupCU} 1
+  ${EndIf}
   ClearErrors
   ${GetOptions} $0 "/SHELL" $1
-  IfErrors +3
+  ${IfNot} ${Errors}
+  ${AndIf} $1 == ""
     SectionSetFlags ${shellCU} 1
     SectionSetFlags ${startupCU} 0
+  ${EndIf}
 FunctionEnd
 
 Function .onInstSuccess
@@ -306,10 +321,13 @@ Function AbortIfRunning
 
   running:
     System::Call 'kernel32::CloseHandle(p $R1)'
+    IfSilent abort
     IntCmp $R0 $R2 abort retry abort
 
   abort:
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(DLOG_RunningText)"
+    SetErrorLevel 1618
+    IfSilent +2
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(DLOG_RunningText)"
     Quit
 
   notRunning:

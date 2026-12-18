@@ -33,32 +33,76 @@
 !macroend
 
 !macro RestoreValue LABEL KEY VALUE
+  ; Validate saved metadata before deciding whether the live value is still
+  ; ours. Query status distinguishes absence/user changes from read failures.
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "${LABEL}Owned", i 0x10000002, *i.r4, p 0, *i.r6)i.r5'
+  ${If} $5 == 2
+  ${OrIf} $5 == 3
+    System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "${LABEL}Type", i 0x1000ffff, p 0, p 0, p 0)i.r5'
+    ${If} $5 != 2
+    ${AndIf} $5 != 3
+      Goto restore_${LABEL}_failed
+    ${EndIf}
+    System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "${LABEL}Previous", i 0x1000ffff, p 0, p 0, p 0)i.r5'
+    ${If} $5 != 2
+    ${AndIf} $5 != 3
+      Goto restore_${LABEL}_failed
+    ${EndIf}
+    Goto restore_${LABEL}_end
+  ${EndIf}
+  ${If} $5 != 0
+  ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+    Goto restore_${LABEL}_failed
+  ${EndIf}
   ClearErrors
   ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned"
-  IfErrors restore_${LABEL}_end
-  ReadRegStr $1 HKCU "${KEY}" "${VALUE}"
-  IfErrors restore_${LABEL}_end
-  StrCmpS $0 $1 0 restore_${LABEL}_end
-  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "${KEY}", w "${VALUE}", i 0x10000006, *i.r4, p 0, p 0)i.r5'
-  ${If} $0 != ""
-  ${AndIf} $4 == 1
-  ${AndIf} $5 == 0
-    ReadRegDWORD $2 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Type"
-    IfErrors restore_${LABEL}_failed
-    ReadRegStr $3 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Previous"
-    ${If} $2 != 0
-      IfErrors restore_${LABEL}_failed
+  IfErrors restore_${LABEL}_failed
+  StrCpy $1 '$\"$INSTDIR\CairoDesktop.exe$\"'
+  StrCmpS $0 $1 0 restore_${LABEL}_failed
+  ClearErrors
+  ReadRegDWORD $2 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Type"
+  IfErrors restore_${LABEL}_failed
+  ${If} $2 != 0
+  ${AndIf} $2 != 1
+  ${AndIf} $2 != 2
+    Goto restore_${LABEL}_failed
+  ${EndIf}
+  ${If} $2 != 0
+    System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "${LABEL}Previous", i 0x10000002, *i.r4, p 0, *i.r6)i.r5'
+    ${If} $5 != 0
+    ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+      Goto restore_${LABEL}_failed
     ${EndIf}
     ClearErrors
-    ${If} $2 == 0
-      DeleteRegValue HKCU "${KEY}" "${VALUE}"
-    ${ElseIf} $2 == 1
-      WriteRegStr HKCU "${KEY}" "${VALUE}" "$3"
-    ${ElseIf} $2 == 2
-      WriteRegExpandStr HKCU "${KEY}" "${VALUE}" "$3"
-    ${EndIf}
+    ReadRegStr $3 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Previous"
     IfErrors restore_${LABEL}_failed
   ${EndIf}
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "${KEY}", w "${VALUE}", i 0x10000006, *i.r4, p 0, *i.r6)i.r5'
+  ${If} $5 == 2
+  ${OrIf} $5 == 3
+  ${OrIf} $5 == 1630
+    Goto restore_${LABEL}_end
+  ${EndIf}
+  ${If} $5 != 0
+    Goto restore_${LABEL}_failed
+  ${EndIf}
+  ${If} $4 != 1
+  ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+    Goto restore_${LABEL}_end
+  ${EndIf}
+  ClearErrors
+  ReadRegStr $1 HKCU "${KEY}" "${VALUE}"
+  IfErrors restore_${LABEL}_failed
+  StrCmpS $0 $1 0 restore_${LABEL}_end
+  ClearErrors
+  ${If} $2 == 0
+    DeleteRegValue HKCU "${KEY}" "${VALUE}"
+  ${ElseIf} $2 == 1
+    WriteRegStr HKCU "${KEY}" "${VALUE}" "$3"
+  ${ElseIf} $2 == 2
+    WriteRegExpandStr HKCU "${KEY}" "${VALUE}" "$3"
+  ${EndIf}
+  IfErrors restore_${LABEL}_failed
   Goto restore_${LABEL}_end
   restore_${LABEL}_failed:
   SetErrorLevel 5

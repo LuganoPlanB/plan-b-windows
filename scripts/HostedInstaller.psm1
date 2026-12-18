@@ -51,10 +51,17 @@ function Invoke-HostedInstaller {
         $process = Start-Process -FilePath (Join-Path $install 'RemoveCairo.exe') -ArgumentList '/S' -PassThru
         if (!$process.WaitForExit(90000)) { throw 'Uninstaller timed out.' }
         for ($i=0;$i -lt 100;$i++) {
-            if (!(Test-Path $fork) -and !(Test-Path (Join-Path $install 'CairoDesktop.exe')) -and !(Test-Path (Join-Path $install '.cairo-owned.ini')) -and !(Test-Path (Join-Path $install 'RemoveCairo.exe'))) { Start-Sleep -Milliseconds 200; return }
+            if (!(ReadValue 'Software\CairoShell.Dev' 'Install_Dir').exists -and !(Test-Path (Join-Path $install 'CairoDesktop.exe')) -and !(Test-Path (Join-Path $install '.cairo-owned.ini')) -and !(Test-Path (Join-Path $install 'RemoveCairo.exe'))) { Start-Sleep -Milliseconds 200; return }
             Start-Sleep -Milliseconds 200
         }
         throw 'Uninstaller did not remove owned registration and apphost.'
+    }
+    function RunUninstallerInPlace {
+        # _?= runs the actual worker in place, retaining its exact failure exit.
+        # Used only for refused operations; successful removal uses the normal copy.
+        $process = Start-Process -FilePath (Join-Path $install 'RemoveCairo.exe') -ArgumentList ('/S _?=' + $install) -PassThru
+        if (!$process.WaitForExit(15000)) { $process.Kill(); throw 'Refused uninstaller blocked.' }
+        return $process.ExitCode
     }
     function Capture([string]$Scenario) {
         $mode = [HostedDesktopNative]::Current()
@@ -111,6 +118,10 @@ function Invoke-HostedInstaller {
             WriteValue $runKey 'CairoShell.Dev' $startup
             Check "$scenario install" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
             Set-Content (Join-Path $install 'unrelated-sentinel.txt') 'retain-unrelated-file'
+            if ($scenario -eq 'custom') {
+                WriteValue 'Software\CairoShell.Dev' 'UserSentinel' @{exists=$true;value='retain-unrelated-registry';kind='String'}
+                WriteValue 'Software\CairoShell.Dev\Ownership' 'UserSentinel' @{exists=$true;value='retain-unrelated-ownership-value';kind='String'}
+            }
             $owned = ReadValue $shellKey 'Shell'
             Check "$scenario shell is quoted fork path" ($owned.value -eq ('"' + (Join-Path $install 'CairoDesktop.exe') + '"'))
             Check "$scenario no duplicate fork startup" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $startup.value)
@@ -127,6 +138,14 @@ function Invoke-HostedInstaller {
                 Check "$scenario upgrade $upgrade respects current ownership" ((ReadValue $shellKey 'Shell').value -ceq $expected)
             }
             Uninstall
+            if ($scenario -eq 'custom') {
+                Check 'unrelated registry root value preserved' ((ReadValue 'Software\CairoShell.Dev' 'UserSentinel').value -ceq 'retain-unrelated-registry')
+                Check 'unrelated ownership registry value preserved' ((ReadValue 'Software\CairoShell.Dev\Ownership' 'UserSentinel').value -ceq 'retain-unrelated-ownership-value')
+                WriteValue 'Software\CairoShell.Dev' 'UserSentinel' @{exists=$false}
+                WriteValue 'Software\CairoShell.Dev\Ownership' 'UserSentinel' @{exists=$false}
+                [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\CairoShell.Dev\Ownership',$false)
+                [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\CairoShell.Dev',$false)
+            }
             $restored = ReadValue $shellKey 'Shell'
             Check "$scenario original shell state restored" ($restored.exists -eq $prior.exists -and $restored.value -ceq $prior.value -and $restored.kind -eq $prior.kind)
             Check "$scenario startup state restored" ((ReadValue $runKey 'CairoShell.Dev').value -ceq $startup.value)
@@ -134,6 +153,69 @@ function Invoke-HostedInstaller {
             Remove-Item -LiteralPath (Join-Path $install 'unrelated-sentinel.txt')
             Remove-Item -LiteralPath $install
         }
+        foreach ($invalidSwitch in @('/SHELL=0','/SHELLish','/STARTUP=0','/STARTUPish')) {
+            $phase = "invalid-switch:$invalidSwitch"
+            WriteValue $shellKey 'Shell' @{exists=$true;value='explorer.exe';kind='String'}
+            WriteValue $runKey 'CairoShell.Dev' @{exists=$false}
+            Check "$phase install" ((RunInstaller "/S $invalidSwitch") -eq 0)
+            Check "$phase no shell opt-in" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
+            Check "$phase no startup opt-in" (!(ReadValue $runKey 'CairoShell.Dev').exists)
+            Uninstall
+        }
+        foreach ($corruption in @('type','missing-previous','owned-kind','missing-owned')) {
+            $phase = "metadata-$corruption"
+            WriteValue $shellKey 'Shell' @{exists=$true;value='before-corruption.exe';kind='String'}
+            Check "$phase install" ((RunInstaller '/S /SHELL') -eq 0)
+            $ownedState = ReadValue 'Software\CairoShell.Dev\Ownership' 'ShellOwned'
+            switch ($corruption) {
+                type { WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellType' @{exists=$true;value=3;kind='DWord'} }
+                missing-previous { WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellPrevious' @{exists=$false} }
+                owned-kind { WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellOwned' @{exists=$true;value=42;kind='DWord'} }
+                missing-owned { WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellOwned' @{exists=$false} }
+            }
+            Check "$phase refuses uninstall" ((RunUninstallerInPlace) -eq 5)
+            Check "$phase retains app and recovery key" ((Test-Path (Join-Path $install 'CairoDesktop.exe')) -and (ReadValue 'Software\CairoShell.Dev' 'Install_Dir').exists)
+            WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellOwned' $ownedState
+            WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellType' @{exists=$true;value=1;kind='DWord'}
+            WriteValue 'Software\CairoShell.Dev\Ownership' 'ShellPrevious' @{exists=$true;value='before-corruption.exe';kind='String'}
+            Uninstall
+            Check "$phase retry restores original" ((ReadValue $shellKey 'Shell').value -ceq 'before-corruption.exe')
+        }
+        foreach ($denial in @('current-read','saved-read','restore-write')) {
+            $phase = "registry-$denial"
+            WriteValue $shellKey 'Shell' @{exists=$true;value='before-denial.exe';kind='String'}
+            Check "$phase install" ((RunInstaller '/S /SHELL') -eq 0)
+            $target = if ($denial -eq 'saved-read') { 'Software\CairoShell.Dev\Ownership' } else { $shellKey }
+            # Keep WRITE_DAC/READ_CONTROL on a pre-opened handle: reopening a
+            # provider key after denying QueryValues can itself be denied.
+            $aclHandle = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($target,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,([Security.AccessControl.RegistryRights]::ChangePermissions -bor [Security.AccessControl.RegistryRights]::ReadPermissions))
+            if (!$aclHandle) { throw 'Registry ACL handle unavailable.' }
+            $savedSddl = $aclHandle.GetAccessControl([Security.AccessControl.AccessControlSections]::Access).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+            $deniedAcl = $aclHandle.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+            $right = if ($denial -eq 'restore-write') { [Security.AccessControl.RegistryRights]::SetValue } else { [Security.AccessControl.RegistryRights]::QueryValues }
+            $deniedAcl.AddAccessRule([Security.AccessControl.RegistryAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User,$right,[Security.AccessControl.AccessControlType]::Deny))
+            try {
+                $aclHandle.SetAccessControl($deniedAcl)
+                Check "$phase refuses uninstall" ((RunUninstallerInPlace) -eq 5)
+                Check "$phase retains app" (Test-Path (Join-Path $install 'CairoDesktop.exe'))
+            } finally {
+                try {
+                    $restoreAcl = [Security.AccessControl.RegistrySecurity]::new()
+                    $restoreAcl.SetSecurityDescriptorSddlForm($savedSddl,[Security.AccessControl.AccessControlSections]::Access)
+                    $aclHandle.SetAccessControl($restoreAcl)
+                } finally { $aclHandle.Dispose() }
+            }
+            Check "$phase retains recovery after ACL restored" ((ReadValue 'Software\CairoShell.Dev\Ownership' 'ShellType').value -eq 1)
+            Uninstall
+            Check "$phase retry restores original" ((ReadValue $shellKey 'Shell').value -ceq 'before-denial.exe')
+        }
+        $phase = 'running-refusal'
+        $mutex = [Threading.Mutex]::new($false,'CairoShell.Dev')
+        try { Check 'running silent install refuses' ((RunInstaller '/S') -eq 1618); Check 'running install leaves no app' (!(Test-Path $install)) } finally { $mutex.Dispose() }
+        Check 'running fixture install' ((RunInstaller '/S') -eq 0)
+        $mutex = [Threading.Mutex]::new($false,'CairoShell.Dev')
+        try { Check 'running silent uninstall refuses' ((RunUninstallerInPlace) -eq 1618); Check 'running uninstall retains app' (Test-Path (Join-Path $install 'CairoDesktop.exe')) } finally { $mutex.Dispose() }
+        Uninstall
         foreach ($unsupported in @(@{name='unsupported-kind';exists=$true;value=42;kind='DWord'},@{name='overlong';exists=$true;value=('x' * 2048);kind='String'})) {
             $phase = $unsupported.name
             WriteValue $shellKey 'Shell' $unsupported
@@ -237,6 +319,18 @@ function Invoke-HostedInstaller {
             @{name='uninstall';action={if (Test-Path (Join-Path $install 'RemoveCairo.exe')) { Uninstall }}},
             @{name='shell';action={WriteValue $shellKey 'Shell' $originalShell}},
             @{name='startup';action={WriteValue $runKey 'CairoShell.Dev' $originalStartup}},
+            @{name='registry-sentinels';action={
+                foreach ($entry in @(@('Software\CairoShell.Dev\Ownership','retain-unrelated-ownership-value'),@('Software\CairoShell.Dev','retain-unrelated-registry'))) {
+                    $keyObject = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($entry[0],$true)
+                    if (!$keyObject) { continue }
+                    $empty = $false
+                    try {
+                        if ($keyObject.GetValue('UserSentinel') -ceq $entry[1]) { $keyObject.DeleteValue('UserSentinel') }
+                        $empty = $keyObject.ValueCount -eq 0 -and $keyObject.SubKeyCount -eq 0
+                    } finally { $keyObject.Dispose() }
+                    if ($empty) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($entry[0],$false) }
+                }
+            }},
             @{name='data';action={if (Test-Path (Join-Path $data 'installer-sentinel.txt')) { Remove-Item -LiteralPath (Join-Path $data 'installer-sentinel.txt'); Remove-Item -LiteralPath $data }}}
         )) {
             try { & $cleanup.action } catch { $cleanupFailures.Add(@{phase=$cleanup.name;line=$_.InvocationInfo.ScriptLineNumber;errorType=$_.Exception.GetType().Name});$status='failed' }
