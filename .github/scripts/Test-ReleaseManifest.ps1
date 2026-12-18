@@ -20,8 +20,11 @@ function Reject([string]$Name, [scriptblock]$Action, [string]$Expected) {
 try {
     Set-Content (Join-Path $publish 'CairoDesktop.exe') 'fixture apphost'
     Set-Content (Join-Path $publish 'coreclr.dll') 'fixture runtime native'
+    Set-Content (Join-Path $publish 'sni.dll') 'fixture legacy native'
     Set-Content (Join-Path $publish 'CairoDesktop.runtimeconfig.json') '{"runtimeOptions":{"tfm":"net10.0","includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.5"}]}}'
     $deps = @{runtimeTarget=@{name='net10.0/win-x64'};targets=@{'net10.0/win-x64'=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{native=@{'runtimes/win-x64/native/coreclr.dll'=@{}}}}};libraries=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{type='runtimepack';sha512='fixture-package-hash'}}}
+    $deps.targets['net10.0/win-x64']['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{native=@{'runtimes/win-x64/native/sni.dll'=@{}}}
+    $deps.libraries['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{type='package'}
     $deps | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $publish 'CairoDesktop.deps.json')
     $installer = Join-Path $output 'fixture.exe'; Set-Content $installer 'fixture installer, never signed'
     $inputs = @(Get-ChildItem $publish -File | ForEach-Object { @{path=$_.Name;sha256=(Get-FileHash $_.FullName).Hash;architecture=$(if ($_.Extension -in @('.dll','.exe')) {'AMD64'} else {$null})} })
@@ -31,14 +34,39 @@ try {
     New-Item -ItemType Directory -Force $pack | Out-Null
     Set-Content (Join-Path $pack 'microsoft.netcore.app.runtime.win-x64.nuspec') '<package><metadata><license type="expression">MIT</license><repository url="https://github.com/dotnet/dotnet" commit="fixture" /></metadata></package>'
     $tools = @{sdk='10.0.401';nsis='3.10';nsisSha256=('c'*64);packageRoot=$packageRoot}
+    $legacy = Join-Path $packageRoot 'runtime.win-x64.runtime.native.system.data.sqlclient.sni/4.4.0'
+    New-Item -ItemType Directory -Force $legacy | Out-Null
+    $legacyNuspec = Join-Path $legacy 'runtime.win-x64.runtime.native.system.data.sqlclient.sni.nuspec'
+    Set-Content $legacyNuspec '<package><metadata><licenseUrl>http://go.microsoft.com/fwlink/?LinkId=329770</licenseUrl></metadata></package>'
+    Set-Content (Join-Path $legacy 'dotnet_library_license.txt') 'fixture license terms'
     Check 'generate clean fixture and verify all checksums' { $null = New-ReleaseManifest $publish $output $installer $inputs $source $tools }
+    Check 'verifier survives nested packaging reimports' {
+        Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
+        Import-Module (Join-Path $root 'scripts/ReleaseManifest.psm1') -Force
+        foreach ($iteration in 1..2) {
+            & { Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force }
+            Assert-ReleaseManifest $output $publish
+        }
+    }
     Check 'runtime native maps to versioned MIT package and digest' {
         $manifest = Get-Content (Join-Path $output 'release-manifest.json') -Raw | ConvertFrom-Json
         $native = @($manifest.files | Where-Object path -eq 'coreclr.dll')[0]
         if ($native.origins[0] -ne 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5' -or !$native.sha256) { throw 'Missing runtime origin' }
         $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
-        if ($sbom.components[0].licenses[0].expression -ne 'MIT') { throw 'Missing runtime license' }
+        $runtimePack = @($sbom.components | Where-Object name -eq 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64')[0]
+        if ($runtimePack.licenses[0].expression -ne 'MIT') { throw 'Missing runtime license' }
     }
+    Check 'legacy native license URL and bundled license digest retained' {
+        $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
+        $sni = @($sbom.components | Where-Object name -eq 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni')[0]
+        if ($sni.licenses[0].license.url -ne 'http://go.microsoft.com/fwlink/?LinkId=329770') { throw 'Legacy license reference lost' }
+        $digest = @($sni.properties | Where-Object name -eq 'cairo:license-file:dotnet_library_license.txt:sha256')[0].value
+        if ($digest -ne (Get-FileHash (Join-Path $legacy 'dotnet_library_license.txt')).Hash) { throw 'License file digest lost' }
+    }
+    $legacyBytes = [IO.File]::ReadAllBytes($legacyNuspec)
+    Set-Content $legacyNuspec '<package><metadata /></package>'
+    Reject 'missing native license reference rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Missing native license reference*'
+    [IO.File]::WriteAllBytes($legacyNuspec, $legacyBytes)
     Check 'fixture accurately unsigned' {
         $manifest = Get-Content (Join-Path $output 'release-manifest.json') -Raw | ConvertFrom-Json
         if ($manifest.signing.status -ne 'unsigned' -or $manifest.publicReleaseAllowed) { throw 'Incorrect release label' }
@@ -82,8 +110,11 @@ try {
     Reject 'changed SBOM rejected' { Assert-ReleaseManifest $output $publish } '*checksum mismatch*'
     [IO.File]::WriteAllBytes($file, $original)
     Reject 'missing tool provenance rejected' { New-ReleaseManifest $publish $output $installer $inputs $source @{} } '*Missing release provenance*'
-    $missingMetadata = $tools.Clone(); $missingMetadata.packageRoot = Join-Path $run 'absent-packages'
-    Reject 'missing runtime license metadata rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $missingMetadata } '*Missing runtime pack license metadata*'
+    $runtimeNuspec = Join-Path $pack 'microsoft.netcore.app.runtime.win-x64.nuspec'
+    $runtimeBytes = [IO.File]::ReadAllBytes($runtimeNuspec)
+    Remove-Item -LiteralPath $runtimeNuspec
+    try { Reject 'missing runtime license metadata rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Missing runtime pack license metadata*' }
+    finally { [IO.File]::WriteAllBytes($runtimeNuspec, $runtimeBytes) }
     $unknown = @($inputs) + @(@{path='unknown.dll';sha256=('d'*64);architecture='AMD64'})
     Reject 'unknown native origin rejected' { New-ReleaseManifest $publish $output $installer $unknown $source $tools } '*Missing native origin*'
     Reject 'disabled WinSparkle rejected' { New-ReleaseManifest $publish $output $installer @(@{path='WinSparkle.dll'}) $source $tools } '*WinSparkle must not ship*'

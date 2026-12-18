@@ -47,12 +47,21 @@ function New-ReleaseManifest {
                 [xml]$nuspec = Get-Content -LiteralPath $nuspecPath -Raw
                 $license = $nuspec.package.metadata.license
                 if ($license.type -eq 'expression') { $component.licenses = @(@{expression=[string]$license.'#text'}) }
-                else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review package license file before public distribution'} }
+                elseif ($nuspec.package.metadata.licenseUrl) {
+                    $component.licenses = @(@{license=@{name='Legacy package license reference';url=[string]$nuspec.package.metadata.licenseUrl}})
+                    $component.properties += @{name='cairo:license-review';value='Legacy URL retained; license terms require review before public distribution'}
+                } else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review package license file before public distribution'} }
+                $packageDirectory = Split-Path $nuspecPath
+                foreach ($licenseFile in Get-ChildItem -LiteralPath $packageDirectory -File | Where-Object { $_.Name -match 'license|copying|notice' }) {
+                    $component.properties += @{name="cairo:license-file:$($licenseFile.Name):sha256";value=(Get-FileHash -LiteralPath $licenseFile.FullName).Hash}
+                }
                 $component.properties += @{name='cairo:nuspec-sha256';value=(Get-FileHash -LiteralPath $nuspecPath).Hash}
                 $repository = $nuspec.package.metadata.repository
                 if ($repository.url) { $component.externalReferences += @{type='vcs';url=[string]$repository.url;comment="commit $($repository.commit)"} }
             } elseif ($isRuntime) { throw "Missing runtime pack license metadata: $packageName/$version" }
             else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review NuGet license before public distribution'} }
+            $hasNativeAssets = $target[$key].native.Count -gt 0 -or @($target[$key].runtimeTargets.Values | Where-Object { $_.assetType -eq 'native' }).Count -gt 0
+            if ($hasNativeAssets -and !$component.licenses.Count) { throw "Missing native license reference: $key" }
             if ($library.sha512) { $component.properties += @{name='cairo:nuget-content-hash';value=[string]$library.sha512} }
         }
         $components += $component

@@ -1,6 +1,8 @@
 #requires -Version 7.0
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'ReleaseManifest.psm1') -Force
+# Reuse the dependency instance: forcing its reload would remove commands
+# imported by callers when Packaging is reimported in a child scope.
+Import-Module (Join-Path $PSScriptRoot 'ReleaseManifest.psm1')
 
 function Resolve-Nsis([string]$Path) {
     if (!$Path) {
