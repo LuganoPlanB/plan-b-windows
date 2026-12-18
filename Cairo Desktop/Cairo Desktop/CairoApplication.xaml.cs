@@ -5,12 +5,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Threading;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -27,6 +32,24 @@ namespace CairoDesktop
         private readonly IOptionsMonitor<CommandLineOptions> _options;
         private readonly IInitializationService _initializationService;
         private readonly Settings _settings;
+        private LifecycleShutdown _shutdown;
+        private Action _flushForShutdown = () => {
+            if (!Settings.Flush(TimeSpan.FromSeconds(2))) Trace.TraceWarning("Settings flush timed out.");
+        };
+        private Action _restoreForShutdown;
+        private Action _terminateForShutdown;
+        private bool _hostStopSettled = true;
+
+        internal CairoApplication(IHost host, LifecycleShutdown shutdown, Action flush, Action restore, Action terminate)
+            : this()
+        {
+            Host = host;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _shutdown = shutdown;
+            _flushForShutdown = flush;
+            _restoreForShutdown = restore;
+            _terminateForShutdown = terminate;
+        }
 
         public new static CairoApplication Current => System.Windows.Application.Current as CairoApplication;
 
@@ -60,6 +83,9 @@ namespace CairoDesktop
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            LifecycleRecovery.Current?.Record("host startup", "begin");
+            if (LifecycleRecovery.Current?.IsRecovery == true)
+                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             // Initialize current shell information here, since it won't be accurate if we wait until after we create our own windows
             _initializationService.SetIsCairoRunningAsShell();
 
@@ -68,11 +94,13 @@ namespace CairoDesktop
             _initializationService.WriteApplicationDebugInfoToConsole(productVersion: ProductVersion);
 
             _initializationService.LoadExtensions();
+            LifecycleRecovery.Current?.Record("extensions", "complete");
             _initializationService.LoadCommands();
 
             _initializationService.SetTheme();
+            LifecycleRecovery.Current?.Record("theme", "complete");
 
-            if (_settings.ForceSoftwareRendering)
+            if (_settings.ForceSoftwareRendering || LifecycleRecovery.Current?.IsRecovery == true)
             {
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             }
@@ -80,6 +108,14 @@ namespace CairoDesktop
             base.OnStartup(e);
 
             _initializationService.SetupWindowServices();
+            LifecycleRecovery.Current?.Record("windows", "ready");
+            if (LifecycleRecovery.Current?.IsRecovery == true) ShowRecovery();
+            else
+            {
+                var healthy = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+                healthy.Tick += (_, _) => { healthy.Stop(); if (!IsShuttingDown) LifecycleRecovery.Current?.Healthy(TimeSpan.FromSeconds(60)); };
+                healthy.Start();
+            }
 
             ShellHelper.SetShellReadyEvent();
 
@@ -104,15 +140,9 @@ namespace CairoDesktop
 #endif
         }
 
-        protected override async void OnSessionEnding(SessionEndingCancelEventArgs e)
+        protected override void OnExit(ExitEventArgs e)
         {
-            base.OnSessionEnding(e);
-
-            await GracefullyExit();
-        }
-
-        protected override async void OnExit(ExitEventArgs e)
-        {
+            IsShuttingDown = true;
             if (EnvironmentHelper.IsAppRunningAsShell)
             {
                 // WinLogon will automatically launch the local machine shell if AutoRestartShell is enabled and the shell window process exits with code 0.
@@ -120,75 +150,121 @@ namespace CairoDesktop
                 e.ApplicationExitCode = 1;
             }
 
-            base.OnExit(e);
-
-            await GracefullyExit();
+            GracefullyExit(e);
         }
 
-        private async Task GracefullyExit()
+        private void GracefullyExit(ExitEventArgs e)
         {
-            if (Host != null)
+            bool shellMode = EnvironmentHelper.IsAppRunningAsShell;
+            _terminateForShutdown ??= () => TerminateCurrentProcess(shellMode ? 1u : 2u);
+            _shutdown ??= new LifecycleShutdown(
+                expired => new Timer(_ => expired(), null, TimeSpan.FromSeconds(8), Timeout.InfiniteTimeSpan),
+                message => Trace.TraceWarning(message), _terminateForShutdown);
+            _shutdown.Stop(
+                ("exit callbacks", () => base.OnExit(e)),
+                ("settings flush", _flushForShutdown),
+                ("Explorer restoration", _restoreForShutdown ?? (() => {
+                    var shell = Host?.Services.GetService<ShellManagerService>();
+                    if (shell != null) shell.ShellManager.ExplorerHelper.HideExplorerTaskbar = false;
+                })),
+                ("extensions", () => Host?.Services.GetService<IExtensionService>()?.Stop()),
+                ("host stop", () => WaitForHostStop()),
+                ("host disposal", () => { if (_hostStopSettled) Host?.Dispose(); }));
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+        private static void TerminateCurrentProcess(uint exitCode)
+        {
+            // -1 is the Windows pseudo-handle for this process only. Avoid managed
+            // ProcessExit handlers, which may themselves be stuck extension code.
+            if (!TerminateProcess(new IntPtr(-1), exitCode))
+                Environment.FailFast("Unable to terminate Cairo after its shutdown deadline.");
+        }
+
+        private void WaitForHostStop()
+        {
+            if (Host == null) return;
+            using (var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
             {
-                await Host.StopAsync();
-                Host.Dispose();
+                var stop = Host.StopAsync(cancellation.Token);
+                _hostStopSettled = stop.IsCompleted;
+                // Keep UI-affine continuations alive until stop settles. The process deadline
+                // bounds even a service that ignores cancellation; never dispose beneath it.
+                if (!stop.IsCompleted)
+                {
+                    var frame = new DispatcherFrame();
+                    stop.ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => frame.Continue = false)),
+                        CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    try { Dispatcher.PushFrame(frame); }
+                    finally
+                    {
+                        if (!stop.IsCompleted)
+                        {
+                            // Never dispose services still in use, even if dispatcher shutdown
+                            // interrupts the nested frame before the hard deadline.
+                            _terminateForShutdown();
+                        }
+                    }
+                }
+                _hostStopSettled = stop.IsCompleted;
+                if (!_hostStopSettled) return;
+                stop.GetAwaiter().GetResult();
             }
         }
 
         private bool _errorVisible;
+        private bool _restarting;
+        private Window _recoveryWindow;
+
+        private void ShowRecovery()
+        {
+            LifecycleRecovery.Current?.RequireRecovery("recovery controls shown");
+            var shell = Host?.Services.GetService<ShellManagerService>();
+            if (shell != null) shell.ShellManager.ExplorerHelper.HideExplorerTaskbar = false;
+            if (_recoveryWindow != null) { _recoveryWindow.Activate(); return; }
+            Host?.Services.GetService<IThemeService>()?.SetTheme("Default");
+            var panel = new StackPanel { Margin = new Thickness(20) };
+            panel.Children.Add(new TextBlock { Text = "Cairo recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
+            panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Open diagnostics or return to Explorer.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
+            var diagnostics = new Button { Content = "Open diagnostics", Margin = new Thickness(0,0,0,10), MinHeight = 36 };
+            AutomationProperties.SetAutomationId(diagnostics, "RecoveryDiagnostics");
+            diagnostics.Click += (_, _) => Process.Start(new ProcessStartInfo(CairoApplicationDataFolder) { UseShellExecute = true });
+            panel.Children.Add(diagnostics);
+            var explorer = new Button { Content = "Restore Explorer and exit Cairo", MinHeight = 36 };
+            AutomationProperties.SetAutomationId(explorer, "RecoveryExplorer");
+            explorer.Click += (_, _) => {
+                if (!Program.RestoreExplorer())
+                {
+                    MessageBox.Show("Explorer could not be restored. Use Task Manager to run explorer.exe. Cairo remains open.", "Cairo recovery");
+                    return;
+                }
+                ExitCairo();
+            };
+            panel.Children.Add(explorer);
+            _recoveryWindow = new Window { Title = "Cairo recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize };
+            AutomationProperties.SetAutomationId(_recoveryWindow, "RecoveryWindow");
+            _recoveryWindow.Closed += (_, _) => _recoveryWindow = null;
+            _recoveryWindow.Show();
+        }
 
         private void Application_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
-            Assembly assembly = Assembly.GetExecutingAssembly();
-            FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assembly.Location);
-            string version = fvi.FileVersion;
-
-            string inner = "";
-            if (e.Exception.InnerException != null)
-                inner = "\r\n\r\nInner exception:\r\nMessage: " + e.Exception.InnerException.Message + "\r\nTarget Site: " + e.Exception.InnerException.TargetSite + "\r\n\r\n" + e.Exception.InnerException.StackTrace;
-
-            string msg = "Would you like to restart Cairo?\r\n\r\nPlease submit a bug report with a screenshot of this error. Thanks! \r\nMessage: " + e.Exception.Message + "\r\nTarget Site: " + e.Exception.TargetSite + "\r\nVersion: " + version + "\r\n\r\n" + e.Exception.StackTrace + inner;
-
-            _logger.LogError(msg, e.Exception);
-
-            string dMsg;
-
-            if (msg.Length > 1000)
-                dMsg = msg.Substring(0, 999) + "...";
-            else
-                dMsg = msg;
-
+            e.Handled = true;
+            LifecycleRecovery.Current?.Record("dispatcher fault", e.Exception.ToString());
+            if (_errorVisible || IsShuttingDown) return;
+            _errorVisible = true;
             try
             {
-                if (!_errorVisible)
-                {
-                    _errorVisible = true;
-
-                    // Automatically restart for known render thread failure messages.
-                    if (e.Exception.Message.StartsWith("UCEERR_RENDERTHREADFAILURE"))
-                    {
-                        RestartCairo();
-                        Environment.FailFast("Automatically restarted Cairo due to a render thread failure.");
-                    }
-                    else
-                    {
-                        if (MessageBox.Show(dMsg, "Cairo Desktop Error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-                        {
-                            // it's like getting a morning coffee.
-                            RestartCairo();
-                            Environment.FailFast("User restarted Cairo due to an exception.");
-                        }
-                    }
-
-                    _errorVisible = false;
-                }
+                if (LifecycleRecovery.Current?.IsRecovery == true) ShowRecovery();
+                else if (e.Exception.Message.StartsWith("UCEERR_RENDERTHREADFAILURE", StringComparison.Ordinal)) RestartCairo();
+                else if (MessageBox.Show("Cairo encountered an error. Restart Cairo? Diagnostics are in " + CairoApplicationDataFolder,
+                    "Cairo Desktop Error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) RestartCairo();
             }
-            catch
-            {
-                // If this fails we're probably up the creek. Abandon ship!
-                ExitCairo();
-            }
-
-            e.Handled = true;
+            finally { _errorVisible = false; }
         }
 
 
@@ -211,32 +287,39 @@ namespace CairoDesktop
 
         public void RestartCairo()
         {
-            try
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(RestartCairo)); return; }
+            if (_restarting) return;
+            if (IsShuttingDown) return;
+            _restarting = true;
+            bool launched = LifecycleRecovery.Current?.TryRestart(recovery =>
             {
-                // run the program again
-                Process current = new Process();
-                current.StartInfo.FileName = AppDomain.CurrentDomain.BaseDirectory + "CairoDesktop.exe";
-                current.StartInfo.Arguments = "/restart=true";
-                current.Start();
-
-                // close this instance
-                ExitCairo();
-            }
-            catch
-            { }
+                using var process = Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CairoDesktop.exe")) {
+                    Arguments = "/restart=true" + (recovery ? " /recovery=true" : "") + (_options?.CurrentValue.NoShell == true ? " /noshell=true" : ""),
+                    UseShellExecute = false
+                });
+                return process != null;
+            }) == true;
+            if (launched) ExitCairo();
+            else { _restarting = false; ShowRecovery(); }
         }
 
         public void ExitCairo()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(ExitCairo));
+                return;
+            }
+            if (IsShuttingDown) return;
             IsShuttingDown = true;
-            Host.Services.GetService<ShellManagerService>()?.ShellManager.AppBarManager.SignalGracefulShutdown();
-
-            Dispatcher.Invoke(Shutdown, DispatcherPriority.Normal);
+            try { Host?.Services.GetService<ShellManagerService>()?.ShellManager.AppBarManager.SignalGracefulShutdown(); }
+            finally { Shutdown(); }
         }
 
         public void Dispatch(Action action)
         {
-            Dispatcher.BeginInvoke(action);
+            if (!IsShuttingDown)
+                Dispatcher.BeginInvoke(new Action(() => { if (!IsShuttingDown) action(); }));
         }
         
         public bool IsShuttingDown { get; private set; }
@@ -245,9 +328,9 @@ namespace CairoDesktop
 
         public static Version ProductVersion => (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
 
-        public static string CairoApplicationDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop");
+        public static string CairoApplicationDataFolder => ApplicationIdentity.Profile.LocalDirectory;
 
-        public static string LogsFolder => Path.Combine(CairoApplicationDataFolder, "Logs");
+        public static string LogsFolder => ApplicationIdentity.Profile.LogsDirectory;
 
         public string AppVersion { get; }
 

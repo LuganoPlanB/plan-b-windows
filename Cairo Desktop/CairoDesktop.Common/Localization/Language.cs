@@ -10,6 +10,7 @@ namespace CairoDesktop.Common.Localization
             { "sPlacesMenu", "Places" },
             { "sCairoMenu_AboutCairo", "About Cairo" },
             { "sCairoMenu_CheckForUpdates", "Check for updates" },
+            { "sSettings_UpdatesUnavailable", "Updates are unavailable in this development build." },
             { "sCairoMenu_CairoSettings", "Cairo Settings" },
             { "sCairoMenu_WindowsControlPanel", "Windows Control Panel" },
             { "sCairoMenu_WindowsSettings", "Windows Settings" },

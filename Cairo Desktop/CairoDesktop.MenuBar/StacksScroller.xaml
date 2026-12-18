@@ -3,7 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common"
              xmlns:common="clr-namespace:CairoDesktop.Common;assembly=CairoDesktop.Common"
-             Loaded="StacksScroller_OnLoaded">
+             Loaded="StacksScroller_OnLoaded"
+             Unloaded="StacksScroller_OnUnloaded"
+             DataContextChanged="StacksScroller_OnDataContextChanged">
     <Grid>
         <ListView x:Name="Scroller"
                   FocusManager.IsFocusScope="True"

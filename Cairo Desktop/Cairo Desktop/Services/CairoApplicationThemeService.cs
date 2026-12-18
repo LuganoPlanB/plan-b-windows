@@ -50,7 +50,7 @@ namespace CairoDesktop.Services
         {
             SetTheme(THEME_DEFAULT);
 
-            if (_settings.Theme != THEME_DEFAULT)
+            if (LifecycleRecovery.Current?.IsRecovery != true && _settings.Theme != THEME_DEFAULT)
             {
                 SetTheme(_settings.Theme);
             }
@@ -60,6 +60,7 @@ namespace CairoDesktop.Services
 
         public void SetTheme(string theme)
         {
+            if (LifecycleRecovery.Current?.IsRecovery == true && theme != THEME_DEFAULT) return;
             string themeFilePath = "";
 
             if (theme == THEME_DEFAULT)
@@ -87,14 +88,23 @@ namespace CairoDesktop.Services
 
             try
             {
-                CairoApplication.Current.Resources.MergedDictionaries.Add(new ResourceDictionary
+                ResourceDictionary dictionary;
+                if (theme == THEME_DEFAULT)
+                    dictionary = new ResourceDictionary { Source = new Uri(themeFilePath, UriKind.RelativeOrAbsolute) };
+                else
                 {
-                    Source = new Uri(themeFilePath, UriKind.RelativeOrAbsolute)
-                });
+                    // Own the stream even when the XAML parser fails. ResourceDictionary.Source
+                    // can retain its URI stream after malformed custom XAML throws.
+                    using var stream = File.OpenRead(themeFilePath);
+                    dictionary = (ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream,
+                        new System.Windows.Markup.ParserContext { BaseUri = new Uri(Path.GetFullPath(themeFilePath)) });
+                }
+                CairoApplication.Current.Resources.MergedDictionaries.Add(dictionary);
                 CheckForDynamicColor();
             }
             catch (Exception e)
             {
+                LifecycleRecovery.Current?.RequireRecovery("theme load failed: " + theme);
                 ShellLogger.Error($"ThemeService: Unable to load theme {theme}: {e.Message}");
             }
         }
@@ -128,6 +138,7 @@ namespace CairoDesktop.Services
         /// <param name="e">Additional arguments passed by the event</param>
         private void RegistryChangedEvent(object sender, EventArrivedEventArgs e)
         {
+            if (_isDisposed || CairoApplication.Current?.IsShuttingDown == true) return;
             this.SetThemeFromSettings();
         }
 

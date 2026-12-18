@@ -32,7 +32,11 @@ namespace CairoDesktop.MenuBar
         public MenuItem ParentMenuItem;
         internal ICommandService _commandService;
         
-        private bool isLoaded;
+        private FolderView folderView;
+        private ShellFolder stateFolder;
+        private object savedSelection;
+        private double savedOffset;
+        private int bindingVersion;
         private Icon LastIconSelected;
         private Dictionary<uint, string> ContextMenuCommandUIDs = new Dictionary<uint, string>();
 
@@ -73,25 +77,59 @@ namespace CairoDesktop.MenuBar
 
         private void StacksScroller_OnLoaded(object sender, RoutedEventArgs e)
         {
-            if (!isLoaded)
+            Scroller.SetBinding(WidthProperty, new Binding("PopupWidth") { Source = ParentContainer });
+            BindFolder();
+            if (Settings.Instance.EnableDynamicDesktop && Settings.Instance.FoldersOpenDesktopOverlay &&
+                Settings.Instance.EnableDesktop && !GroupPolicyHelper.NoDesktop)
+                OpenButton.ToolTip = new ToolTip { Content = DisplayString.sStacks_OpenOnDesktop };
+        }
+
+        private void StacksScroller_OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (IsLoaded) BindFolder();
+            else if (!ReferenceEquals(e.NewValue, stateFolder))
             {
-                Binding widthBinding = new Binding("PopupWidth");
-                widthBinding.Source = ParentContainer;
-                Scroller.SetBinding(WidthProperty, widthBinding);
-
-                if (DataContext is ShellFolder folder)
-                {
-                    Scroller.ItemsSource = new FolderView(folder).DisplayItems;
-                }
-
-                if (Settings.Instance.EnableDynamicDesktop && Settings.Instance.FoldersOpenDesktopOverlay &&
-                    Settings.Instance.EnableDesktop && !GroupPolicyHelper.NoDesktop)
-                {
-                    OpenButton.ToolTip = new ToolTip { Content = DisplayString.sStacks_OpenOnDesktop };
-                }
-
-                isLoaded = true;
+                ReleaseFolder();
+                stateFolder = null;
+                savedSelection = null;
+                savedOffset = 0;
             }
+        }
+
+        private void StacksScroller_OnUnloaded(object sender, RoutedEventArgs e) { ReleaseFolder(); }
+
+        private void ReleaseFolder()
+        {
+            bindingVersion++;
+            if (folderView == null) return;
+            savedSelection = Scroller.SelectedItem;
+            savedOffset = FindScroller()?.HorizontalOffset ?? 0;
+            folderView.Dispose();
+            folderView = null;
+            Scroller.ItemsSource = null;
+            LastIconSelected = null;
+        }
+
+        private ScrollViewer FindScroller()
+        {
+            return VisualTreeHelper.GetChildrenCount(Scroller) > 0 ? VisualTreeHelper.GetChild(Scroller, 0) as ScrollViewer : null;
+        }
+
+        private void BindFolder()
+        {
+            ReleaseFolder();
+            if (!(DataContext is ShellFolder folder)) { stateFolder = null; savedSelection = null; savedOffset = 0; return; }
+            if (!ReferenceEquals(stateFolder, folder)) { savedSelection = null; savedOffset = 0; }
+            stateFolder = folder;
+            var next = new FolderView(folder);
+            folderView = next;
+            Scroller.ItemsSource = next.DisplayItems;
+            if (savedSelection != null && Scroller.Items.Contains(savedSelection)) Scroller.SelectedItem = savedSelection;
+            int version = ++bindingVersion;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (IsLoaded && version == bindingVersion && ReferenceEquals(folderView, next)) FindScroller()?.ScrollToHorizontalOffset(savedOffset);
+            }));
         }
 
         private void Close()

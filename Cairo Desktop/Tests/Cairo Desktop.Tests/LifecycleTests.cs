@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.Hosting;
+using System.Reflection;
+using System.IO;
+using CairoDesktop.Common;
+using CairoDesktop.Services;
+using CairoDesktop.Infrastructure.Services;
+using CairoDesktop.Application.Interfaces;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace CairoDesktop.Tests
+{
+    [CollectionDefinition("Lifecycle", DisableParallelization = true)]
+    public class LifecycleCollection { }
+
+    [Collection("Lifecycle")]
+    public class LifecycleTests
+    {
+        private sealed class Host : IHost, IServiceProvider, IExtensionService
+        {
+            public readonly List<string> Calls = new List<string>();
+            public int Owner;
+            public int DisposeThread;
+            public IServiceProvider Services => this;
+            public object GetService(Type type) => type == typeof(IExtensionService) ? this : null;
+            public Task StartAsync(CancellationToken token = default) => Task.CompletedTask;
+            public async Task StopAsync(CancellationToken token = default)
+            {
+                Calls.Add("host stop");
+                await Dispatcher.Yield();
+                Calls.Add("host settled");
+            }
+            public void Dispose() { DisposeThread = Environment.CurrentManagedThreadId; Calls.Add("dispose"); }
+            public void Start() { }
+            public void Stop() => Calls.Add("extensions");
+        }
+
+        private sealed class ApplicationProbe : CairoApplication
+        {
+            public ApplicationProbe(Host host, LifecycleShutdown shutdown, Action terminate)
+                : base(host, shutdown, () => host.Calls.Add("flush"), () => host.Calls.Add("restore"), terminate) { }
+            public void Session(SessionEndingCancelEventArgs args) => base.OnSessionEnding(args);
+            public void ExitNow(ExitEventArgs args) => base.OnExit(args);
+            protected override void OnStartup(StartupEventArgs args) { }
+        }
+
+        [Fact]
+        public void RealApplicationCancellationAndFinalExitRespectDispatcherAndServiceLifetime()
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                ApplicationProbe app = null;
+                try
+                {
+                    var host = new Host { Owner = Environment.CurrentManagedThreadId };
+                    var deadline = new Deadline();
+                    int armed = 0;
+                    int killed = 0;
+                    var shutdown = new LifecycleShutdown(_ => { armed++; return deadline; }, _ => { }, () => killed++);
+                    app = new ApplicationProbe(host, shutdown, () => killed++);
+                    app.SessionEnding += (_, args) => args.Cancel = true;
+                    var session = (SessionEndingCancelEventArgs)Activator.CreateInstance(typeof(SessionEndingCancelEventArgs),
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+                        new object[] { ReasonSessionEnding.Logoff }, null);
+                    app.Session(session);
+                    Assert.True(session.Cancel);
+                    Assert.False(app.IsShuttingDown);
+                    Assert.Equal(0, armed);
+                    Assert.Empty(host.Calls);
+                    string themeDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        LifecycleRecovery.Current = new LifecycleRecovery(themeDirectory, () => DateTime.UtcNow);
+                        string valid = Path.Combine(themeDirectory, "valid");
+                        File.WriteAllText(Path.Combine(themeDirectory, "child.xaml"),
+                            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><SolidColorBrush x:Key=\"HostedRelativeBrush\" Color=\"Red\"/></ResourceDictionary>");
+                        File.WriteAllText(valid + ".xaml",
+                            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><ResourceDictionary.MergedDictionaries><ResourceDictionary Source=\"child.xaml\"/></ResourceDictionary.MergedDictionaries></ResourceDictionary>");
+                        string broken = Path.Combine(themeDirectory, "broken");
+                        File.WriteAllText(broken + ".xaml", "<ResourceDictionary malformed");
+                        using var themes = new CairoApplicationThemeService(NullLogger<CairoApplicationThemeService>.Instance, new Settings());
+                        themes.SetTheme(valid);
+                        Assert.False(LifecycleRecovery.Current.IsRecovery);
+                        Assert.Equal(System.Windows.Media.Colors.Red,
+                            ((System.Windows.Media.SolidColorBrush)app.Resources["HostedRelativeBrush"]).Color);
+                        themes.SetTheme(broken);
+                        Assert.True(LifecycleRecovery.Current.IsRecovery);
+                        using (var released = File.Open(broken + ".xaml", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                            Assert.True(released.CanWrite);
+                        int dictionaries = app.Resources.MergedDictionaries.Count;
+                        int records = File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length;
+                        themes.SetTheme(valid); // A valid load must also be bypassed in recovery.
+                        Assert.Equal(dictionaries, app.Resources.MergedDictionaries.Count);
+                        Assert.Equal(records, File.ReadAllLines(Path.Combine(themeDirectory, "lifecycle.jsonl")).Length);
+                        Assert.Contains("theme load failed", File.ReadAllText(Path.Combine(themeDirectory, "lifecycle.jsonl")));
+                    }
+                    finally { app.Resources.MergedDictionaries.Clear(); LifecycleRecovery.Current = null; Directory.Delete(themeDirectory, true); }
+                    app.Exit += (_, _) => host.Calls.Add("exit callbacks");
+                    bool lateCallback = false;
+                    app.Dispatch(() => lateCallback = true);
+                    var exit = (ExitEventArgs)Activator.CreateInstance(typeof(ExitEventArgs),
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new object[] { 0 }, null);
+                    app.ExitNow(exit);
+                    app.ExitNow(exit);
+                    Assert.Equal(new[] { "exit callbacks", "flush", "restore", "extensions", "host stop", "host settled", "dispose" }, host.Calls);
+                    Assert.False(lateCallback);
+                    Assert.Equal(host.Owner, host.DisposeThread);
+                    Assert.Equal(1, armed);
+                    Assert.True(deadline.Disarmed);
+                    Assert.Equal(0, killed);
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { app?.Shutdown(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+            Assert.Null(failure);
+        }
+
+        private sealed class App : ICairoApplication
+        {
+            public List<IMenuItem> CairoMenu { get; } = new List<IMenuItem>();
+            public List<IShellExtension> Extensions { get; } = new List<IShellExtension>();
+            public List<IMenuBarExtension> MenuBarExtensions { get; } = new List<IMenuBarExtension>();
+            public List<IMenuItem> Places { get; } = new List<IMenuItem>();
+            public string AppVersion => "test";
+            public bool IsShuttingDown => false;
+            public void ExitCairo() { }
+            public void RestartCairo() { }
+            public int Run() => 0;
+            public void Dispatch(Action action) => action();
+        }
+
+        private sealed class Extension : IShellExtension
+        {
+            public bool FailStart;
+            public bool FailStop;
+            public int Stops;
+            public void Start() { if (FailStart) throw new Exception("start"); }
+            public void Stop() { Stops++; if (FailStop) throw new Exception("stop"); }
+        }
+
+        [Fact]
+        public void PartialInitializationAndFailingExtensionDoNotSkipOtherExtensions()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+            LifecycleRecovery.Current = new LifecycleRecovery(directory, () => DateTime.UtcNow);
+            var app = new App();
+            var first = new Extension { FailStart = true, FailStop = true };
+            var second = new Extension();
+            var service = new ExtensionService(app, NullLogger<ExtensionService>.Instance, new[] { first, second });
+            service.Start();
+            Assert.True(LifecycleRecovery.Current.IsRecovery);
+            Assert.Single(app.Extensions);
+            service.Stop();
+            service.Stop();
+            service.Start();
+            Assert.Empty(app.Extensions);
+            Assert.Equal(1, first.Stops);
+            Assert.Equal(1, second.Stops);
+            }
+            finally { LifecycleRecovery.Current = null; Directory.Delete(directory, true); }
+        }
+        private sealed class Deadline : IDisposable
+        {
+            public bool Disarmed;
+            public void Dispose() => Disarmed = true;
+        }
+
+        [Fact]
+        public void OverlappingExitCannotDisposeWhileStopIsHeld()
+        {
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            int stops = 0;
+            int disposals = 0;
+            bool released = false;
+            var shutdown = new LifecycleShutdown(_ => new Deadline(), _ => { }, () => { });
+            var first = Task.Run(() => shutdown.Stop(("stop", () =>
+            {
+                Interlocked.Increment(ref stops);
+                entered.Set();
+                released = release.Wait(TimeSpan.FromSeconds(5));
+            }), ("dispose", () => Interlocked.Increment(ref disposals))));
+            try
+            {
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+                shutdown.Stop(("dispose", () => Interlocked.Increment(ref disposals)));
+                Assert.Equal(0, Volatile.Read(ref disposals));
+            }
+            finally
+            {
+                release.Set();
+                Assert.True(first.Wait(TimeSpan.FromSeconds(5)));
+            }
+            Assert.True(released);
+            Assert.Equal(1, stops);
+            Assert.Equal(1, disposals);
+        }
+
+        [Fact]
+        public void ReentryAndRepeatedExitStopAndDisposeExactlyOnceInOrder()
+        {
+            var observed = new List<string>();
+            var deadline = new Deadline();
+            Action expire = null;
+            var shutdown = new LifecycleShutdown(callback => { expire = callback; return deadline; }, _ => { },
+                () => observed.Add("terminate"));
+            shutdown.Stop(
+                ("flush", () => observed.Add("flush")),
+                ("restore", () => observed.Add("restore")),
+                ("stop", () => { observed.Add("stop"); shutdown.Stop(("nested", () => observed.Add("nested"))); }),
+                ("dispose", () => observed.Add("dispose")));
+            shutdown.Stop(("again", () => observed.Add("again")));
+            expire(); // A queued timer callback after disarming is harmless.
+            Assert.True(deadline.Disarmed);
+            Assert.Equal(new[] { "flush", "restore", "stop", "dispose" }, observed);
+        }
+
+        [Fact]
+        public void FailingStageAndDiagnosticsDoNotSkipRemainingCleanup()
+        {
+            int disposals = 0;
+            var deadline = new Deadline();
+            var shutdown = new LifecycleShutdown(_ => deadline, _ => throw new Exception("logger"), () => { });
+            shutdown.Stop(("extension", () => throw new Exception("extension")), ("dispose", () => disposals++));
+            Assert.Equal(1, disposals);
+            Assert.True(deadline.Disarmed);
+        }
+
+        [Fact]
+        public void DeadlineEscalatesWhileCallbackIsActiveWithoutConcurrentDisposal()
+        {
+            Action expire = null;
+            bool active = false;
+            int terminations = 0;
+            int disposals = 0;
+            bool activeAtTermination = false;
+            int disposalsAtTermination = -1;
+            var shutdown = new LifecycleShutdown(callback => { expire = callback; return new Deadline(); }, _ => { }, () =>
+            {
+                activeAtTermination = active;
+                disposalsAtTermination = disposals;
+                terminations++;
+            });
+            shutdown.Stop(("slow extension", () => { active = true; expire(); active = false; }),
+                ("dispose", () => disposals++));
+            expire();
+            Assert.Equal(1, terminations);
+            Assert.True(activeAtTermination);
+            Assert.Equal(0, disposalsAtTermination);
+            Assert.Equal(1, disposals);
+        }
+    }
+}
