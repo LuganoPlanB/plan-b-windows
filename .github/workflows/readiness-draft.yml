@@ -36,7 +36,7 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 69add81c16fb00b9864c7eff6993a4887b454a73') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
@@ -77,7 +77,7 @@ jobs:
           $head = git rev-parse HEAD
           if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
           $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
-          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 69add81c16fb00b9864c7eff6993a4887b454a73') { throw 'Unexpected PR parent' }
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
           $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
           if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
           $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
@@ -92,6 +92,58 @@ jobs:
           global-json-file: global.json
       - name: Build AMD64 and verify .NET 10 tests
         run: ./build.ps1 -Target Verify
+      - name: Render an off-screen WPF list bound to production FolderView
+        run: pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftFolderView.ps1
+      - name: Validate virtual Control Panel name ordering and zero timestamp reads
+        run: pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftVirtual.ps1
+      - name: Check date handling and view lifetime on two dedicated STA threads
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = 'artifacts/build/x64/bin/Cairo Desktop/release_net10.0-windows_win-x64'
+          $common = (Get-FileHash -LiteralPath (Join-Path $bin 'CairoDesktop.Common.dll')).Hash
+          foreach ($probe in 'Timestamps','Lifetime') {
+            $out = "artifacts/check-$probe"
+            $report = Join-Path $out ($probe.ToLowerInvariant() + '.json')
+            try {
+              & pwsh -NoProfile -NonInteractive -STA -File "./.github/scripts/Test-Draft$probe.ps1" -Bin $bin -Out $out
+              if ($LASTEXITCODE) {throw "Failed $probe on the current AMD64 build"}
+              $data=Get-Content -Raw -LiteralPath $report|ConvertFrom-Json
+              if (!$data.passed -or $data.arch -ne 'X64' -or $data.common -cne $common -or $data.runtime -notlike '10.*') {
+                throw 'Wrong runtime, assembly or failed edge checks'
+              }
+              if ($probe -eq 'Timestamps') {
+                if ($data.cases.Count -ne 10 -or @($data.cases | Where-Object { !$_.passed }).Count) {
+                  throw 'Incomplete timestamp checks'
+                }
+              } else {
+                $batch=@($data.cases|Where-Object mode -eq 'abandon16')
+                if (!$data.disposable -or $data.cases.Count -ne 6 -or $batch.Count -ne 1 -or
+                    $batch[0].retained -ne 0 -or $batch[0].shutdownRetained -ne 0 -or
+                    @($data.cases | Where-Object { !$_.success }).Count) { throw 'Incomplete lifetime checks' }
+              }
+            } finally {
+              if (Test-Path -LiteralPath $report) { Copy-Item -LiteralPath $report -Destination 'artifacts/draft-wpf/' }
+            }
+          }
+      - name: Exercise 240 seeded mutations across two live collection views
+        run: |
+          $bin = 'artifacts/build/x64/bin/Cairo Desktop/release_net10.0-windows_win-x64'
+          $out = 'artifacts/draft-mutations'
+          try {
+            & pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftMutations.ps1 -Bin $bin -Out $out
+            if ($LASTEXITCODE) { throw 'A folder mutation lost the expected order.' }
+            $data = Get-Content -LiteralPath (Join-Path $out 'stress.json') -Raw | ConvertFrom-Json
+            if (!$data.passed -or $data.seed -ne 530379 -or $data.steps -ne 240 -or $data.distinctWrapper -or
+                $data.checks -ne 534 -or $data.observed -ne 17566 -or $data.arch -ne 'x64' -or
+                $data.common -ne (Get-FileHash -LiteralPath (Join-Path $bin 'CairoDesktop.Common.dll')).Hash -or
+                $data.managed -ne (Get-FileHash -LiteralPath (Join-Path $bin 'ManagedShell.ShellFolders.dll')).Hash) {
+              throw 'Incomplete snapshot mutation test.'
+            }
+            Write-Host "Verified 534 projections and 17566 file positions on $($data.arch)."
+          } finally {
+            $evidence = Join-Path $out 'stress.json'
+            if (Test-Path -LiteralPath $evidence) { Copy-Item -LiteralPath $evidence -Destination 'artifacts/draft-wpf/mutations.json' }
+          }
       - name: Check release manifests and dummy provider without signing
         run: ./.github/scripts/Test-ReleaseManifest.ps1
       - name: Exercise package input contracts
@@ -100,6 +152,10 @@ jobs:
         run: |
           & 'C:/Program Files (x86)/NSIS/makensis.exe' /VERSION
           ./.github/scripts/Test-Package.ps1 -ArtifactsDirectory artifacts/package-checks -NsisPath 'C:/Program Files (x86)/NSIS/makensis.exe'
+      - name: Measure seeded AMD64 production refresh and check exact order
+        run: |
+          ./scripts/Measure-FolderView.ps1
+          if ((git status --porcelain --untracked-files=all) -or $LASTEXITCODE) {throw 'Build modified source'}
       - name: Preserve test, coverage and off-screen evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -107,6 +163,9 @@ jobs:
           name: windows-draft-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             artifacts/runs/**
+            artifacts/draft-wpf/**
+            artifacts/benchmarks/runs/*/*.json
+            artifacts/benchmarks/runs/*/*.log
             artifacts/package-checks/**/checks.json
             artifacts/package-input-checks/**/checks.json
             artifacts/release-manifest-checks/**/checks.json
@@ -116,5 +175,940 @@ jobs:
             artifacts/package-checks/**/runs/**/packages/*.log
             artifacts/package-checks/**/runs/**/packages/PackageFiles.nsh
             artifacts/package-checks/**/runs/**/command-*.log
+          if-no-files-found: error
+          retention-days: 7
+
+  recovery_create:
+    name: Startup and recovery at 100 percent on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed lifecycle candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Compile the isolated test extension against locked AMD64 inputs
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.RecoveryFixture/CairoDesktop.RecoveryFixture.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true --artifacts-path artifacts/recovery-fixture
+          if ($LASTEXITCODE) { throw 'Fixture compilation failed' }
+          $fixture=Join-Path $env:GITHUB_WORKSPACE 'artifacts/recovery-fixture/bin/CairoDesktop.RecoveryFixture/release_net10.0-windows_win-x64/CairoDesktop.RecoveryFixture.dll'
+          if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw 'Missing .NET 10 AMD64 recovery fixture' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Recovery fixture SHA256 $((Get-FileHash -LiteralPath $fixture).Hash)"
+          "CAIRO_RECOVERY_FIXTURE=$fixture" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create -RecoveryScenarios -AfterBin "$env:CAIRO_AFTER_BIN" -RecoveryFixture "$env:CAIRO_RECOVERY_FIXTURE"
+      - name: Record anonymous display path capacity for the recovery evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  recovery_verify:
+    name: Startup and recovery at 150 percent on ${{ matrix.image }}
+    needs: recovery_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed lifecycle candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Compile the isolated test extension against locked AMD64 inputs
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.RecoveryFixture/CairoDesktop.RecoveryFixture.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true --artifacts-path artifacts/recovery-fixture
+          if ($LASTEXITCODE) { throw 'Fixture compilation failed' }
+          $fixture=Join-Path $env:GITHUB_WORKSPACE 'artifacts/recovery-fixture/bin/CairoDesktop.RecoveryFixture/release_net10.0-windows_win-x64/CairoDesktop.RecoveryFixture.dll'
+          if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw 'Missing .NET 10 AMD64 recovery fixture' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Recovery fixture SHA256 $((Get-FileHash -LiteralPath $fixture).Hash)"
+          "CAIRO_RECOVERY_FIXTURE=$fixture" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify -RecoveryScenarios -AfterBin "$env:CAIRO_AFTER_BIN" -RecoveryFixture "$env:CAIRO_RECOVERY_FIXTURE"
+      - name: Record anonymous display path capacity for the recovery evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  installer_create:
+    name: Installer and recovery at 100 percent on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the unsigned AMD64 installer from reviewed sources
+        run: |
+          $ErrorActionPreference='Stop'
+          ./build.ps1 -Target Package -Profile x64 -ArtifactsDirectory artifacts/installer-input
+          $summaries = @(Get-ChildItem -LiteralPath 'artifacts/installer-input/runs' -Recurse -Filter summary.json)
+          if ($summaries.Count -ne 1) { throw 'Expected a single package run' }
+          $summary=Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
+          $file=$summary.package.installer
+          if (!$summary.succeeded -or $summary.package.profile -cne 'x64' -or
+              (Get-FileHash -LiteralPath $file).Hash -cne $summary.package.sha256) {throw 'Installer identity failed'}
+          if ((git status --porcelain --untracked-files=all) -or $LASTEXITCODE) {throw 'Build modified source'}
+          "CAIRO_INSTALLER=$file" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Installer SHA256 $($summary.package.sha256)"
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create -Installer "$env:CAIRO_INSTALLER"
+      - name: Validate installer scenario and desktop evidence
+        run: |
+          $desktopFiles=@(Get-ChildItem 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse)
+          if ($desktopFiles.Count -ne 1) {throw 'Expected one desktop capture'}
+          $desktop=Get-Content -Raw -LiteralPath $desktopFiles[0].FullName | ConvertFrom-Json
+          $installer=Get-Content -Raw -LiteralPath (Join-Path $desktopFiles[0].DirectoryName 'installer.json') | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $installer.installerHash -cne (Get-FileHash $env:CAIRO_INSTALLER).Hash -or $installer.status -cne 'passed' -or
+              !$installer.checks.Count -or @($installer.checks | Where-Object { !$_.passed }).Count -or $installer.captures.Count -lt 2) {throw 'Missing installer evidence'}
+          foreach ($shot in $installer.captures) {
+            if ((Get-FileHash (Join-Path $desktopFiles[0].DirectoryName $shot.path)).Hash -cne $shot.sha256) {throw 'Screenshot hash mismatch'}
+          }
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  installer_verify:
+    name: Installer and recovery at 150 percent on ${{ matrix.image }}
+    needs: installer_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the unsigned AMD64 installer from reviewed sources
+        run: |
+          $ErrorActionPreference='Stop'
+          ./build.ps1 -Target Package -Profile x64 -ArtifactsDirectory artifacts/installer-input
+          $summaries = @(Get-ChildItem -LiteralPath 'artifacts/installer-input/runs' -Recurse -Filter summary.json)
+          if ($summaries.Count -ne 1) { throw 'Expected a single package run' }
+          $summary=Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
+          $file=$summary.package.installer
+          if (!$summary.succeeded -or $summary.package.profile -cne 'x64' -or
+              (Get-FileHash -LiteralPath $file).Hash -cne $summary.package.sha256) {throw 'Installer identity failed'}
+          if ((git status --porcelain --untracked-files=all) -or $LASTEXITCODE) {throw 'Build modified source'}
+          "CAIRO_INSTALLER=$file" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Installer SHA256 $($summary.package.sha256)"
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify -Installer "$env:CAIRO_INSTALLER"
+      - name: Validate installer scenario and desktop evidence
+        run: |
+          $desktopFiles=@(Get-ChildItem 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse)
+          if ($desktopFiles.Count -ne 1) {throw 'Expected one desktop capture'}
+          $desktop=Get-Content -Raw -LiteralPath $desktopFiles[0].FullName | ConvertFrom-Json
+          $installer=Get-Content -Raw -LiteralPath (Join-Path $desktopFiles[0].DirectoryName 'installer.json') | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $installer.installerHash -cne (Get-FileHash $env:CAIRO_INSTALLER).Hash -or $installer.status -cne 'passed' -or
+              !$installer.checks.Count -or @($installer.checks | Where-Object { !$_.passed }).Count -or $installer.captures.Count -lt 2) {throw 'Missing installer evidence'}
+          foreach ($shot in $installer.captures) {
+            if ((Get-FileHash (Join-Path $desktopFiles[0].DirectoryName $shot.path)).Hash -cne $shot.sha256) {throw 'Screenshot hash mismatch'}
+          }
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  display_create:
+    name: Live DPI and Explorer at 100 percent on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed display candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create -DisplayTransitions -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the display evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: display-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  display_verify:
+    name: Live DPI and Explorer at 150 percent on ${{ matrix.image }}
+    needs: display_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed display candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify -DisplayTransitions -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the display evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: display-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  settings_create:
+    name: Settings and updater at 100 percent on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed settings candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Compile the component host against the reviewed AMD64 binaries
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" --artifacts-path artifacts/component-host
+          if ($LASTEXITCODE) { throw 'Component compilation failed' }
+          $hostPath=Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+          if (!(Test-Path -LiteralPath $hostPath -PathType Leaf)) { throw 'Missing .NET 10 AMD64 component host' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Component host SHA256 $((Get-FileHash -LiteralPath $hostPath).Hash)"
+          "CAIRO_COMPONENT_HOST=$hostPath" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create -SettingsUpdates -ComponentHost "$env:CAIRO_COMPONENT_HOST" -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the settings evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  settings_verify:
+    name: Settings and updater at 150 percent on ${{ matrix.image }}
+    needs: settings_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed settings candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftCandidate.ps1
+      - name: Compile the component host against the reviewed AMD64 binaries
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" --artifacts-path artifacts/component-host
+          if ($LASTEXITCODE) { throw 'Component compilation failed' }
+          $hostPath=Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+          if (!(Test-Path -LiteralPath $hostPath -PathType Leaf)) { throw 'Missing .NET 10 AMD64 component host' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Component host SHA256 $((Get-FileHash -LiteralPath $hostPath).Hash)"
+          "CAIRO_COMPONENT_HOST=$hostPath" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify -SettingsUpdates -ComponentHost "$env:CAIRO_COMPONENT_HOST" -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the settings evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  components_create:
+    name: Desktop icons and stacks at 100 percent on ${{ matrix.image }}
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed components candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftComponents.ps1
+      - name: Compile the component host against the reviewed AMD64 binaries
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" --artifacts-path artifacts/component-host
+          if ($LASTEXITCODE) { throw 'Component compilation failed' }
+          $hostPath=Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+          if (!(Test-Path -LiteralPath $hostPath -PathType Leaf)) { throw 'Missing .NET 10 AMD64 component host' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Component host SHA256 $((Get-FileHash -LiteralPath $hostPath).Hash)"
+          "CAIRO_COMPONENT_HOST=$hostPath" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale Low -Phase Create -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -ComponentLoadMode stable -IncludeCandidateCold -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the components evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: components-${{ matrix.image }}-create-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
+          if-no-files-found: error
+          retention-days: 7
+
+  components_verify:
+    name: Desktop icons and stacks at 150 percent on ${{ matrix.image }}
+    needs: components_create
+    if: github.repository == 'jaromil/cairoshell' && github.event.pull_request.draft && github.event.pull_request.number == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/readiness-windows-20261216' && github.base_ref == 'feat/sort-newest-first'
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022]
+    runs-on: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the checked-out head to the reviewed source inventory
+        env:
+          REQUESTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -cne $env:REQUESTED_HEAD) { throw 'Unreviewed checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -match '^parent [a-f0-9]{40}$' })
+          if ($LASTEXITCODE -or $parents.Count -ne 1 -or $parents[0] -cne 'parent 40e898dc0db4f1d81258bfec3841a802888641f6') { throw 'Unexpected PR parent' }
+          $listing = @(git -c core.quotepath=false ls-tree -r --full-tree HEAD | Where-Object { !$_.EndsWith("`t.github/workflows/readiness-draft.yml") })
+          if ($LASTEXITCODE -or !$listing.Count) { throw 'Cannot enumerate Git inputs' }
+          $listFile = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
+          [IO.File]::WriteAllText($listFile, ($listing -join "`n"), [Text.UTF8Encoding]::new($false))
+          $observed = git hash-object --no-filters -- $listFile
+          if ($LASTEXITCODE -or $observed -cne '711eb165a53b740d5cde6b07acc0d19d59a184ba') { throw 'Review the changed job inputs before testing' }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) { throw 'The source checkout must be pristine' }
+          "REVIEWED_HEAD=$head" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run all hosted safety checks before desktop operations
+        run: ./.github/scripts/Test-HostedDesktop.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP ('checks-'+[guid]::NewGuid().ToString('N')))
+      - name: Identify any runner overlays without taking pictures or choosing dialog responses
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./.github/scripts/Test-DraftObstruction.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build the reviewed components candidate with locked .NET 10 dependencies
+        run: ./.github/scripts/Build-DraftComponents.ps1
+      - name: Compile the component host against the reviewed AMD64 binaries
+        run: |
+          $ErrorActionPreference='Stop'
+          $project='Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj'
+          & dotnet build $project -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" --artifacts-path artifacts/component-host
+          if ($LASTEXITCODE) { throw 'Component compilation failed' }
+          $hostPath=Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+          if (!(Test-Path -LiteralPath $hostPath -PathType Leaf)) { throw 'Missing .NET 10 AMD64 component host' }
+          $dirty=& git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -or $dirty) {throw 'Build modified inputs'}
+          Write-Host "Component host SHA256 $((Get-FileHash -LiteralPath $hostPath).Hash)"
+          "CAIRO_COMPONENT_HOST=$hostPath" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the disposable desktop and capture evidence
+        run: >-
+          pwsh -NoProfile -NonInteractive -STA -File ./scripts/HostedDesktop.ps1
+          -TrustedRepository jaromil/cairoshell -ReviewedHeadSha "$env:REVIEWED_HEAD"
+          -ApprovedPullRequest 1 -ApprovedHeadRef ci/readiness-windows-20261216 -ApprovedBaseRef feat/sort-newest-first
+          -ReviewedSystemTest -Scale High -Phase Verify -ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -ComponentLoadMode stable -IncludeCandidateCold -AfterBin "$env:CAIRO_AFTER_BIN"
+      - name: Record anonymous display path capacity for the components evidence
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-ChildItem -LiteralPath 'artifacts/hosted-desktop' -Filter metadata.json -File -Recurse
+          if (@($result).Count -ne 1) { throw 'Missing desktop observation.' }
+          $desktop = Get-Content -LiteralPath $result.FullName -Raw | ConvertFrom-Json
+          if ($desktop.status -cne 'passed' -or $desktop.source.head -cne $env:REVIEWED_HEAD -or
+              $desktop.source.run -ne $env:GITHUB_RUN_ID -or $desktop.source.job -ne $env:GITHUB_JOB -or
+              $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Unverified desktop receipt.' }
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class DisplayObservation {
+              [DllImport("user32.dll")]
+              public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+          }
+          '@
+          $observations = @(foreach ($flag in 1,2) {
+            [uint32]$paths=0
+            [uint32]$modes=0
+            $status = [DisplayObservation]::GetDisplayConfigBufferSizes($flag,[ref]$paths,[ref]$modes)
+            @{flag=$flag;result=$status;pathCapacity=$paths;modeCapacity=$modes}
+          })
+          $proof = @{head=$env:REVIEWED_HEAD;job=$env:GITHUB_JOB;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;monitors=$desktop.captureObservation.monitors;capacities=$observations}
+          $proof | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'artifacts/hosted-desktop/display-capacity.json'
+          Write-Host "Display path buffer estimates $($observations | ConvertTo-Json -Depth 3 -Compress)"
+      - name: Retain the hosted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: components-${{ matrix.image }}-verify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/hosted-desktop/**
           if-no-files-found: error
           retention-days: 7
