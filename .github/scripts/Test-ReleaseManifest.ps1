@@ -1,0 +1,102 @@
+#requires -Version 7.0
+param([string]$ArtifactsDirectory = 'artifacts/release-manifest-checks')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+Import-Module (Join-Path $root 'scripts/ReleaseManifest.psm1') -Force
+$run = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) ([Guid]::NewGuid().ToString('N'))
+$publish = Join-Path $run 'publish'; $output = Join-Path $run 'packages'
+New-Item -ItemType Directory -Force $publish, $output | Out-Null
+$checks = @()
+function Check([string]$Name, [scriptblock]$Action) {
+    & $Action
+    $script:checks += @{name=$Name;passed=$true;observedAt=[DateTime]::UtcNow.ToString('o')}
+}
+function Reject([string]$Name, [scriptblock]$Action, [string]$Expected) {
+    $caught = $null
+    try { & $Action } catch { $caught = $_ }
+    if (!$caught -or $caught.Exception.Message -notlike $Expected) { throw "Expected rejection $Name ($Expected), got $caught" }
+    $script:checks += @{name=$Name;passed=$true;expectedRejection=$true;observedAt=[DateTime]::UtcNow.ToString('o')}
+}
+try {
+    Set-Content (Join-Path $publish 'CairoDesktop.exe') 'fixture apphost'
+    Set-Content (Join-Path $publish 'coreclr.dll') 'fixture runtime native'
+    Set-Content (Join-Path $publish 'CairoDesktop.runtimeconfig.json') '{"runtimeOptions":{"tfm":"net10.0","includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.5"}]}}'
+    $deps = @{runtimeTarget=@{name='net10.0/win-x64'};targets=@{'net10.0/win-x64'=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{native=@{'runtimes/win-x64/native/coreclr.dll'=@{}}}}};libraries=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{type='runtimepack';sha512='fixture-package-hash'}}}
+    $deps | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $publish 'CairoDesktop.deps.json')
+    $installer = Join-Path $output 'fixture.exe'; Set-Content $installer 'fixture installer, never signed'
+    $inputs = @(Get-ChildItem $publish -File | ForEach-Object { @{path=$_.Name;sha256=(Get-FileHash $_.FullName).Hash;architecture=$(if ($_.Extension -in @('.dll','.exe')) {'AMD64'} else {$null})} })
+    $source = @{revision=('a' * 40);dirty=$false;files=@(@{path='fixture';sha256=('b'*64)})}
+    $packageRoot = Join-Path $run 'nuget'
+    $pack = Join-Path $packageRoot 'microsoft.netcore.app.runtime.win-x64/10.0.5'
+    New-Item -ItemType Directory -Force $pack | Out-Null
+    Set-Content (Join-Path $pack 'microsoft.netcore.app.runtime.win-x64.nuspec') '<package><metadata><license type="expression">MIT</license><repository url="https://github.com/dotnet/dotnet" commit="fixture" /></metadata></package>'
+    $tools = @{sdk='10.0.401';nsis='3.10';nsisSha256=('c'*64);packageRoot=$packageRoot}
+    Check 'generate clean fixture and verify all checksums' { $null = New-ReleaseManifest $publish $output $installer $inputs $source $tools }
+    Check 'runtime native maps to versioned MIT package and digest' {
+        $manifest = Get-Content (Join-Path $output 'release-manifest.json') -Raw | ConvertFrom-Json
+        $native = @($manifest.files | Where-Object path -eq 'coreclr.dll')[0]
+        if ($native.origins[0] -ne 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5' -or !$native.sha256) { throw 'Missing runtime origin' }
+        $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
+        if ($sbom.components[0].licenses[0].expression -ne 'MIT') { throw 'Missing runtime license' }
+    }
+    Check 'fixture accurately unsigned' {
+        $manifest = Get-Content (Join-Path $output 'release-manifest.json') -Raw | ConvertFrom-Json
+        if ($manifest.signing.status -ne 'unsigned' -or $manifest.publicReleaseAllowed) { throw 'Incorrect release label' }
+    }
+    $original = [IO.File]::ReadAllBytes($installer)
+    Set-Content $installer 'changed'
+    Reject 'changed installer rejected' { Assert-ReleaseManifest $output $publish } '*checksum mismatch*'
+    [IO.File]::WriteAllBytes($installer, $original)
+    $file = Join-Path $publish 'coreclr.dll'; $original = [IO.File]::ReadAllBytes($file)
+    Set-Content $file 'changed native'
+    Reject 'changed native rejected' { Assert-ReleaseManifest $output $publish } '*input mismatch*'
+    [IO.File]::WriteAllBytes($file, $original)
+    $sumsPath = Join-Path $output 'SHA256SUMS'
+    $savedSums = [IO.File]::ReadAllBytes($sumsPath)
+    $lines = @(Get-Content $sumsPath)
+    @($lines[0], $lines[0], $lines[0]) | Set-Content $sumsPath
+    Reject 'duplicate checksum entries rejected' { Assert-ReleaseManifest $output $publish } '*checksum inventory mismatch*'
+    [IO.File]::WriteAllBytes($sumsPath, $savedSums)
+    $extra = Join-Path $publish 'unrecorded.txt'; Set-Content $extra 'unrecorded'
+    Reject 'extra staged input rejected' { Assert-ReleaseManifest $output $publish } '*input inventory mismatch*'
+    Remove-Item -LiteralPath $extra
+    $native = Join-Path $publish 'coreclr.dll'; $savedNative = [IO.File]::ReadAllBytes($native)
+    Remove-Item -LiteralPath $native
+    Reject 'missing staged input rejected' { Assert-ReleaseManifest $output $publish } '*input inventory mismatch*'
+    [IO.File]::WriteAllBytes($native, $savedNative)
+    $manifestPath = Join-Path $output 'release-manifest.json'
+    $savedManifest = [IO.File]::ReadAllBytes($manifestPath)
+    foreach ($scenario in @('duplicate-input', 'installer-hash')) {
+        $changed = Get-Content $manifestPath -Raw | ConvertFrom-Json
+        if ($scenario -eq 'duplicate-input') { $changed.files += $changed.files[0] }
+        else { $changed.installer.sha256 = '0' * 64 }
+        $changed | ConvertTo-Json -Depth 30 | Set-Content $manifestPath
+        @(Get-Content $sumsPath | ForEach-Object { if ($_ -match '  release-manifest.json$') { "$((Get-FileHash $manifestPath).Hash.ToLowerInvariant())  release-manifest.json" } else { $_ } }) | Set-Content $sumsPath
+        $expected = if ($scenario -eq 'duplicate-input') {'*input inventory mismatch*'} else {'*Installer manifest hash mismatch*'}
+        Reject "$scenario rejected" { Assert-ReleaseManifest $output $publish } $expected
+        [IO.File]::WriteAllBytes($manifestPath, $savedManifest)
+        [IO.File]::WriteAllBytes($sumsPath, $savedSums)
+    }
+    $file = Join-Path $output 'sbom.cdx.json'; $original = [IO.File]::ReadAllBytes($file)
+    Set-Content $file '{}'
+    Reject 'changed SBOM rejected' { Assert-ReleaseManifest $output $publish } '*checksum mismatch*'
+    [IO.File]::WriteAllBytes($file, $original)
+    Reject 'missing tool provenance rejected' { New-ReleaseManifest $publish $output $installer $inputs $source @{} } '*Missing release provenance*'
+    $missingMetadata = $tools.Clone(); $missingMetadata.packageRoot = Join-Path $run 'absent-packages'
+    Reject 'missing runtime license metadata rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $missingMetadata } '*Missing runtime pack license metadata*'
+    $unknown = @($inputs) + @(@{path='unknown.dll';sha256=('d'*64);architecture='AMD64'})
+    Reject 'unknown native origin rejected' { New-ReleaseManifest $publish $output $installer $unknown $source $tools } '*Missing native origin*'
+    Reject 'disabled WinSparkle rejected' { New-ReleaseManifest $publish $output $installer @(@{path='WinSparkle.dll'}) $source $tools } '*WinSparkle must not ship*'
+    Reject 'public release blocked even with dummy signature' { Assert-PublicRelease } '*Public release disabled*'
+    # Test-only ephemeral dummy provider. It signs fixture bytes, never packages.
+    $dummy = [Security.Cryptography.HMACSHA256]::new([byte[]](1..32))
+    try {
+        $fixture = [Text.Encoding]::UTF8.GetBytes('dummy signing fixture')
+        $signature = $dummy.ComputeHash($fixture)
+        Check 'dummy signing provider round trip' { if (![Linq.Enumerable]::SequenceEqual([byte[]]$signature, [byte[]]$dummy.ComputeHash($fixture))) { throw 'Dummy verification failed' } }
+        Check 'dummy provider rejects changed fixture' { if ([Linq.Enumerable]::SequenceEqual([byte[]]$signature, [byte[]]$dummy.ComputeHash([byte[]](1,2,3)))) { throw 'Dummy tamper accepted' } }
+    } finally { $dummy.Dispose() }
+} finally {
+    @{checks=$checks;passed=$checks.Count;observedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $run 'checks.json')
+}
+Write-Host "Release manifest contracts: $($checks.Count) passed. Evidence: $run/checks.json"

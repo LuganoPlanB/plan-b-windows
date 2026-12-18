@@ -1,0 +1,131 @@
+#requires -Version 7.0
+$ErrorActionPreference = 'Stop'
+
+function Get-ReleaseSource([string]$RepositoryRoot) {
+    $revision = (& git -C $RepositoryRoot rev-parse HEAD | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[a-f0-9]{40}$') { throw 'Cannot identify package source revision.' }
+    $paths = @(& git -C $RepositoryRoot -c core.quotepath=false ls-files --cached --others --exclude-standard)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory package source.' }
+    $inventory = @(foreach ($path in $paths | Sort-Object -Unique) {
+        $file = Join-Path $RepositoryRoot $path
+        if (Test-Path -LiteralPath $file -PathType Leaf) { @{ path = $path; sha256 = (Get-FileHash -LiteralPath $file).Hash } }
+    })
+    $status = @(& git -C $RepositoryRoot status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect source status.' }
+    @{ revision = $revision; dirty = $status.Count -gt 0; files = $inventory }
+}
+
+function New-ReleaseManifest {
+    param([string]$PublishDirectory, [string]$OutputDirectory, [string]$Installer,
+        [array]$Inputs, [hashtable]$Source, [hashtable]$Toolchain)
+    if (!$Inputs.Count -or !$Source.revision -or !$Toolchain.sdk -or !$Toolchain.nsisSha256) { throw 'Missing release provenance.' }
+    if (@($Inputs | Where-Object { $_.path -match '(^|[\\/])WinSparkle\.dll$' }).Count) { throw 'Disabled WinSparkle must not ship.' }
+    $depsPath = Join-Path $PublishDirectory 'CairoDesktop.deps.json'
+    $deps = Get-Content -LiteralPath $depsPath -Raw | ConvertFrom-Json -AsHashtable
+    $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'CairoDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($runtime.runtimeOptions.tfm -ne 'net10.0') { throw 'Manifest requires .NET 10.' }
+    $target = $deps.targets[$deps.runtimeTarget.name]
+    if (!$target) { throw 'Missing dependency runtime target.' }
+    $components = @(); $origins = @{}; $dependencies = @()
+    foreach ($key in $target.Keys | Sort-Object) {
+        $split = $key.LastIndexOf('/')
+        if ($split -lt 1) { throw "Invalid dependency identity: $key" }
+        $name = $key.Substring(0, $split); $version = $key.Substring($split + 1)
+        $library = $deps.libraries[$key]
+        if (!$library) { throw "Missing dependency provenance: $key" }
+        $isRuntime = $library.type -eq 'runtimepack' -or $name -like 'runtimepack.*'
+        $packageName = $name -replace '^runtimepack\.', ''
+        $component = @{ type = 'library'; name = $name; version = $version; 'bom-ref' = $key
+            properties = @(@{name='cairo:dependency-type';value=[string]$library.type}) }
+        if ($library.type -eq 'project') {
+            $component.externalReferences = @(@{ type='vcs'; url="https://github.com/jaromil/cairoshell/tree/$($Source.revision)" })
+        } else {
+            $component.purl = "pkg:nuget/$packageName@$version"
+            $component.externalReferences = @(@{type='distribution';url="https://api.nuget.org/v3-flatcontainer/$($packageName.ToLowerInvariant())/$version/$($packageName.ToLowerInvariant()).$version.nupkg"})
+            $nuspecPath = if ($Toolchain.packageRoot) { Join-Path $Toolchain.packageRoot "$($packageName.ToLowerInvariant())/$version/$($packageName.ToLowerInvariant()).nuspec" } else { $null }
+            if ($nuspecPath -and (Test-Path -LiteralPath $nuspecPath)) {
+                [xml]$nuspec = Get-Content -LiteralPath $nuspecPath -Raw
+                $license = $nuspec.package.metadata.license
+                if ($license.type -eq 'expression') { $component.licenses = @(@{expression=[string]$license.'#text'}) }
+                else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review package license file before public distribution'} }
+                $component.properties += @{name='cairo:nuspec-sha256';value=(Get-FileHash -LiteralPath $nuspecPath).Hash}
+                $repository = $nuspec.package.metadata.repository
+                if ($repository.url) { $component.externalReferences += @{type='vcs';url=[string]$repository.url;comment="commit $($repository.commit)"} }
+            } elseif ($isRuntime) { throw "Missing runtime pack license metadata: $packageName/$version" }
+            else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review NuGet license before public distribution'} }
+            if ($library.sha512) { $component.properties += @{name='cairo:nuget-content-hash';value=[string]$library.sha512} }
+        }
+        $components += $component
+        $requires = @(foreach ($dependency in $target[$key].dependencies.Keys) {
+            $resolved = @($target.Keys | Where-Object { $_ -like "$dependency/*" })
+            if ($resolved.Count -ne 1) { throw "Unresolved SBOM dependency: $dependency" }
+            $resolved[0]
+        })
+        $dependencies += @{ref=$key;dependsOn=$requires}
+        foreach ($kind in @('runtime', 'native', 'runtimeTargets', 'resources')) {
+            if (!$target[$key][$kind]) { continue }
+            foreach ($asset in $target[$key][$kind].Keys) {
+                $leaf = ($asset -split '[/\\]')[-1]
+                if (!$origins.ContainsKey($leaf)) { $origins[$leaf] = @() }
+                $origins[$leaf] += $key
+            }
+        }
+    }
+    $files = @(foreach ($item in $Inputs) {
+        $leaf = ($item.path -split '[/\\]')[-1]
+        $origin = @($origins[$leaf] | Where-Object { $_ } | Sort-Object -Unique)
+        if ($item.path -eq 'CairoDesktop.exe') { $origin = @("dotnet-sdk-apphost/$($Toolchain.sdk)") }
+        if ($item.architecture -eq 'AMD64' -and !$origin.Count) { throw "Missing native origin: $($item.path)" }
+        if (!$origin.Count) { $origin = @("source/$($Source.revision)") }
+        @{ path=$item.path; sha256=$item.sha256; architecture=$item.architecture; origins=$origin }
+    })
+    $manifest = [ordered]@{ schemaVersion=1; profile='x64'; framework='net10.0-windows'; runtime='win-x64'
+        label='Unsigned development package'; publicReleaseAllowed=$false; signing=@{status='unsigned';provider='none'}
+        source=$Source; toolchain=$Toolchain; runtimeConfiguration=$runtime; files=$files
+        installer=@{path=(Split-Path $Installer -Leaf);sha256=(Get-FileHash -LiteralPath $Installer).Hash}
+        generatedAt=[DateTime]::UtcNow.ToString('o') }
+    $manifest | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'release-manifest.json')
+    foreach ($file in $files) {
+        $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='cairo:origins';value=($file.origins -join ',')})}
+    }
+    @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='CairoShell Development';version=$Source.revision};tools=@{components=@(@{type='application';name='dotnet-sdk';version=$Toolchain.sdk},@{type='application';name='NSIS';version=$Toolchain.nsis})}}; components=$components;dependencies=$dependencies } |
+        ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'sbom.cdx.json')
+    $checksumPaths = @((Split-Path $Installer -Leaf), 'release-manifest.json', 'sbom.cdx.json')
+    @($checksumPaths | ForEach-Object { "$((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $_)).Hash.ToLowerInvariant())  $_" }) |
+        Set-Content -LiteralPath (Join-Path $OutputDirectory 'SHA256SUMS')
+    Assert-ReleaseManifest -OutputDirectory $OutputDirectory -PublishDirectory $PublishDirectory
+    return @{manifest=(Join-Path $OutputDirectory 'release-manifest.json');sbom=(Join-Path $OutputDirectory 'sbom.cdx.json');checksums=(Join-Path $OutputDirectory 'SHA256SUMS')}
+}
+
+function Assert-ReleaseManifest([string]$OutputDirectory, [string]$PublishDirectory) {
+    $manifest = Get-Content -LiteralPath (Join-Path $OutputDirectory 'release-manifest.json') -Raw | ConvertFrom-Json
+    $installerName = [string]$manifest.installer.path
+    if ($installerName -cnotmatch '^[A-Za-z0-9._-]+\.exe$') { throw 'Invalid installer identity.' }
+    $expected = @($installerName, 'release-manifest.json', 'sbom.cdx.json') | Sort-Object
+    $lines = @(Get-Content -LiteralPath (Join-Path $OutputDirectory 'SHA256SUMS'))
+    if ($lines.Count -ne 3) { throw 'Incomplete release checksums.' }
+    $names = @()
+    foreach ($line in $lines) {
+        if ($line -cnotmatch '^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid checksum entry.' }
+        $names += $Matches[2]
+        if ((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $Matches[2])).Hash.ToLowerInvariant() -cne $Matches[1]) { throw 'Release checksum mismatch.' }
+    }
+    if (@($names | Sort-Object -Unique).Count -ne 3 -or (Compare-Object $expected @($names | Sort-Object))) { throw 'Release checksum inventory mismatch.' }
+    if ((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $installerName)).Hash -cne $manifest.installer.sha256) { throw 'Installer manifest hash mismatch.' }
+    if (!$manifest.source.revision -or !$manifest.toolchain.sdk -or !$manifest.toolchain.nsisSha256 -or !$manifest.files.Count) { throw 'Missing release provenance.' }
+    if ($manifest.publicReleaseAllowed -or $manifest.signing.status -ne 'unsigned') { throw 'Only unsigned development manifests are supported.' }
+    $recorded = @($manifest.files.path | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
+    $actual = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File -Force | ForEach-Object { [IO.Path]::GetRelativePath($PublishDirectory, $_.FullName).Replace('\', '/') } | Sort-Object)
+    if (@($recorded | Sort-Object -Unique).Count -ne $recorded.Count -or (Compare-Object $actual $recorded)) { throw 'Package input inventory mismatch.' }
+    foreach ($file in $manifest.files) {
+        if ([IO.Path]::IsPathRooted($file.path) -or $file.path -match '(^|[\\/])\.\.([\\/]|$)') { throw 'Unsafe manifest path.' }
+        if (!$file.origins.Count -or (Get-FileHash -LiteralPath (Join-Path $PublishDirectory $file.path)).Hash -cne $file.sha256) { throw "Package input mismatch: $($file.path)" }
+    }
+}
+
+function Assert-PublicRelease {
+    # No public release provider exists in this development fork.
+    throw 'Public release disabled: approved identity, verified provenance, signing credentials and update channel are required.'
+}
+
+Export-ModuleMember -Function Get-ReleaseSource, New-ReleaseManifest, Assert-ReleaseManifest, Assert-PublicRelease
