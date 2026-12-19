@@ -47,7 +47,7 @@ namespace CairoDesktop.Taskbar.Services
         {
             switch (setting)
             {
-                case "EnableTaskbar":
+                case nameof(Settings.EnableTaskbar):
                     if (_settings.EnableTaskbar)
                     {
                         initTasks();
@@ -56,10 +56,10 @@ namespace CairoDesktop.Taskbar.Services
 
                     HandleEnableServiceChanged(_settings.EnableTaskbar);
                     break;
-                case "EnableTaskbarMultiMon":
+                case nameof(Settings.EnableTaskbarMultiMon):
                     HandleEnableMultiMonChanged(_settings.EnableTaskbarMultiMon);
                     break;
-                case "TaskbarGroupingStyle":
+                case nameof(Settings.TaskbarGroupingStyle):
                     _shellManager.Tasks.SetTaskCategoryProvider(getTaskCategoryProvider());
                     break;
             }
@@ -67,7 +67,7 @@ namespace CairoDesktop.Taskbar.Services
 
         private void AppBarEvent(object sender, AppBarEventArgs e)
         {
-            if (EnableService && _settings.TaskbarMode == 2)
+            if (EnableService && BarPlacement.TaskbarAutoHides(_settings.TaskbarMode))
             {
                 if (sender is Taskbar)
                 {
@@ -132,7 +132,7 @@ namespace CairoDesktop.Taskbar.Services
 
         private ITaskCategoryProvider getTaskCategoryProvider()
         {
-            if (_settings.TaskbarGroupingStyle == 0)
+            if (TaskbarLayout.UsesProgramCategories(_settings.TaskbarGroupingStyle))
             {
                 return new AppGrabberTaskCategoryProvider(_appGrabber, _shellManager);
             }

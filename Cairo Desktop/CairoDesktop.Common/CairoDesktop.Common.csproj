@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CairoDesktop.Tests" />
+    <InternalsVisibleTo Include="CairoDesktop.Infrastructure" />
+    <InternalsVisibleTo Include="CairoDesktop.MenuBar" />
+    <InternalsVisibleTo Include="CairoDesktop.Taskbar" />
     <InternalsVisibleTo Include="CairoDesktop.FolderView.Tests" />
     <InternalsVisibleTo Include="CairoDesktop.FolderView.Benchmarks" />
     <InternalsVisibleTo Include="CairoDesktop.DynamicDesktop" />

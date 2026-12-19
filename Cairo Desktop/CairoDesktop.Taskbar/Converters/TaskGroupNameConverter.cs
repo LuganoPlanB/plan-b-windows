@@ -12,7 +12,7 @@ namespace CairoDesktop.Taskbar.Converters
         {
             if (value is CollectionViewGroup group && group.ItemCount > 0)
             {
-                if (Settings.Instance.TaskbarGroupingStyle == 0)
+                if (TaskbarLayout.UsesProgramCategories(Settings.Instance.TaskbarGroupingStyle))
                 {
                     return group.Name;
                 }

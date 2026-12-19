@@ -1,0 +1,34 @@
+using System;
+using ManagedShell.Common.Enums;
+
+namespace CairoDesktop.Taskbar
+{
+    internal static class TaskbarLayout
+    {
+        // Other styles use the application as the category. Only style 2
+        // also replaces the individual buttons with one per group in Taskbar.xaml.
+        internal static bool UsesProgramCategories(int groupingStyle) => groupingStyle == 0;
+
+        internal static int IconPadding(IconSize size) => size switch
+        {
+            IconSize.Large => 16,
+            IconSize.Medium => 8,
+            _ => 0
+        };
+
+        internal static (double Width, bool Condensed) FitButtons(
+            double width, double quickLaunch, double overlay, double taskList,
+            int groups, int windows, int groupingStyle, int preferredWidth)
+        {
+            // Measurements are in WPF units. Keep the existing border overlap,
+            // group spacing and outer margins, including when the overlay is hidden.
+            double available = width - quickLaunch - (overlay - 5) - taskList - (groups * 4 - 3) - 11;
+            int buttons = groupingStyle == 2 ? groups : windows;
+            double fit = Math.Floor(available / buttons);
+            return fit > preferredWidth ? (preferredWidth, false) : (fit, true);
+        }
+
+        internal static string StylePrefix(bool top, bool fullWidth) =>
+            "CairoTaskbar" + (top ? "Top" : "") + (fullWidth ? "Full" : "");
+    }
+}

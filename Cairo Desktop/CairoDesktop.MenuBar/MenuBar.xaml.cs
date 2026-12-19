@@ -14,10 +14,8 @@ using ManagedShell.AppBar;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
 using ManagedShell.Interop;
-using ManagedShell.Common.Enums;
 using NativeMethods = ManagedShell.Interop.NativeMethods;
 using System.Windows.Threading;
-using ManagedShell.ShellFolders;
 using Microsoft.Extensions.Hosting;
 using CairoDesktop.Infrastructure.Services;
 using System.Collections.Generic;
@@ -33,11 +31,8 @@ namespace CairoDesktop.MenuBar
         internal readonly IHost _host;
         private readonly Settings _settings;
         private readonly AppBarEventService _appBarEventService;
-        private readonly Dictionary<INotifyPropertyChanged, PropertyChangedEventHandler> _commandPropertyChangedHandlers = new Dictionary<INotifyPropertyChanged, PropertyChangedEventHandler>();
         private readonly Dictionary<UserControlMenuBarExtension, UserControl> _loadedMenuExtras = new Dictionary<UserControlMenuBarExtension, UserControl>();
 
-        private bool isCairoMenuInitialized;
-        private bool isPlacesMenuInitialized;
         private MenuBarShadow shadow;
 
         public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode) : base(cairoApplication, shellManager, windowManager, screen, edge, mode, 23)
@@ -118,206 +113,6 @@ namespace CairoDesktop.MenuBar
             }
 
             _loadedMenuExtras.Clear();
-        }
-
-        private void ClearCommandHandlers()
-        {
-            foreach (var handler in _commandPropertyChangedHandlers)
-            {
-                handler.Key.PropertyChanged -= handler.Value;
-            }
-
-            _commandPropertyChangedHandlers.Clear();
-            isCairoMenuInitialized = false;
-        }
-
-        private void CairoMenu_Opened(object sender, RoutedEventArgs e)
-        {
-            if (isCairoMenuInitialized)
-            {
-                return;
-            }
-
-            CairoMenu.Items.Clear();
-
-            // TODO: Make configurable
-            var cairoMenuItems = new string[]
-            {
-                "AboutCairo",
-                "CheckForUpdates",
-                "",
-                "OpenAppGrabber",
-                "OpenCairoSettings",
-                "OpenControlPanel",
-                "OpenWindowsSettings",
-                "",
-                "ShowRunDialog",
-                "StartTaskManager",
-                "",
-                "ExitCairo",
-                "",
-                "Sleep",
-                "Hibernate",
-                "Restart",
-                "ShutDown",
-                "",
-                "Lock",
-                "LogOff"
-            };
-
-            foreach (var identifier in cairoMenuItems)
-            {
-                if (string.IsNullOrEmpty(identifier))
-                {
-                    CairoMenu.Items.Add(new Separator());
-                    continue;
-                }
-
-                var command = _commandService.Commands.FirstOrDefault(cmd => cmd.Identifier == identifier);
-                if (command == null)
-                {
-                    continue;
-                }
-                var menuItem = new MenuItem
-                {
-                    Header = command.Label,
-                    Visibility = command.IsAvailable ? Visibility.Visible : Visibility.Collapsed
-                };
-                menuItem.Click += (_sender, _e) => _commandService.InvokeCommand(command.Identifier);
-                if (command is INotifyPropertyChanged notifyPropertyChangedCommand)
-                {
-                    PropertyChangedEventHandler changeHandler = (_sender, _e) =>
-                    {
-                        if (_e.PropertyName == "Label")
-                        {
-                            menuItem.Header = command.Label;
-                        }
-                        if (_e.PropertyName == "IsAvailable")
-                        {
-                            menuItem.Visibility = command.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
-                            DeduplicateSeparators();
-                        }
-                    };
-                    notifyPropertyChangedCommand.PropertyChanged += changeHandler;
-                    _commandPropertyChangedHandlers.Add(notifyPropertyChangedCommand, changeHandler);
-                }
-                CairoMenu.Items.Add(menuItem);
-            }
-
-            // Add CairoMenu MenuItems
-            // TODO: Extensions should instead define Commands, and the user can add them to the Plan-B Windows menu
-            if (_cairoApplication.CairoMenu.Count > 0)
-            {
-                var insertIndex = Array.IndexOf(cairoMenuItems, "OpenWindowsSettings") + 1;
-                CairoMenu.Items.Insert(insertIndex, new Separator());
-                foreach (var cairoMenuItem in _cairoApplication.CairoMenu)
-                {
-                    insertIndex += 1;
-                    var menuItem = new MenuItem { Header = cairoMenuItem.Header };
-                    menuItem.Click += cairoMenuItem.MenuItem_Click;
-                    CairoMenu.Items.Insert(insertIndex, menuItem);
-                }
-            }
-
-            DeduplicateSeparators();
-
-            isCairoMenuInitialized = true;
-        }
-
-        private void DeduplicateSeparators()
-        {
-            Type previousType = null;
-            foreach (UIElement item in CairoMenu.Items)
-            {
-                Type currentType = item.GetType();
-                if (previousType == typeof(Separator) && currentType == typeof(Separator))
-                {
-                    ((Separator)item).Visibility = Visibility.Collapsed;
-                }
-                else if (currentType == typeof(Separator))
-                {
-                    ((Separator)item).Visibility = Visibility.Visible;
-                }
-
-                if (item.Visibility == Visibility.Visible)
-                {
-                    previousType = currentType;
-                }
-            }
-        }
-
-        private void PlacesMenu_Opened(object sender, RoutedEventArgs e)
-        {
-            if (isPlacesMenuInitialized)
-            {
-                return;
-            }
-
-            PlacesMenu.Items.Clear();
-
-            // TODO: Make configurable
-            var placesMenuItems = new string[]
-            {
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify),
-                KnownFolders.GetPath(KnownFolder.Downloads),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyMusic, Environment.SpecialFolderOption.DoNotVerify),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyVideos, Environment.SpecialFolderOption.DoNotVerify),
-                "",
-                ShellFolderPath.ComputerFolder.Value,
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolderOption.DoNotVerify),
-                "",
-                ShellFolderPath.RecycleBinFolder.Value
-            };
-
-            var boldItems = new string[]
-            {
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify),
-                ShellFolderPath.ComputerFolder.Value
-            };
-
-            var openInWindowItems = new string[]
-            {
-                ShellFolderPath.RecycleBinFolder.Value
-            };
-
-            foreach (var path in placesMenuItems)
-            {
-                if (string.IsNullOrEmpty(path))
-                {
-                    PlacesMenu.Items.Add(new Separator());
-                    continue;
-                }
-
-                var folder = new ShellFolder(path, IntPtr.Zero, true, false);
-                if (!folder.Loaded)
-                {
-                    continue;
-                }
-
-                var menuItem = new MenuItem
-                {
-                    Header = folder.DisplayName.Replace("_", "__"),
-                    FontWeight = boldItems.Contains(path) ? FontWeights.Bold : FontWeights.Normal
-                };
-                menuItem.Click += (_sender, _e) => _commandService.InvokeCommand(!_settings.FoldersOpenDesktopOverlay || openInWindowItems.Contains(path) ? "OpenLocationInWindow" : "OpenLocation", ("Path", path));
-                PlacesMenu.Items.Add(menuItem);
-            }
-
-            // Add PlacesMenu MenuItems
-            if (_cairoApplication.Places.Count > 0)
-            {
-                PlacesMenu.Items.Add(new Separator());
-                foreach (var placesMenuItem in _cairoApplication.Places)
-                {
-                    var menuItem = new MenuItem { Header = placesMenuItem.Header };
-                    menuItem.Click += placesMenuItem.MenuItem_Click;
-                    PlacesMenu.Items.Add(menuItem);
-                }
-            }
-
-            isPlacesMenuInitialized = true;
         }
 
         private void setupShadow()
@@ -509,10 +304,10 @@ namespace CairoDesktop.MenuBar
             {
                 switch (e.PropertyName)
                 {
-                    case "EnableMenuBarBlur":
+                    case nameof(Settings.EnableMenuBarBlur):
                         SetBlur(_settings.EnableMenuBarBlur);
                         break;
-                    case "EnableMenuBarShadow":
+                    case nameof(Settings.EnableMenuBarShadow):
                         if (_settings.EnableMenuBarShadow)
                         {
                             setupShadow();
@@ -522,8 +317,8 @@ namespace CairoDesktop.MenuBar
                             closeShadow();
                         }
                         break;
-                    case "EnableMenuBarAutoHide":
-                        AppBarMode = _settings.EnableMenuBarAutoHide ? AppBarMode.AutoHide : AppBarMode.Normal;
+                    case nameof(Settings.EnableMenuBarAutoHide):
+                        AppBarMode = BarPlacement.MenuMode(_settings.EnableMenuBarAutoHide);
                         if (AppBarMode == AppBarMode.AutoHide)
                         {
                             closeShadow();
@@ -533,13 +328,13 @@ namespace CairoDesktop.MenuBar
                             setupShadow();
                         }
                         break;
-                    case "AutoHideShowDelayMs":
+                    case nameof(Settings.AutoHideShowDelayMs):
                         AutoHideShowDelayMs = _settings.AutoHideShowDelayMs;
                         break;
-                    case "Theme":
+                    case nameof(Settings.Theme):
                         PeekDuringAutoHide();
                         break;
-                    case "MenuBarEdge":
+                    case nameof(Settings.MenuBarEdge):
                         PeekDuringAutoHide();
                         AppBarEdge = _settings.MenuBarEdge;
                         UpdatePosition();

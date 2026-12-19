@@ -5,6 +5,10 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/BarPlacement.cs",
+    "Cairo Desktop/CairoDesktop.MenuBar/MainMenuLayout.cs",
+    "Cairo Desktop/CairoDesktop.Taskbar/TaskbarFilter.cs",
+    "Cairo Desktop/CairoDesktop.Taskbar/TaskbarLayout.cs",
     "Cairo Desktop/CairoDesktop.Common/StacksPersistence.cs",
     "Cairo Desktop/CairoDesktop.AppGrabber/CategoryPersistence.cs",
     "Cairo Desktop/CairoDesktop.Common/SettingsStore.cs",

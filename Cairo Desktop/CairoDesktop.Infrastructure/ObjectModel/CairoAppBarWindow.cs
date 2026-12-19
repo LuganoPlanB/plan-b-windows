@@ -68,19 +68,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
             return base.WndProc(hwnd, msg, wParam, lParam, ref handled);
         }
 
-        protected static AppBarMode SettingToAppBarMode(int setting)
-        {
-            switch (setting)
-            {
-                case 0:
-                    return AppBarMode.Normal;
-                case 1:
-                    return AppBarMode.None;
-                case 2:
-                    return AppBarMode.AutoHide;
-                default:
-                    return AppBarMode.Normal;
-            }
-        }
+        protected static AppBarMode SettingToAppBarMode(int setting) =>
+            Common.BarPlacement.TaskbarMode(setting);
     }
 }

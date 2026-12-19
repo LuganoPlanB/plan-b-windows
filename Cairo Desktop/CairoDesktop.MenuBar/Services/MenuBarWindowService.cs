@@ -32,10 +32,10 @@ namespace CairoDesktop.MenuBar.Services
         {
             switch (setting)
             {
-                case "EnableMenuBar":
+                case nameof(Settings.EnableMenuBar):
                     HandleEnableServiceChanged(_settings.EnableMenuBar);
                     break;
-                case "EnableMenuBarMultiMon":
+                case nameof(Settings.EnableMenuBarMultiMon):
                     HandleEnableMultiMonChanged(_settings.EnableMenuBarMultiMon);
                     break;
             }
@@ -43,7 +43,7 @@ namespace CairoDesktop.MenuBar.Services
 
         protected override void OpenWindow(AppBarScreen screen)
         {
-            MenuBar newMenuBar = new MenuBar(_cairoApplication, _appBarEventService, _shellManager, _windowManager, _host, _appGrabber, _updateService, _settingsUiService, _commandService, _settings, screen, _settings.MenuBarEdge, _settings.EnableMenuBarAutoHide ? AppBarMode.AutoHide : AppBarMode.Normal);
+            MenuBar newMenuBar = new MenuBar(_cairoApplication, _appBarEventService, _shellManager, _windowManager, _host, _appGrabber, _updateService, _settingsUiService, _commandService, _settings, screen, _settings.MenuBarEdge, BarPlacement.MenuMode(_settings.EnableMenuBarAutoHide));
             Windows.Add(newMenuBar);
             newMenuBar.Show();
         }

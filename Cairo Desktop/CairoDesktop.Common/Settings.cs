@@ -243,7 +243,7 @@ namespace CairoDesktop.Common
             {
                 if (_taskbarMode != value)
                 {
-                    if (value == 2 && EnableMenuBarAutoHide && TaskbarEdge == MenuBarEdge)
+                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, value, MenuBarEdge, TaskbarEdge))
                     {
                         // We cannot have multiple auto-hide bars on the same screen edge
                         EnableMenuBarAutoHide = false;
@@ -268,7 +268,7 @@ namespace CairoDesktop.Common
                         return;
                     }
 
-                    if (EnableMenuBarAutoHide && TaskbarMode == 2 && value == MenuBarEdge)
+                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, TaskbarMode, MenuBarEdge, value))
                     {
                         // We cannot have multiple auto-hide bars on the same screen edge
                         EnableMenuBarAutoHide = false;
@@ -492,7 +492,7 @@ namespace CairoDesktop.Common
             {
                 if (_enableMenuBarAutoHide != value)
                 {
-                    if (value && TaskbarEdge == MenuBarEdge && TaskbarMode == 2)
+                    if (BarPlacement.AutoHideConflict(value, TaskbarMode, MenuBarEdge, TaskbarEdge))
                     {
                         // We cannot have multiple auto-hide bars on the same screen edge
                         TaskbarEdge = MenuBarEdge == AppBarEdge.Top ? AppBarEdge.Bottom : AppBarEdge.Top;
@@ -517,7 +517,7 @@ namespace CairoDesktop.Common
                         return;
                     }
 
-                    if (EnableMenuBarAutoHide && TaskbarEdge == value && TaskbarMode == 2)
+                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, TaskbarMode, value, TaskbarEdge))
                     {
                         // We cannot have multiple auto-hide bars on the same screen edge
                         EnableMenuBarAutoHide = false;
