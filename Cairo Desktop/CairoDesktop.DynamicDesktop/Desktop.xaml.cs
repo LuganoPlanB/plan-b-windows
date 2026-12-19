@@ -690,14 +690,14 @@ namespace CairoDesktop.DynamicDesktop
                 flags |= MFT.DISABLED;
             }
 
-            var commands = _commandService.Commands.Where(command => command is ICairoShellFolderCommandInfo);
+            var commands = _commandService.Commands.Where(command => command is IShellFolderCommandInfo);
             uint uid = (uint)Enum.GetValues(typeof(CommonContextMenuItem)).Cast<CommonContextMenuItem>().Max();
 
             ContextMenuCommandUIDs.Clear();
 
             foreach (var command in commands)
             {
-                if (command is ICairoShellFolderCommandInfo fileCommand && fileCommand.IsAvailableForShellFolder(_desktopManager.DesktopLocation))
+                if (command is IShellFolderCommandInfo fileCommand && fileCommand.IsAvailableForShellFolder(_desktopManager.DesktopLocation))
                 {
                     uid++;
                     ContextMenuCommandUIDs.Add(uid, command.Identifier);
@@ -772,7 +772,7 @@ namespace CairoDesktop.DynamicDesktop
                     _commandService.InvokeCommand("ShowFileProperties", ("Path", path));
                     break;
                 default:
-                    // handle Cairo actions
+                    // handle desktop commands
                     if (ContextMenuCommandUIDs.TryGetValue(action, out string identifier))
                     {
                         _desktopManager.IsOverlayOpen = false;

@@ -1,17 +1,13 @@
 ---
 name: Feature request
-about: Suggest an idea to improve Cairo here.
-
+about: Suggest a change to Plan-B Windows.
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+## What are you trying to do?
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+Walk us through one example. Where do you get stuck or have to take extra steps?
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
+## What would you change?
 
-**Additional context**
-Add any other context or screenshots about the feature request here.
+Describe how you'd like it to work. If you've tried a workaround, tell us
+what it solves and what's still missing.

@@ -3,11 +3,11 @@ using System.IO;
 
 namespace CairoDesktop.Common
 {
-    /// <summary>Reversible internal identity. Public branding is a separate release decision.</summary>
+    /// <summary>Shared by the desktop, installer and per-user profile.</summary>
     public static class ApplicationIdentity
     {
-        public const string Id = "CairoShell.Dev";
-        public const string DisplayName = "CairoShell Development";
+        public const string Id = "PlanB.Windows";
+        public const string DisplayName = "Plan-B Windows";
         public const string MutexName = Id;
         public const string StartupEntry = Id;
         public static ApplicationProfile Profile => new ApplicationProfile(
@@ -46,24 +46,33 @@ namespace CairoDesktop.Common
             Directory.CreateDirectory(RoamingDirectory);
         }
 
-        /// <summary>Copies known data only. Existing destination files always win, including on retries.</summary>
-        public int ImportUpstream()
+        public int ImportUpstream() =>
+            Import(Path.Combine(localRoot, "Cairo Desktop"), roamingRoot, ".upstream-backup");
+
+        public int ImportPreview()
+        {
+            const string preview = "CairoShell.Dev";
+            return Import(Path.Combine(localRoot, preview), Path.Combine(roamingRoot, preview), ".preview-backup");
+        }
+
+        // Copy known data only. Never mix backups from different profiles or overwrite user edits.
+        private int Import(string local, string roaming, string suffix)
         {
             EnsureDirectories();
             int copied = 0;
-            Copy(Path.Combine(localRoot, "Cairo Desktop", "settings.json"), SettingsFile);
-            Copy(Path.Combine(roamingRoot, "CairoStacksConfig.xml"), StacksFile);
-            Copy(Path.Combine(roamingRoot, "CairoAppConfig.xml"), AppGrabberFile);
+            Copy(Path.Combine(local, "settings.json"), SettingsFile);
+            Copy(Path.Combine(roaming, "CairoStacksConfig.xml"), StacksFile);
+            Copy(Path.Combine(roaming, "CairoAppConfig.xml"), AppGrabberFile);
             return copied;
 
             void Copy(string source, string destination)
             {
                 RejectLinks(source);
                 RejectLinks(destination);
-                RejectLinks(destination + ".upstream-backup");
+                string backup = destination + suffix;
+                RejectLinks(backup);
                 if (!File.Exists(source) || File.Exists(destination)) return;
                 // Preserve original bytes before importing; never execute or copy extensions.
-                string backup = destination + ".upstream-backup";
                 if (!File.Exists(backup)) File.Copy(source, backup, false);
                 File.Copy(backup, destination, false);
                 copied++;

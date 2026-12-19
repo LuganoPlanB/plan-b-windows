@@ -48,7 +48,7 @@ namespace CairoDesktop.AppGrabber.Commands
         }
     }
 
-    public class AddToProgramsCommandInfo : ICairoShellItemCommandInfo
+    public class AddToProgramsCommandInfo : IShellItemCommandInfo
     {
         public string Identifier => "AddToPrograms";
 

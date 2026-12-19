@@ -1,42 +1,21 @@
-# Regression tests and coverage
+# Test Plan-B Windows
 
-Run `./build.ps1 -Target Verify` from PowerShell 7 on Windows. It rebuilds
-the maintained AMD64 production configuration, executes both production-linked
-test suites on net10.0-windows, checks fresh TRX results and mapped
-coverage, then enforces `coverage-policy.json`. `-Target Test` runs the same
-test and coverage gates without the production build matrix. See
-[BUILDING.md](BUILDING.md) for prerequisites and artifact paths.
-
-## Historical measured baseline
-
-Local Release measurements on 2026-12-16, SDK 10.0.401, preserve 10 folder
-cases and two parser cases per framework: 24 executed, zero failures or skips.
-Coverage merges both suites by source within each framework. Those historical framework totals are independent. Running identical source on
-two frameworks earned no extra lines.
-
-| Production scope | Target | Lines | Branches |
-| --- | --- | --- | --- |
-| CairoDesktop.Common | net480 | 100/7166 (1.40%) | 71/671 (10.58%) |
-| CairoDesktop.Common | net10.0-windows | 100/7166 (1.40%) | 71/671 (10.58%) |
-| FolderView.cs | net480 | 61/78 (78.21%) | 45/60 (75.00%) |
-| FolderView.cs | net10.0-windows | 61/78 (78.21%) | 45/60 (75.00%) |
-
-This is existing coverage debt, not whole application coverage. Raw reports name
-CairoDesktop.Interop but contain zero classes for it; no Interop coverage claim
-is supported. Tests load production Common rather than linked copies. HTML,
-raw Cobertura, merged Cobertura, JSON and TRX remain under each unique run.
-Failure runs retain generated reports and CI uploads them with `always()`.
+From PowerShell 7 on Windows, run `./build.ps1 -Target Verify`. It rebuilds
+the x64 application, runs both test suites on .NET 10, checks fresh TRX
+reports and enforces [coverage policy](../coverage-policy.json). Use
+`-Target Test` to skip the application build. See [Build and run](BUILDING.md)
+for tools and output paths.
 
 ## New deterministic logic
 
-Every change to production logic requires named regression cases for the changed
-behavior, including its failure paths, recorded in review evidence. Add each new
-or extracted deterministic C# source path to `newLogic` in coverage-policy.json.
-Use repository-relative paths with forward slashes. Register the deterministic
-seams introduced by future changes before their acceptance, including sorting snapshots,
-identity decisions, persistence recovery and display/lifecycle state decisions.
-Keep small independently testable decisions in focused sources so registration
-does not impose a blanket threshold on unrelated legacy code.
+Give each production change a named regression test. Cover failure cases too.
+For example, profile import tests should check which menu the importer picks,
+what it saves as a backup and whether a second import preserves local edits.
+
+Add new or extracted deterministic C# files to `newLogic` in
+`coverage-policy.json`. Use paths from the repository root with forward slashes.
+Keep decisions about sorting, profiles, recovery, displays and shutdown in
+small files so you can test them separately from WPF or native calls.
 
 Each registered file must have at least 80% executed source lines on **each**
 maintained target. Exactly 80% passes. Branch coverage remains visible in reports;
@@ -47,11 +26,9 @@ missing targets/reports/scoped files, malformed XML or line values, and empty
 coverage fail. Synthetic fixture targets retain partial-failure checks. A passing report cannot
 compensate for a failing report.
 
-The initial coverage baseline introduces tooling without new deterministic
-production C# sources. The explicit empty `newLogic` list reports
-`no-new-deterministic-logic`; it still requires valid nonempty mapped coverage
-for the maintained target. Removing a registered file or changing exclusions needs a
-documented review rationale. Reviewers must check registration against the diff.
+If `newLogic` is empty, the checker reports `no-new-deterministic-logic`.
+It still requires valid coverage reports. Review the file list against the
+diff and explain any removal or new exclusion.
 
 WPF rendering and COM/native interop remain outside this initial deterministic
 threshold. Generated obj/WPF code is excluded by collector settings. Authored
@@ -136,7 +113,7 @@ The parent verification still runs `./build.ps1 -Target Verify`.
 
 ## Hosted component reproduction
 
-Normal CI runs `.github/scripts/Test-HostedDesktop.ps1` with simulated job and
+The [regular build](CI.md) runs `.github/scripts/Test-HostedDesktop.ps1` with simulated job and
 desktop observations. Its 68 cases make no desktop system calls. Real component
 checks require a separately reviewed, same-repository draft job on `windows-2022`.
 The helper requires the AMD64 process and runner architecture, the exact approved
@@ -149,7 +126,7 @@ and [security guidance](https://docs.github.com/en/actions/reference/security/se
 The operator supplies `CAIRO_BEFORE_BIN` and `CAIRO_AFTER_BIN` from reviewed
 production builds. Select the pre-snapshot FolderView source and the candidate
 explicitly. Build both with the same supported .NET 10 AMD64 configuration, SDK,
-ManagedShell package and embedded Cairo theme. Keep source revisions, selected
+ManagedShell package and embedded `Cairo.xaml` theme. Keep source revisions, selected
 Git blobs and per-version DLL hashes with the job evidence. Historical runtime
 and architecture profiles must not be restored or built for this comparison.
 The source pair must remain fixed throughout both scale jobs.
@@ -197,7 +174,7 @@ Each scale runs before and after processes for real `DesktopIcons` and
 `StacksScroller`, using the embedded `Cairo.xaml` from the supplied application.
 Synthetic files live in fresh `RUNNER_TEMP` directories. The host uses ordinary
 component constructors, controlled collaborators and disabled commands. It does
-not launch the Cairo application, register a shell, initialize an updater or use
+not launch Plan-B Windows, register a shell, initialize an updater or use
 production credentials. Do not execute this visible host locally.
 
 `-ComponentLoadMode cold` attaches the controls during loading and retains the
@@ -234,7 +211,7 @@ Never upload fixture directories, event payloads, environment dumps or raw logs.
 
 ## Build and coverage failure contracts
 
-Run the failure contracts locally and in CI:
+Run these checks locally and in CI to confirm that broken inputs fail the build.
 
 ```powershell
 ./.github/scripts/Test-Build.ps1
@@ -281,8 +258,8 @@ off; normal primary MenuBar and Taskbar enabled. A single process remains alive
 through 1366x768 at 96 DPI / 100% text and 1920x1080 at 144 DPI / 125% text, then
 returns to the job's initial pair. Scale is lowered before shrinking resolution.
 The next scenario stops only the verified Windows Explorer process in the current
-disposable session and checks replacement shell recovery with the same Cairo PID.
-Cleanup stops the owned Cairo process, restores Explorer visibility, display and
+disposable session and checks replacement shell recovery with the same Plan-B Windows process ID.
+Cleanup stops only the process started by the test, restores Explorer visibility, display and
 text scale, and removes only the two profile directories created by this run.
 Preexisting profile directories cause rejection. Failures retain bounded stage,
 line, numeric window/command counts, HWND DPI, geometry and work-area diagnostics
@@ -300,8 +277,7 @@ review; guard fixtures do not establish desktop behavior.
 `GetDisplayConfigBufferSizes` records active/all-path buffer capacity estimates,
 not an enumerated connector inventory. A one-screen guest cannot prove docking,
 physical monitor disconnect/reconnect, mixed-DPI multi-monitor movement or primary
-swap. On 2026-12-16 the user deferred real docking and monitor
-disconnect/reconnect tests to a later session; these scenarios remain explicitly
+swap. Physical docking and monitor disconnect or reconnect remain
 **unverified**. Live DPI changes and Explorer restart remain required at both
 scale pairs. The automatic procedure records docking and reconnect as **unavailable**
 without a controllable physical fixture; it never relabels resolution changes as
@@ -313,3 +289,22 @@ areas and no strays. That procedure requires a reviewed extension for that
 fixture; do not install virtual display devices or claim simulated transitions.
 RDP support and testing remain deferred. A `passed-with-unavailable-scenarios`
 receipt covers only its listed live DPI and Explorer scenarios.
+
+## Historical measured baseline
+
+Local Release measurements on 2026-12-16, SDK 10.0.401, preserve 10 folder
+cases and two parser cases per framework: 24 executed, zero failures or skips.
+Coverage merges both suites by source within each framework. Those historical framework totals are independent. Running identical source on
+two frameworks earned no extra lines.
+
+| Production scope | Target | Lines | Branches |
+| --- | --- | --- | --- |
+| CairoDesktop.Common | net480 | 100/7166 (1.40%) | 71/671 (10.58%) |
+| CairoDesktop.Common | net10.0-windows | 100/7166 (1.40%) | 71/671 (10.58%) |
+| FolderView.cs | net480 | 61/78 (78.21%) | 45/60 (75.00%) |
+| FolderView.cs | net10.0-windows | 61/78 (78.21%) | 45/60 (75.00%) |
+
+These numbers cover only the listed code. Raw reports name
+`CairoDesktop.Interop` but contain no classes for it. Tests load production Common rather than linked copies. HTML,
+raw Cobertura, merged Cobertura, JSON and TRX remain under each unique run.
+Failure runs retain generated reports and CI uploads them with `always()`.

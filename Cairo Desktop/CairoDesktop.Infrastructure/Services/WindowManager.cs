@@ -145,7 +145,7 @@ namespace CairoDesktop.Infrastructure.Services
         }
 
         /// <summary>
-        /// Compares the system screen list to the screens associated with Cairo windows, then creates or destroys windows as necessary.
+        /// Compares the system screen list to the screens associated with desktop windows, then creates or destroys windows as necessary.
         /// Runs at startup and when a WM_DEVICECHANGE, WM_DISPLAYCHANGE, or WM_DPICHANGED message is received by the MenuBar window on the primary display.
         /// </summary>
         private void DisplaySetup(WindowManagerEventReason reason)

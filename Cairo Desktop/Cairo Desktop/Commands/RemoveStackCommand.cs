@@ -43,7 +43,7 @@ namespace CairoDesktop.Commands
         }
     }
 
-    public class RemoveStackCommandInfo : ICairoShellItemCommandInfo, ICairoShellFolderCommandInfo
+    public class RemoveStackCommandInfo : IShellItemCommandInfo, IShellFolderCommandInfo
     {
         public string Identifier => "RemoveStack";
 

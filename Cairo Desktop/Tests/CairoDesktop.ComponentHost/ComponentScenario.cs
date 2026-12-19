@@ -93,7 +93,7 @@ namespace CairoDesktop.Testing
             stage = "theme-Cairo.xaml";
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
             var area = SystemParameters.WorkArea;
-            var window = new Window { Title = "Cairo component check", ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
+            var window = new Window { Title = "Plan-B Windows component check", ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = area.Left + 24, Top = area.Top + 24,
                 Width = Math.Min(1100, area.Width - 48), Height = Math.Min(600, area.Height - 48), Background = (Brush)app.Resources["MenuBackgroundGradient"] };
             var grid = new Grid { Margin = new Thickness(12) };

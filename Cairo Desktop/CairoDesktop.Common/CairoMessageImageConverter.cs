@@ -68,7 +68,7 @@ namespace CairoDesktop.Common
         /// <summary>
         /// Loads and returns the default bitmap image.
         /// </summary>
-        /// <returns>The default cairo icon as a bitmap image.</returns>
+        /// <returns>The default Plan-B Windows icon as a bitmap image.</returns>
         private BitmapImage GetDefaultImage()
         {
             return GetImage("Resources/dialogIconCairo.png");

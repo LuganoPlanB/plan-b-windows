@@ -205,7 +205,7 @@ namespace CairoDesktop.MenuBar
             }
 
             // Add CairoMenu MenuItems
-            // TODO: Extensions should instead define Commands, and the user can add them to the Cairo menu
+            // TODO: Extensions should instead define Commands, and the user can add them to the Plan-B Windows menu
             if (_cairoApplication.CairoMenu.Count > 0)
             {
                 var insertIndex = Array.IndexOf(cairoMenuItems, "OpenWindowsSettings") + 1;

@@ -48,7 +48,7 @@ namespace CairoDesktop.AppGrabber
             switch (category)
             {
                 case null when window.WinFileName.ToLower().Contains("cairodesktop.exe"):
-                    category = "Cairo";
+                    category = "Plan-B Windows";
                     break;
                 case null when window.WinFileName.ToLower().Contains("\\windows\\") && !window.IsUWP:
                     category = "Windows";

@@ -15,15 +15,17 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>CairoDesktop</RootNamespace>
     <AssemblyName>CairoDesktop</AssemblyName>
-    <AssemblyTitle>Cairo Desktop Environment</AssemblyTitle>
-    <Company>Cairo Development Team</Company>
-    <Authors>Cairo Development Team</Authors>
-    <Product>Cairo Desktop Environment</Product>
-    <Copyright>Copyright © 2022 Cairo Development Team</Copyright>
+    <AssemblyTitle>Plan-B Windows</AssemblyTitle>
+    <Company>Plan-B foundation</Company>
+    <Authors>Denis Roio, Plan-B foundation</Authors>
+    <Product>Plan-B Windows</Product>
+    <Copyright>Copyright © 2022 Cairo Development Team&#xA;Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation</Copyright>
 	<LangVersion>12</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSES\*.txt" Link="LICENSES\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="CairoDesktop.Tests" />
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
   </ItemGroup>

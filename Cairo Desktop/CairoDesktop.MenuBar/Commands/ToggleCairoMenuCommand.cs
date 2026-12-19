@@ -54,7 +54,7 @@ namespace CairoDesktop.MenuBar.Commands
     {
         public string Identifier => "ToggleCairoMenu";
 
-        public string Description => "Toggles the Cairo menu.";
+        public string Description => "Toggles the Plan-B Windows menu.";
 
         public string Label => DisplayString.sCommand_ToggleCairoMenu;
 

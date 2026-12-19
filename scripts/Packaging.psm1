@@ -59,7 +59,7 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion
     if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or @($version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) { throw "Invalid package file version: $version" }
     New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-    $output = Join-Path $OutputDirectory "CairoShell.Dev-$version-net10.0-win-x64.exe"
+    $output = Join-Path $OutputDirectory "Plan-B-Windows-$version-net10.0-win-x64.exe"
     $log = Join-Path $OutputDirectory 'nsis.log'
     # Generate only fixed relative paths from this publish inventory. No recursive
     # uninstall is permitted, and new-version paths cannot acquire user files.
@@ -74,16 +74,16 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     } | Sort-Object -Unique | Sort-Object Length -Descending)
     $lines = @('!macro CheckPackageCollisions', 'ReadRegStr $0 HKCU "Software\${FORK_ID}" "Install_Dir"', '${If} $0 != $INSTDIR', '${If} ${FileExists} "$INSTDIR\*.*"', 'SetErrorLevel 5', 'Abort "Installation directory already exists without fork ownership."', '${EndIf}', '${EndIf}')
     $pathChecks = @('!macro CheckPackagePaths')
-    foreach ($directory in @('$LOCALAPPDATA', '$LOCALAPPDATA\Programs', '$INSTDIR', '$INSTDIR\.cairo-owned.ini', '$INSTDIR\.fork-shortcut.lnk', '$INSTDIR\RemoveCairo.exe') + @(@($directories) + @($paths) | ForEach-Object { '$INSTDIR\' + $_ })) {
+    foreach ($directory in @('$LOCALAPPDATA', '$LOCALAPPDATA\Programs', '$INSTDIR', '$INSTDIR\.planb-owned.ini', '$INSTDIR\.fork-shortcut.lnk', '$INSTDIR\RemovePlanBWindows.exe') + @(@($directories) + @($paths) | ForEach-Object { '$INSTDIR\' + $_ })) {
         $pathChecks += @("System::Call 'kernel32::GetFileAttributesW(w `"$directory`")i.r0'", '${If} $0 != -1', 'IntOp $0 $0 & 0x400', '${If} $0 != 0', 'SetErrorLevel 5', 'Abort "Installation path contains a reparse point."', '${EndIf}', '${EndIf}')
     }
     $pathChecks += '!macroend'
     $lines += '!insertmacro CheckPackagePaths'
     foreach ($path in $paths) {
-        $lines += @("`${If} `${FileExists} `"`$INSTDIR\$path`"", "ReadINIStr `$0 `"`$INSTDIR\.cairo-owned.ini`" `"Files`" `"$path`"", '${If} $0 != "1"', 'SetErrorLevel 5', 'Abort "Package file conflicts with an unowned file."', '${EndIf}', '${EndIf}')
+        $lines += @("`${If} `${FileExists} `"`$INSTDIR\$path`"", "ReadINIStr `$0 `"`$INSTDIR\.planb-owned.ini`" `"Files`" `"$path`"", '${If} $0 != "1"', 'SetErrorLevel 5', 'Abort "Package file conflicts with an unowned file."', '${EndIf}', '${EndIf}')
     }
     $lines += @('!macroend', '!macro RecordPackageFiles')
-    foreach ($path in $paths) { $lines += "WriteINIStr `"`$INSTDIR\.cairo-owned.ini`" `"Files`" `"$path`" `"1`"" }
+    foreach ($path in $paths) { $lines += "WriteINIStr `"`$INSTDIR\.planb-owned.ini`" `"Files`" `"$path`" `"1`"" }
     $lines += @('!macroend', '!macro DeletePackageFiles')
     foreach ($path in $paths) { $lines += "Delete `"`$INSTDIR\$path`"" }
     foreach ($directory in $directories) { $lines += "RMDir `"`$INSTDIR\$directory`"" }
@@ -91,7 +91,7 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     @($pathChecks) + @($lines) | Set-Content -LiteralPath $filesInclude
     Push-Location (Join-Path $RepositoryRoot 'Installer')
     try {
-        & $Compiler /V3 "/DPACKAGE_INPUT=$PublishDirectory" "/DPACKAGE_OUTPUT=$output" "/DPACKAGE_FILES=$filesInclude" "/DBUILD_VERSION=$version" CairoShell_x64.nsi *> $log
+        & $Compiler /V3 "/DPACKAGE_INPUT=$PublishDirectory" "/DPACKAGE_OUTPUT=$output" "/DPACKAGE_FILES=$filesInclude" "/DBUILD_VERSION=$version" PlanBWindows_x64.nsi *> $log
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output)) { throw "NSIS packaging failed. See $log" }
         Assert-NsisLog $log
     } finally { Pop-Location }

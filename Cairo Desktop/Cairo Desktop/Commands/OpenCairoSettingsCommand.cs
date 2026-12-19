@@ -52,7 +52,7 @@ namespace CairoDesktop.Commands
     {
         public string Identifier => "OpenCairoSettings";
 
-        public string Description => "Opens the Cairo settings window.";
+        public string Description => "Opens the Plan-B Windows settings window.";
 
         public string Label => DisplayString.sCairoMenu_CairoSettings;
 

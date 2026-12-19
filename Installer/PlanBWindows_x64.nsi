@@ -1,7 +1,7 @@
 !define ARCBITS 64
 !define ARCNAME "x64"
 !define NETTARGET "net10.0-windows"
-!define OUTNAME "CairoSetup_64bit"
+!define OUTNAME "PlanBWindows_x64"
 !define MUI_WELCOMEPAGE_TEXT "$(PAGE_Welcome_Text)"
 
-!include "CairoShell.nsi"
+!include "PlanBWindows.nsi"

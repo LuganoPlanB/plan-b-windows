@@ -22,7 +22,8 @@ namespace CairoDesktop.Commands
 
             CairoMessage.Show(
                 DisplayString.sAbout_Version + " " + version + " - " + DisplayString.sAbout_PreRelease
-                + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()), "Cairo Desktop Environment", CairoMessageImage.Default);
+                + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()),
+                Common.ApplicationIdentity.DisplayName, CairoMessageImage.Default);
 
             return true;
         }
@@ -32,7 +33,7 @@ namespace CairoDesktop.Commands
     {
         public string Identifier => "AboutCairo";
 
-        public string Description => "Opens the About Cairo window.";
+        public string Description => "Opens the About Plan-B Windows window.";
 
         public string Label => DisplayString.sCairoMenu_AboutCairo;
 

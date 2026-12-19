@@ -47,8 +47,8 @@ namespace CairoDesktop
                 LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
                 bool explorer = RestoreExplorer();
                 string desktop = explorer ? "Explorer was found or started." : "Explorer could not be restored. Use Task Manager to run explorer.exe.";
-                System.Windows.MessageBox.Show("Cairo could not start. " + desktop + " Start Cairo with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
-                    "Cairo recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show("Plan-B Windows could not start. " + desktop + " Start Plan-B Windows with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                    "Plan-B Windows recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return ManagedShell.Common.Helpers.EnvironmentHelper.IsAppRunningAsShell ? 1 : 2;
             }
         }
@@ -95,9 +95,20 @@ namespace CairoDesktop
                 return 1;
             }
 
-            if (Array.Exists(args, arg => string.Equals(arg, "--import-upstream-profile", StringComparison.Ordinal)))
+            bool upstream = Array.Exists(args, arg => arg == "--import-upstream-profile");
+            bool preview = Array.Exists(args, arg => arg == "--import-preview-profile");
+            if (upstream && preview)
             {
-                try { ApplicationIdentity.Profile.ImportUpstream(); }
+                System.Windows.MessageBox.Show("Choose just one profile to import.", ApplicationIdentity.DisplayName);
+                return 2;
+            }
+            if (upstream || preview)
+            {
+                try
+                {
+                    if (preview) ApplicationIdentity.Profile.ImportPreview();
+                    else ApplicationIdentity.Profile.ImportUpstream();
+                }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
                     System.Windows.MessageBox.Show(ex.Message, ApplicationIdentity.DisplayName);

@@ -1,12 +1,13 @@
-# Development packages and provenance
+# Check a Plan-B Windows package
 
-Public release is disabled. Builds use the internal CairoShell Development
-identity, isolated profile and disabled updater. No signing credentials, update
-channel or approved public brand is configured. Do not tag, publish, submit to
-WinGet or use production keys. `Assert-PublicRelease` always rejects requests;
-there is no production signing or publication provider in this repository.
+The 1.0 development builds are unsigned. They use a separate user profile
+and have no update channel. `Assert-PublicRelease` rejects publication.
+Keep these builds for testing. Don't tag, publish, submit to WinGet or
+supply production keys.
 
-On Windows AMD64 with the pinned SDK and NSIS 3.10, run:
+## Build and keep the evidence
+
+On Windows AMD64, use the [pinned SDK and NSIS 3.10](BUILDING.md).
 
 ```powershell
 ./build.ps1 -Target Verify
@@ -24,11 +25,16 @@ diagnostic package evidence even after failure; the installer upload runs only
 after successful packaging. These unsigned packages are for isolated
 development testing only.
 
-`release-manifest.json` binds all staged input hashes and architecture checks to
+## Trace the files in an installer
+
+`release-manifest.json` ties all staged input hashes and architecture checks to
 the Git revision, source-file hash inventory (including uncommitted inputs),
 runtime configuration, actual SDK information, NSIS version and compiler hash.
-Dirty sources are labeled explicitly. This identifies inputs; it does not claim
-byte-for-byte deterministic NSIS output across machines or timestamps.
+Dirty sources are labeled explicitly. NSIS output can still vary by machine and build time.
+
+The installer includes [LICENSE](../LICENSE) and both texts in `LICENSES`.
+Keep them with the application. Check the application license expression and
+each dependency separately.
 
 The CycloneDX 1.6 SBOM records the dependency graph selected by the published
 `CairoDesktop.deps.json`, with NuGet package versions, download URLs and supplied
@@ -56,32 +62,38 @@ graph. Its bundled DLLs are not release inputs. Packaging explicitly rejects
 any `WinSparkle.dll`, so an unused updater cannot silently return to packages.
 Existing dependency files and upstream attribution are retained.
 
-Verify a package locally, before running it:
+## Check a package before running it
+
+Replace both placeholders with the paths from the same build.
 
 ```powershell
 Import-Module ./scripts/ReleaseManifest.psm1 -Force
 Assert-ReleaseManifest -OutputDirectory <packages-directory> -PublishDirectory <matching-publish-directory>
 ```
 
-This recomputes installer, SBOM, manifest and every publish-input hash. Keep the
-expected SHA256SUMS through a trusted channel: self-contained checksums detect
-accidental corruption, not an attacker replacing both artifact and checksums.
+This recomputes installer, SBOM, manifest and every publish-input hash. Get the
+expected SHA256SUMS through a trusted channel. Someone who can replace both
+the package and its checksums could otherwise hide a change.
 Tests reject changed installers, native inputs and SBOMs, missing provenance,
 unknown native origins and updater DLLs. A test-only ephemeral dummy HMAC
 provider exercises signing and tamper rejection on synthetic bytes. It never
 signs a package and grants no public-release authority.
 
-Before a future public release, separately approve branding, licenses/native
-provenance, update channel, signing provider and credentials. Authenticode must
+## Before a public release
+
+Review dependency licenses and native binaries. Approve the update channel,
+signing provider and credentials. Authenticode must
 be verified against the approved publisher and trust chain, signatures applied
 before final hash generation, and the final signed revision rerun through all
 gates. Those capabilities are intentionally unavailable today. The 1.0
 development line requires Windows AMD64 and .NET 10. Its version number
 does not imply a signed build or a public release.
 
-For rollback, preserve the last verified development installer and its complete
-evidence. Exit Cairo, use the documented settings flush, back up the isolated
-development profile, and restore Explorer following [RECOVERY.md](RECOVERY.md).
+## Return to an earlier build
+
+Keep the last verified development installer and its complete
+evidence. Exit Plan-B Windows and check for a settings warning. Back up
+[your profile](development-profile.md) and [restore Explorer](RECOVERY.md).
 Uninstall using the owning user; the installer restores only unchanged shell
 and startup values it owns. Then reinstall the earlier verified development
 package. Preserve current profile backups and recover settings through the
