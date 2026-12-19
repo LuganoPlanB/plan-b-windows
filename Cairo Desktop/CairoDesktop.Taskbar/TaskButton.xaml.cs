@@ -108,7 +108,7 @@ namespace CairoDesktop.Taskbar
 
         private TimeSpan getDelayInterval()
         {
-            int autoHideDelay = Settings.Instance.TaskbarMode == 2 ? Settings.Instance.AutoHideShowDelayMs : 0;
+            int autoHideDelay = BarPlacement.TaskbarAutoHides(Settings.Instance.TaskbarMode) ? Settings.Instance.AutoHideShowDelayMs : 0;
             return SystemParameters.MouseHoverTime.Add(TimeSpan.FromMilliseconds(autoHideDelay));
         }
 
@@ -223,7 +223,7 @@ namespace CairoDesktop.Taskbar
 
         private void Data_GetButtonRect(ref NativeMethods.ShortRect rect)
         {
-            if (ParentTaskbar.Screen.Primary != true && Settings.Instance.TaskbarMultiMonMode != 1)
+            if (!TaskbarFilter.ReportsButtonBounds(ParentTaskbar.Screen.Primary, Settings.Instance.TaskbarMultiMonMode))
             {
                 // If there are multiple instances of a button, use the button on the primary display only
                 return;

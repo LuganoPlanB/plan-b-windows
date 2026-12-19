@@ -10,7 +10,6 @@ using CairoDesktop.Application.Interfaces;
 using CairoDesktop.Infrastructure.ObjectModel;
 using ManagedShell;
 using ManagedShell.AppBar;
-using ManagedShell.Common.Enums;
 using ManagedShell.Common.Helpers;
 using ManagedShell.WindowsTasks;
 
@@ -134,36 +133,16 @@ namespace CairoDesktop.Taskbar
 
         private bool Tasks_Filter(object obj)
         {
-            if (obj is ApplicationWindow window)
-            {
-                if (!window.ShowInTaskbar)
-                {
-                    return false;
-                }
+            if (obj is not ApplicationWindow window) return true;
+            if (!window.ShowInTaskbar) return false;
 
-                if (!_settings.EnableTaskbarMultiMon || _settings.TaskbarMultiMonMode == 0)
-                {
-                    return true;
-                }
+            // Reading HMonitor may call Windows. Skip it for mirrored taskbars.
+            if (TaskbarFilter.ShowsAll(_settings.EnableTaskbarMultiMon, _settings.TaskbarMultiMonMode, Screen.Primary))
+                return true;
 
-                if (_settings.TaskbarMultiMonMode == 2 && Screen.Primary)
-                {
-                    return true;
-                }
-
-                IntPtr hMonitor = window.HMonitor;
-                if (Screen.Primary && !IsValidHMonitor(hMonitor))
-                {
-                    return true;
-                }
-
-                if (hMonitor != Screen.HMonitor)
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            IntPtr monitor = window.HMonitor;
+            return TaskbarFilter.MatchesScreen(Screen.Primary, monitor == Screen.HMonitor,
+                !Screen.Primary || IsValidHMonitor(monitor));
         }
 
         private void setupTaskbarAppearance()
@@ -214,71 +193,24 @@ namespace CairoDesktop.Taskbar
 
         private void setDesiredHeight()
         {
-            DesiredHeight = _settings.TaskbarButtonHeight + getAddToSize();
-        }
-
-        private int getAddToSize()
-        {
-            int addToSize = 0;
-            switch (_settings.TaskbarIconSize)
-            {
-                case IconSize.Large:
-                    addToSize = 16;
-                    break;
-                case IconSize.Medium:
-                    addToSize = 8;
-                    break;
-                default:
-                    addToSize = 0;
-                    break;
-            }
-
-            return addToSize;
+            DesiredHeight = _settings.TaskbarButtonHeight + TaskbarLayout.IconPadding(_settings.TaskbarIconSize);
         }
 
         private void setTaskbarSize()
         {
-            baseButtonWidth = (_settings.ShowTaskbarLabels ? _settings.TaskbarButtonWidth : _settings.TaskbarButtonHeight) + getAddToSize();
+            baseButtonWidth = (_settings.ShowTaskbarLabels ? _settings.TaskbarButtonWidth : _settings.TaskbarButtonHeight) + TaskbarLayout.IconPadding(_settings.TaskbarIconSize);
             setDesiredHeight();
             UpdatePosition();
         }
 
         private void setTaskbarWidthMode()
         {
-            if (useFullWidthAppearance)
-            {
-                bdrTaskbar.Width = ActualWidth;
-
-                if (_settings.TaskbarEdge == AppBarEdge.Top)
-                {
-                    bdrTaskbar.Style = FindResource("CairoTaskbarTopFullBorderStyle") as Style;
-                    btnDesktopOverlay.Style = FindResource("CairoTaskbarTopFullButtonDesktopOverlay") as Style;
-                    btnTaskList.Style = FindResource("CairoTaskbarTopFullButtonList") as Style;
-                }
-                else
-                {
-                    bdrTaskbar.Style = FindResource("CairoTaskbarFullBorderStyle") as Style;
-                    btnDesktopOverlay.Style = FindResource("CairoTaskbarFullButtonDesktopOverlay") as Style;
-                    btnTaskList.Style = FindResource("CairoTaskbarFullButtonList") as Style;
-                }
-            }
-            else
-            {
-                bdrTaskbar.Width = double.NaN;
-
-                if (_settings.TaskbarEdge == AppBarEdge.Top)
-                {
-                    bdrTaskbar.Style = FindResource("CairoTaskbarTopBorderStyle") as Style;
-                    btnDesktopOverlay.Style = FindResource("CairoTaskbarTopButtonDesktopOverlay") as Style;
-                    btnTaskList.Style = FindResource("CairoTaskbarTopButtonList") as Style;
-                }
-                else
-                {
-                    bdrTaskbar.Style = FindResource("CairoTaskbarBorderStyle") as Style;
-                    btnDesktopOverlay.Style = FindResource("CairoTaskbarButtonDesktopOverlay") as Style;
-                    btnTaskList.Style = FindResource("CairoTaskbarButtonList") as Style;
-                }
-            }
+            bool full = useFullWidthAppearance;
+            bdrTaskbar.Width = full ? ActualWidth : double.NaN;
+            string prefix = TaskbarLayout.StylePrefix(_settings.TaskbarEdge == AppBarEdge.Top, full);
+            bdrTaskbar.Style = FindResource(prefix + "BorderStyle") as Style;
+            btnDesktopOverlay.Style = FindResource(prefix + "ButtonDesktopOverlay") as Style;
+            btnTaskList.Style = FindResource(prefix + "ButtonList") as Style;
 
             setTaskbarBlur();
         }
@@ -345,63 +277,54 @@ namespace CairoDesktop.Taskbar
 
             switch (e.PropertyName)
             {
-                case "ShowTaskbarLabels":
-                case "TaskbarIconSize":
+                case nameof(Settings.ShowTaskbarLabels):
+                case nameof(Settings.TaskbarIconSize):
                     PeekDuringAutoHide();
                     setTaskbarSize();
                     if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
                     break;
-                case "TaskbarMode":
+                case nameof(Settings.TaskbarMode):
                     AppBarMode = SettingToAppBarMode(_settings.TaskbarMode);
                     SetDesktopPosition();
                     setTaskbarBlur();
                     break;
-                case "MenuBarEdge":
-                case "TaskbarEdge":
-                    if (e.PropertyName == "TaskbarEdge" || EnvironmentHelper.IsAppRunningAsShell || AppBarMode != AppBarMode.Normal)
+                case nameof(Settings.MenuBarEdge):
+                case nameof(Settings.TaskbarEdge):
+                    if (e.PropertyName == nameof(Settings.MenuBarEdge) && ShouldReorderTaskbar(menuEdgeChanged: true))
                     {
-                        PeekDuringAutoHide();
-                        setupTaskbarAppearance();
-                        SetDesktopPosition();
-                        if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
+                        ReorderTaskbar();
+                        break;
                     }
-                    else if (e.PropertyName == "MenuBarEdge" && !EnvironmentHelper.IsAppRunningAsShell && AppBarMode == AppBarMode.Normal)
-                    {
-                        // Allow the system to correctly order the appbars
-                        AppBarMode = AppBarMode.None;
-                        AppBarMode = AppBarMode.Normal;
-                    }
+                    PeekDuringAutoHide();
+                    setupTaskbarAppearance();
+                    SetDesktopPosition();
+                    if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
                     break;
-                case "FullWidthTaskBar":
+                case nameof(Settings.FullWidthTaskBar):
                     PeekDuringAutoHide();
                     setTaskbarWidthMode();
                     break;
-                case "EnableDesktop":
+                case nameof(Settings.EnableDesktop):
                     setTaskbarDesktopOverlayButton();
                     break;
-                case "EnableMenuBarAutoHide":
-                case "EnableMenuBarMultiMon":
-                    if (!EnvironmentHelper.IsAppRunningAsShell && AppBarMode == AppBarMode.Normal && AppBarEdge == _settings.MenuBarEdge)
-                    {
-                        // Allow the system to correctly order the appbars
-                        AppBarMode = AppBarMode.None;
-                        AppBarMode = AppBarMode.Normal;
-                    }
+                case nameof(Settings.EnableMenuBarAutoHide):
+                case nameof(Settings.EnableMenuBarMultiMon):
+                    if (ShouldReorderTaskbar(menuEdgeChanged: false)) ReorderTaskbar();
                     break;
-                case "EnableMenuBarBlur":
+                case nameof(Settings.EnableMenuBarBlur):
                     setTaskbarBlur();
                     break;
-                case "TaskbarGroupingStyle":
+                case nameof(Settings.TaskbarGroupingStyle):
                     setTaskButtonSize();
                     break;
-                case "EnableTaskbarMultiMon":
-                case "TaskbarMultiMonMode":
+                case nameof(Settings.EnableTaskbarMultiMon):
+                case nameof(Settings.TaskbarMultiMonMode):
                     _taskbarItems?.Refresh();
                     break;
-                case "AutoHideShowDelayMs":
+                case nameof(Settings.AutoHideShowDelayMs):
                     AutoHideShowDelayMs = _settings.AutoHideShowDelayMs;
                     break;
-                case "Theme":
+                case nameof(Settings.Theme):
                     PeekDuringAutoHide();
                     break;
             }
@@ -409,7 +332,7 @@ namespace CairoDesktop.Taskbar
 
         private void WindowManager_ScreensChanged(object sender, WindowManagerEventArgs e)
         {
-            if (!e.DisplaysChanged || !_settings.EnableTaskbarMultiMon || _settings.TaskbarMultiMonMode == 0) return;
+            if (!e.DisplaysChanged || !TaskbarFilter.TracksDisplays(_settings.EnableTaskbarMultiMon, _settings.TaskbarMultiMonMode)) return;
             // Re-filter taskbar items to pick up cases where a task's screen no longer exists
             _taskbarItems?.Refresh();
         }
@@ -418,46 +341,30 @@ namespace CairoDesktop.Taskbar
         #region Position and appearance
         private void setTaskbarBlur()
         {
-            if (_settings.EnableMenuBarBlur && useFullWidthAppearance)
-            {
-                SetBlur(true);
-            }
-            else
-            {
-                SetBlur(false);
-            }
+            SetBlur(_settings.EnableMenuBarBlur && useFullWidthAppearance);
+        }
+
+        private bool ShouldReorderTaskbar(bool menuEdgeChanged) =>
+            BarPlacement.ShouldReorderTaskbar(EnvironmentHelper.IsAppRunningAsShell, AppBarMode,
+                menuEdgeChanged, AppBarEdge == _settings.MenuBarEdge);
+
+        private void ReorderTaskbar()
+        {
+            AppBarMode = AppBarMode.None;
+            AppBarMode = AppBarMode.Normal;
         }
 
         private void setTaskButtonSize()
         {
-            if (TasksList.Items.Groups != null)
-            {
-                // calculate the maximum per-button size
-                double adjustedSize = Math.Floor((ActualWidth - quickLaunchList.ActualWidth - (btnDesktopOverlay.ActualWidth - 5) - btnTaskList.ActualWidth - (TasksList.Items.Groups.Count * 4 - 3) - 11) / (_settings.TaskbarGroupingStyle == 2 ? TasksList.Items.Groups.Count : TasksList.Items.Count));
+            if (TasksList.Items.Groups == null) return;
 
-                if (adjustedSize > baseButtonWidth)
-                {
-                    ButtonWidth = baseButtonWidth;
-
-                    if (isCondensed)
-                    {
-                        // set back to non-condensed mode if appropriate
-                        isCondensed = false;
-                        setTaskbarWidthMode();
-                    }
-                }
-                else
-                {
-                    ButtonWidth = adjustedSize;
-
-                    if (!isCondensed)
-                    {
-                        // use condensed appearance if not already
-                        isCondensed = true;
-                        setTaskbarWidthMode();
-                    }
-                }
-            }
+            var layout = TaskbarLayout.FitButtons(ActualWidth, quickLaunchList.ActualWidth,
+                btnDesktopOverlay.ActualWidth, btnTaskList.ActualWidth, TasksList.Items.Groups.Count,
+                TasksList.Items.Count, _settings.TaskbarGroupingStyle, baseButtonWidth);
+            ButtonWidth = layout.Width;
+            if (isCondensed == layout.Condensed) return;
+            isCondensed = layout.Condensed;
+            setTaskbarWidthMode();
         }
 
         public override bool UpdatePosition()
