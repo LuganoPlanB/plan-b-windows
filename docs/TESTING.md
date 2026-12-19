@@ -137,7 +137,7 @@ The parent verification still runs `./build.ps1 -Target Verify`.
 ## Hosted component reproduction
 
 Normal CI runs `.github/scripts/Test-HostedDesktop.ps1` with simulated job and
-desktop observations. Its 65 cases make no desktop system calls. Real component
+desktop observations. Its 68 cases make no desktop system calls. Real component
 checks require a separately reviewed, same-repository draft job on `windows-2022`.
 The helper requires the AMD64 process and runner architecture, the exact approved
 PR and branch pair, a pinned reviewed checkout and explicit system-test consent.

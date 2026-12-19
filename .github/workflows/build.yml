@@ -4,20 +4,66 @@ on:
   push:
     branches:
     - master
+    - fork/readiness
   pull_request:
     branches:
     - master
+    - fork/readiness
+
+permissions:
+  contents: read
 
 jobs:
+  version-advisory:
+    # Read-only calculation on immutable push SHAs; never publish from a PR.
+    if: github.event_name == 'push'
+    runs-on: windows-2022
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Select a reachable version tag
+      id: baseline
+      shell: pwsh
+      env:
+        CANDIDATE_SHA: ${{ github.sha }}
+      run: |
+        $tags = @(git tag --merged $env:CANDIDATE_SHA --sort=-version:refname)
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect version tags.' }
+        $tag = $tags | Where-Object { $_ -cmatch '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' } | Select-Object -First 1
+        "tag=$tag" >> $env:GITHUB_OUTPUT
+        if (!$tag) {
+          'Version advisory unavailable: no reachable stable semver tag. Active version remains unchanged; no tag is created.' >> $env:GITHUB_STEP_SUMMARY
+        }
+    - name: Calculate conventional commit version (advisory only)
+      if: steps.baseline.outputs.tag != ''
+      id: semver
+      uses: ietf-tools/semver-action@46feaa27e7375da0e3d602721e9fb9573598b880 # v1
+      with:
+        token: ${{ github.token }}
+        branch: ${{ github.sha }}
+        fromTag: ${{ steps.baseline.outputs.tag }}
+        noNewCommitBehavior: current
+        noVersionBumpBehavior: current
+    - name: Record advisory
+      if: steps.baseline.outputs.tag != ''
+      shell: pwsh
+      env:
+        NEXT_VERSION: ${{ steps.semver.outputs.next }}
+      run: |
+        "Advisory only: $env:NEXT_VERSION. No version file, tag or release is changed." >> $env:GITHUB_STEP_SUMMARY
+
   verify:
     runs-on: windows-2022
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         fetch-depth: 0
+        persist-credentials: false
     - name: Install .NET SDK
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
       with:
         global-json-file: global.json
     - name: Verify production matrix, analyzers and all tests
@@ -26,6 +72,15 @@ jobs:
     - name: Test build failure contracts
       shell: pwsh
       run: ./.github/scripts/Test-Build.ps1
+    - name: Test release workflow and pinned semver contracts offline
+      shell: pwsh
+      run: |
+        $directory = 'artifacts/runs/release-contracts'
+        New-Item -ItemType Directory -Force $directory | Out-Null
+        $bundle = Join-Path $directory 'semver-dist.js'
+        Invoke-WebRequest 'https://raw.githubusercontent.com/ietf-tools/semver-action/46feaa27e7375da0e3d602721e9fb9573598b880/dist/index.js' -OutFile $bundle
+        node .github/scripts/Test-ReleaseWorkflow.cjs $bundle 2>&1 | Tee-Object (Join-Path $directory 'contracts.log')
+        if ($LASTEXITCODE -ne 0) { throw 'Release workflow contracts failed.' }
     - name: Test scoped coverage policy contracts
       shell: pwsh
       run: ./.github/scripts/Test-CoveragePolicyFixtures.ps1
@@ -37,7 +92,7 @@ jobs:
       run: ./.github/scripts/Test-HostedDesktop.ps1
     - name: Upload TRX and per-target HTML coverage (including failures)
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: verification
         path: artifacts/runs/**
@@ -56,12 +111,13 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         fetch-depth: 0
+        persist-credentials: false
 
     - name: Install .NET SDK
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
       with:
         global-json-file: global.json
 
@@ -69,13 +125,17 @@ jobs:
       shell: pwsh
       run: ./.github/scripts/Test-PackageInputs.ps1
 
+    - name: Test release manifests and dummy signing provider
+      shell: pwsh
+      run: ./.github/scripts/Test-ReleaseManifest.ps1
+
     - name: Package twice and verify clean inputs
       shell: pwsh
       run: ./.github/scripts/Test-Package.ps1
 
     - name: Upload build artifacts
       if: success()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: "Installer ${{ matrix.installer }}"
         path: artifacts/package-checks/**/packages/*.exe
@@ -83,7 +143,7 @@ jobs:
 
     - name: Upload package evidence
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: "Package evidence ${{ matrix.installer }}"
         path: |
@@ -94,4 +154,8 @@ jobs:
           artifacts/package-checks/**/nsis.log
           artifacts/package-checks/**/PackageFiles.nsh
           artifacts/package-input-checks/**/checks.json
+          artifacts/release-manifest-checks/**/checks.json
+          artifacts/package-checks/**/release-manifest.json
+          artifacts/package-checks/**/sbom.cdx.json
+          artifacts/package-checks/**/SHA256SUMS
         if-no-files-found: error

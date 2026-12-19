@@ -23,6 +23,7 @@ function Get-SourceState {
 $before = Get-SourceState
 try {
     Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
+    Import-Module (Join-Path $root 'scripts/ReleaseManifest.psm1') -Force
     $missing = Join-Path $output 'nonexistent-nsis/makensis.exe'
     try { Resolve-Nsis $missing; throw 'Missing NSIS accepted' }
     catch { Assert ($_.Exception.Message -like 'NSIS 3.10 is required*') 'missing NSIS fails clearly' }
@@ -37,6 +38,18 @@ try {
         $summary = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
         Assert $summary.succeeded "pass $iteration succeeds"
         $package = $summary.package
+        Assert-ReleaseManifest -OutputDirectory (Split-Path $package.installer) -PublishDirectory $summary.publishDirectory
+        Assert (Test-Path -LiteralPath $package.release.sbom) "pass $iteration SBOM exists"
+        Assert (Test-Path -LiteralPath $package.release.checksums) "pass $iteration checksums verified"
+        $release = Get-Content -LiteralPath $package.release.manifest -Raw | ConvertFrom-Json
+        Assert (!$release.publicReleaseAllowed -and $release.signing.status -eq 'unsigned') "pass $iteration accurately unsigned"
+        Assert (@($release.files | Where-Object { $_.path -match 'WinSparkle' }).Count -eq 0) "pass $iteration disabled WinSparkle excluded"
+        Assert (@($release.files | Where-Object { $_.architecture -eq 'AMD64' -and !$_.origins.Count }).Count -eq 0) "pass $iteration native provenance complete"
+        $sbom = Get-Content -LiteralPath $package.release.sbom -Raw | ConvertFrom-Json
+        $sni = @($sbom.components | Where-Object name -eq 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni')
+        Assert ($sni.Count -eq 1 -and $sni[0].licenses[0].license.url -eq 'http://go.microsoft.com/fwlink/?LinkId=329770') "pass $iteration native SNI legacy license retained"
+        $sniLicense = @($sni[0].properties | Where-Object name -eq 'cairo:license-file:dotnet_library_license.txt:sha256')
+        Assert ($sniLicense.Count -eq 1 -and $sniLicense[0].value -eq 'F1DB688D8481C91A452FABCEA5060A23DA9EA5088329B58C478A040E2E426297') "pass $iteration native SNI license file verified"
         Assert (!(Test-Path (Join-Path $destination 'STALE-SENTINEL.txt'))) "pass $iteration removes stale publish file"
         Assert (@($package.inputs | Where-Object { $_.path -like '*STALE*' }).Count -eq 0) "pass $iteration excludes stale package input"
         Assert ((Split-Path $package.installer -Leaf) -eq "CairoShell.Dev-$($package.version)-net10.0-win-x64.exe") "pass $iteration filename"
