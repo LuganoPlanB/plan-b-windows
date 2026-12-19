@@ -7,6 +7,7 @@ using CairoDesktop.Taskbar.SupportingClasses;
 using ManagedShell.AppBar;
 using ManagedShell.WindowsTasks;
 using System;
+using System.ComponentModel;
 using System.Windows.Threading;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,7 +42,6 @@ namespace CairoDesktop.Taskbar.Services
             _desktopManager = desktopManager;
             _commandService = commandService;
             _metadata = metadata;
-            _appGrabber.CategoryList.CollectionChanged += CategoriesChanged;
             _appGrabber.CategoryList.CategoryChanged += CategoriesChanged;
             RefreshCategories();
 
@@ -128,7 +128,6 @@ namespace CairoDesktop.Taskbar.Services
         public override void Dispose()
         {
             StopNames();
-            _appGrabber.CategoryList.CollectionChanged -= CategoriesChanged;
             _appGrabber.CategoryList.CategoryChanged -= CategoriesChanged;
             foreach (var category in _observedCategories) category.PropertyChanged -= CategoriesChanged;
             _observedCategories.Clear();
@@ -175,7 +174,12 @@ namespace CairoDesktop.Taskbar.Services
 
         private void RefreshNames(object sender, EventArgs args) => _names?.RefreshIdentities();
 
-        private void CategoriesChanged(object sender, EventArgs args) => RefreshCategories();
+        private void CategoriesChanged(object sender, EventArgs args)
+        {
+            if (_appGrabber.CategoryList.IsEditing) return;
+            if (args is PropertyChangedEventArgs property && property.PropertyName != "DisplayName") return;
+            RefreshCategories();
+        }
         private void RefreshCategories()
         {
             var current = new HashSet<Category>(_appGrabber.CategoryList, ReferenceEqualityComparer.Instance);

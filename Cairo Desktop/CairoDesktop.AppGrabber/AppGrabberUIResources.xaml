@@ -491,7 +491,7 @@
                                         ToolTip="{Binding Path=(l10n:DisplayString.sInterface_MoveUp)}">5</Button>
                                 <TextBox DockPanel.Dock="Left"
                                     Visibility="Collapsed"
-                                    Text="{Binding Path=Name}"
+                                    Text="{Binding Path=Name, Mode=OneWay}"
                                     Style="{StaticResource CategoryEditStyle}"
                                     LostFocus="Category_Label_Edit_End"
                                     KeyUp="TextBox_KeyUp" />

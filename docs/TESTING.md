@@ -261,6 +261,32 @@ rules; callers must use the current window lifetime, never its displayed label.
 Validated identity revisions invalidate imagery independently of label changes.
 Unknown identity, missing composition and groups larger than five use captions.
 
+## Programs menu save recovery
+
+Use the guarded component procedure above with `-ProgramsRecovery`, a candidate
+`-ComponentHost`, `-AfterBin` and an independently reviewed `-ReviewedSourceTree`.
+Supply the same explicit hosted Windows AMD64, draft PR, pinned head and approved
+branch arguments. This mode refuses reference binaries and other scenario modes.
+Use fresh Low/Create and High/Verify jobs in the same run. The source check excludes
+only the separate verification workflow `.github/workflows/taskbar-names-verify.yml`.
+Never run this visible host on an operator desktop.
+
+The host imports a synthetic upstream menu through the production importer and
+opens the actual Programs menu and App Grabber editor. It checks cancel, a native
+sharing refusal during atomic replacement, rollback, one outcome notification,
+retry and a newly constructed catalog reading the saved file. It supplies a
+synthetic discovery list and disables unrelated system actions. It starts no
+appbar, shell inventory, updater or installed application. A catalog restart is
+checked; reboot and interactive sign-in are outside this scenario.
+
+Under `components/cold-after-ProgramsRecovery/`, retain
+`ProgramsRecovery-after-cold-<resolution>.json`,
+`programs-save-recovery-{Low,High}.png` and corresponding `.uia.json` files.
+The additional `programs-save-restarted-{Low,High}` PNG/UIA pair shows the reloaded
+menu. Inspect both scales for wrapped errors, localized headings, focus, disabled
+actions, navigation and restored entries. Captures contain only the unobstructed
+synthetic component crop. Assertion IDs and bounded failures remain in metadata.
+
 ## Build and coverage failure contracts
 
 Run these checks locally and in CI to confirm that broken inputs fail the build.

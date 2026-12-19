@@ -1,8 +1,9 @@
-﻿using CairoDesktop.SupportingClasses;
+using CairoDesktop.SupportingClasses;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms;
@@ -19,6 +20,9 @@ namespace CairoDesktop.AppGrabber
     public partial class AppGrabberUI : Window
     {
         private IAppGrabber appGrabber;
+        private CategoryList draft;
+        private CatalogEditor editor;
+        private readonly Func<List<ApplicationInfo>> discover;
         ObservableCollection<ApplicationInfo> programsMenuAppsCollection;
 
         public Visibility AppVisibility
@@ -54,9 +58,14 @@ namespace CairoDesktop.AppGrabber
             ShellLogger.Error("Unable to initialize AppGrabberUI due to missing AppGrabber.");
         }
 
-        public AppGrabberUI(IAppGrabber appGrabber)
+        public AppGrabberUI(IAppGrabber appGrabber) : this(appGrabber, () => appGrabber.ProgramList) { }
+
+        public AppGrabberUI(IAppGrabber appGrabber, Func<List<ApplicationInfo>> discover)
         {
             this.appGrabber = appGrabber;
+            this.discover = discover ?? throw new ArgumentNullException(nameof(discover));
+            draft = CatalogEditor.CreateDraft(appGrabber.CategoryList);
+            editor = new CatalogEditor(draft);
             InitializeComponent();
         }
 
@@ -87,7 +96,13 @@ namespace CairoDesktop.AppGrabber
 
         private void btnSave_Click(object sender, RoutedEventArgs e)
         {
-            appGrabber.Save();
+            var live = CatalogEditor.For(appGrabber);
+            if (!live.Replace(draft))
+            {
+                txtSaveError.Text = live.Outcome.Message;
+                txtSaveError.Visibility = Visibility.Visible;
+                return;
+            }
             Close();
         }
 
@@ -115,11 +130,6 @@ namespace CairoDesktop.AppGrabber
                         {
                             programsMenuAppsCollection.Add(customApp);
                         }
-                        else
-                        {
-                            // disallow adding a duplicate
-                            ShellLogger.Debug("Excluded duplicate item: " + customApp.Name + ": " + customApp.Target);
-                        }
                     }
                 }
             }
@@ -127,7 +137,7 @@ namespace CairoDesktop.AppGrabber
 
         private void btnAdd_Click(object sender, RoutedEventArgs e)
         {
-            appGrabber.CategoryList.Add(new Category(Common.Localization.DisplayString.sAppGrabber_Untitled));
+            editor.AddCategory(Common.Localization.DisplayString.sAppGrabber_Untitled);
             scrollViewer.ScrollToEnd();
         }
 
@@ -151,7 +161,7 @@ namespace CairoDesktop.AppGrabber
                 {
                     if (app.Category != null)
                     {
-                        app.Category.Remove(app);
+                        editor.Delete(app);
                     }
                 }
             }
@@ -187,14 +197,14 @@ namespace CairoDesktop.AppGrabber
             // Create ObservableCollections to bind to the ListViews
 
             ObservableCollection<ApplicationInfo> installedAppsCollection = new ObservableCollection<ApplicationInfo>();
-            programsMenuAppsCollection = appGrabber.CategoryList.FlatList;
+            programsMenuAppsCollection = draft.FlatList;
             InstalledAppsView.ItemsSource = installedAppsCollection;
             ProgramsMenuAppsView.ItemsSource = programsMenuAppsCollection;
             // Need to use an event handler to remove Apps from categories when moved to the "Installed Applications" listing
             programsMenuAppsCollection.CollectionChanged += new System.Collections.Specialized.NotifyCollectionChangedEventHandler(programsMenuAppsCollection_CollectionChanged);
 
             // Grab the Programs
-            List<ApplicationInfo> apps = appGrabber.ProgramList;
+            List<ApplicationInfo> apps = discover();
 
             // automatically select apps if none have been yet
             bool autoAddApps = programsMenuAppsCollection.Count < 1;
@@ -374,45 +384,13 @@ namespace CairoDesktop.AppGrabber
             bdrPage2.Visibility = Visibility.Visible;
 
             // Grab the Programs
-            CategoryList catList = appGrabber.CategoryList;
+            CategoryList catList = draft;
 
-            // Get the Uncategorized category
-            Category uncat = catList.GetSpecialCategory(AppCategoryType.Uncategorized);
-
-            // Get the Quick Launch category
-            Category quicklaunch = catList.GetSpecialCategory(AppCategoryType.QuickLaunch);
-
-            // Add apps to category if they haven't been added to one yet.
-            foreach (ApplicationInfo app in programsMenuAppsCollection)
-            {
-                if (app.Category == null)
-                {
-                    string cat;
-                    if (app.IsStoreApp)
-                        cat = autoCategorizeByName(app.Name);
-                    else
-                        cat = autoCategorizeByName(Path.GetFileNameWithoutExtension(app.Path));
-
-                    if (cat != "")
-                    {
-                        // Get the category - create it if it doesn't exist.
-                        Category categoryToAdd = catList.GetCategory(cat);
-                        if (categoryToAdd == null)
-                        {
-                            categoryToAdd = new Category(cat, true);
-                            catList.Add(categoryToAdd);
-                        }
-
-                        categoryToAdd.Add(app);
-                    }
-                    else
-                    {
-                        // not a known app, add to Uncategorized
-                        if (uncat != null)
-                            uncat.Add(app);
-                    }
-                }
-            }
+            // Resolve discovery suggestions first, then apply one draft transaction.
+            var discovered = programsMenuAppsCollection.Where(app => app.Category == null)
+                .Select(app => (app, autoCategorizeByName(app.IsStoreApp ? app.Name : Path.GetFileNameWithoutExtension(app.Path))))
+                .ToArray();
+            editor.AddCategorized(discovered);
 
             categoryView.ItemsSource = catList;
             categoryView.Visibility = Visibility.Visible;
