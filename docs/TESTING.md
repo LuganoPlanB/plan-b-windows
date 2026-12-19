@@ -209,6 +209,58 @@ and reload results against the paired reference. Early failures report bounded
 stage and exception information without account fields or raw desktop contents.
 Never upload fixture directories, event payloads, environment dumps or raw logs.
 
+## Task name surfaces
+
+The guarded component host also accepts `-TaskbarNames` through
+`scripts/HostedDesktop.ps1`. This mode requires candidate binaries, a compiled
+component host and `-ReviewedSourceTree <reviewed-delivery-tree>`, in addition to
+the existing explicit hosted Windows AMD64, draft PR, repository, branch and
+pinned head checks. It rejects reference binaries and other scenario modes.
+The host verifies a clean checkout and its Git tree after excluding only the
+separate verification workflow `.github/workflows/taskbar-names-verify.yml`.
+Keep that PR-specific workflow outside the delivery change and review its
+independent source-tree pin before running it.
+
+Use separate fresh Low/Create and High/Verify jobs with the existing marker,
+effective display/text measurement and restoration checks. This scenario uses
+the production task list, buttons, grouped navigation and thumbnail captions
+with synthetic windows and aliases. The real asynchronous Windows metadata
+service runs behind a controlled UI-publication barrier. A deliberately unsafe
+binding must first be detected by both the WPF and real UI Automation probes;
+its diagnostic retains only the canary kinds. Candidate checks cover grouping,
+labels off, category transitions, duplicate applications, title churn, identity
+refresh, monitor/orphan simulation, closure, rebinding, keyboard focus, disabled
+actions, theme changes and native selection of the intended synthetic HWND.
+
+Only contained, unobstructed synthetic task surfaces are captured as
+`taskbar-names-Low.png` and `taskbar-names-High.png`, with corresponding `.uia.json`
+files and per-scenario assertions. This mode does not produce the older full
+Explorer desktop capture. Review both crops for clipping, order, localized
+labels, keyboard focus and usable navigation. The same guarded scenario also
+produces `task-preview-privacy-{Low,High}.png` and UIA. Its preview phase forwards
+counted calls to the production native adapter for an enabled-thumbnail and Peek
+positive control, then asserts zero acquisition, refresh and Peek-enable calls
+while globally or individually suppressed. Cleanup calls are recorded separately.
+It checks disable during a real hover delay and while open, fresh re-enable,
+identity replacement with the same label, group size six to five and back,
+public handle retargeting, queued selection and caption-only keyboard selection.
+Controlled native status failures wrap the real adapter to exercise registration,
+refresh and uncertain cleanup. Uncertain removal tears down the popup HWND and
+keeps subsequent navigation in captions until the setting is explicitly enabled
+again. The test captures only suppressed navigation; it never claims pixel
+redaction from a safe caption. No appbar, shell task enumeration, updater,
+installation or production profile is started by this host.
+
+`Settings.EnableTaskbarThumbnails` controls images and Peek before native work.
+Disabling it synchronously revokes registrations, ends active Peek and cancels
+pending hover requests. Group navigation remains available through safe captions,
+including Enter/Space and Escape. Enabled previews display live content and can
+contain private pixels even when their labels are safe. `TaskDisplayNames.Previews`
+provides a reference-keyed `SetSuppressed(window, bool)` seam for later per-app
+rules; callers must use the current window lifetime, never its displayed label.
+Validated identity revisions invalidate imagery independently of label changes.
+Unknown identity, missing composition and groups larger than five use captions.
+
 ## Build and coverage failure contracts
 
 Run these checks locally and in CI to confirm that broken inputs fail the build.

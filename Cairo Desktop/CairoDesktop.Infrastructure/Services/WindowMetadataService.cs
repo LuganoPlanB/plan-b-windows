@@ -39,17 +39,20 @@ namespace CairoDesktop.Infrastructure.Services
         internal int CachedCount => cache.Count;
         internal int PendingMetadataWaiters => cache.WaitingCount;
         internal Task WhenIdle { get { lock (gate) return Task.WhenAll(requestIdle.Task, idle.Task, cache.WhenIdle); } }
-        internal void Publish(ApplicationNameState target, long generation, long ticket, AppNameResult name)
+        internal void Publish(ApplicationNameState target, long generation, long ticket, AppNameResult name, WindowMetadataCapture identity)
         {
             Action notify;
-            lock (gate) { if (disposed) return; notify = target.Commit(generation, ticket, name); }
+            lock (gate) { if (disposed) return; notify = target.Commit(generation, ticket, name, identity); }
             notify?.Invoke(); // arbitrary UI subscribers run outside service/session/state locks
         }
 
         public WindowLabelSession CreateSession(ApplicationNameState target, IntPtr window, SynchronizationContext dispatcher,
             AppNameResolver resolver = null) => new WindowLabelSession(this, target, window, dispatcher, resolver ?? new AppNameResolver());
 
-        public async Task<AppNameInput> ReadAsync(IntPtr window, CultureInfo culture, CancellationToken cancellationToken = default)
+        public async Task<AppNameInput> ReadAsync(IntPtr window, CultureInfo culture, CancellationToken cancellationToken = default) =>
+            (await ReadObservationAsync(window, culture, cancellationToken).ConfigureAwait(false))?.Name;
+
+        internal async Task<WindowNameObservation> ReadObservationAsync(IntPtr window, CultureInfo culture, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(culture);
             cancellationToken.ThrowIfCancellationRequested();
@@ -69,7 +72,7 @@ namespace CairoDesktop.Infrastructure.Services
                     WindowIdentityLookup.IsPackageAumid(key.ExactAumid) && key.PackageRevision == null).ConfigureAwait(false);
                 var result = cached?.Name;
                 if (result == null || !await Probe(() => lookup.IsCurrent(capture, linked.Token), linked.Token).ConfigureAwait(false)) return null;
-                return result;
+                return new WindowNameObservation(result, capture);
             }
             finally { lock (gate) if (--requests == 0) requestIdle.TrySetResult(); }
         }
@@ -124,6 +127,10 @@ namespace CairoDesktop.Infrastructure.Services
         private sealed record CachedMetadata(AppNameInput Name, bool Incomplete)
         {
             public override string ToString() => nameof(CachedMetadata);
+        }
+        internal sealed record WindowNameObservation(AppNameInput Name, WindowMetadataCapture Identity)
+        {
+            public override string ToString() => nameof(WindowNameObservation);
         }
     }
 }

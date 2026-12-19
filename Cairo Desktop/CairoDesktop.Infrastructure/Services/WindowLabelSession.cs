@@ -16,31 +16,47 @@ namespace CairoDesktop.Infrastructure.Services
         private long generation, publication;
         private AppNameResult name;
         private AppNameResult placeholder;
+        private WindowMetadataCapture identity;
+        private long identityRevision;
         public ApplicationNameState(AppNameResolver resolver = null) => name = placeholder = (resolver ?? new AppNameResolver()).Resolve(new AppNameInput());
         public event PropertyChangedEventHandler PropertyChanged;
         public AppNameResult Name { get { lock (gate) return name; } }
+        // Opaque lifetime token: identity metadata never enters a binding or label.
+        public long IdentityRevision { get { lock (gate) return identityRevision; } }
+        public bool HasIdentity { get { lock (gate) return identity != null; } }
         internal long Generation { get { lock (gate) return generation; } }
         public void Invalidate()
         {
             PropertyChangedEventHandler handler;
+            bool nameChanged;
             lock (gate)
             {
-                generation++; publication++; handler = name == placeholder ? null : PropertyChanged; name = placeholder;
+                generation++; publication++; nameChanged = name != placeholder; name = placeholder;
+                identity = null; identityRevision++; handler = PropertyChanged;
             }
-            handler?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+            handler?.Invoke(this, new PropertyChangedEventArgs(nameof(IdentityRevision)));
+            if (nameChanged) handler?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
         }
         internal void SetPlaceholder(long expected, AppNameResult value) { lock (gate) if (generation == expected) placeholder = value; }
         internal long Reserve(long expected) { lock (gate) return generation == expected ? ++publication : -1; }
         internal void Cancel(long ticket) { lock (gate) if (publication == ticket) publication++; }
-        internal Action Commit(long expected, long ticket, AppNameResult result)
+        internal Action Commit(long expected, long ticket, AppNameResult result, WindowMetadataCapture observedIdentity)
         {
             lock (gate)
             {
                 if (generation != expected || publication != ticket) return null;
-                if (name == result) return null;
+                bool nameChanged = name != result;
+                bool identityChanged = identity != observedIdentity;
+                if (!nameChanged && !identityChanged) return null;
                 name = result;
+                identity = observedIdentity;
+                if (identityChanged) identityRevision++;
                 var handler = PropertyChanged;
-                return handler == null ? null : () => handler(this, new PropertyChangedEventArgs(nameof(Name)));
+                return handler == null ? null : () =>
+                {
+                    if (identityChanged) handler(this, new PropertyChangedEventArgs(nameof(IdentityRevision)));
+                    if (nameChanged) handler(this, new PropertyChangedEventArgs(nameof(Name)));
+                };
             }
         }
     }
@@ -56,6 +72,7 @@ namespace CairoDesktop.Infrastructure.Services
         private readonly SynchronizationContext dispatcher;
         private AppNameResolver resolver;
         private AppNameInput metadata;
+        private WindowMetadataCapture identity;
         private CancellationTokenSource pending;
         private long epoch, view, aliasRevision, ownerGeneration, ticket;
         private bool disposed;
@@ -69,7 +86,7 @@ namespace CairoDesktop.Infrastructure.Services
             ownerGeneration = target.Generation;
             this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher)); this.resolver = resolver;
         }
-        public Task RefreshAsync(CultureInfo culture)
+        public Task RefreshAsync(CultureInfo culture, bool resetPlaceholder = true)
         {
             SendOrPostCallback post;
             long request, generation;
@@ -82,7 +99,8 @@ namespace CairoDesktop.Infrastructure.Services
                 request = ++epoch; generation = state.Generation;
                 ownerGeneration = generation;
                 metadata = null; ++view;
-                post = Prepare(request, view, generation, resolver.Resolve(new AppNameInput()));
+                if (resetPlaceholder) identity = null;
+                post = resetPlaceholder ? Prepare(request, view, generation, resolver.Resolve(new AppNameInput())) : null;
                 token = pending.Token;
             }
             Dispatch(post);
@@ -104,21 +122,22 @@ namespace CairoDesktop.Infrastructure.Services
         }
         private async Task Read(long request, long generation, CultureInfo culture, CancellationToken token)
         {
-            AppNameInput result;
-            try { result = await service.ReadAsync(window, culture, token).ConfigureAwait(false); }
+            WindowMetadataService.WindowNameObservation observation;
+            try { observation = await service.ReadObservationAsync(window, culture, token).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
-            catch (Exception) { result = null; } // optional metadata failure, never an exception message label
+            catch (Exception) { observation = null; } // optional metadata failure, never an exception message label
             SendOrPostCallback post;
             lock (gate)
             {
                 if (disposed || request != epoch || token.IsCancellationRequested || service.IsStopping) return;
-                metadata = result;
-                post = Prepare(request, ++view, generation, resolver.Resolve(result ?? new AppNameInput()));
+                metadata = observation?.Name; identity = observation?.Identity;
+                post = Prepare(request, ++view, generation, resolver.Resolve(metadata ?? new AppNameInput()));
             }
             Dispatch(post);
         }
         private SendOrPostCallback Prepare(long request, long version, long generation, AppNameResult name)
         {
+            var observedIdentity = identity;
             if (!target.TryGetTarget(out var state)) return null;
             long reserved = ticket = state.Reserve(generation);
             if (reserved < 0) return null;
@@ -132,7 +151,7 @@ namespace CairoDesktop.Infrastructure.Services
                     if (session.disposed || session.epoch != request || session.view != version || session.service.IsStopping) return;
                     if (!session.target.TryGetTarget(out current)) return;
                 }
-                session.service.Publish(current, generation, reserved, name);
+                session.service.Publish(current, generation, reserved, name, observedIdentity);
             };
         }
         private void Dispatch(SendOrPostCallback post)

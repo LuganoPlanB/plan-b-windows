@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using ManagedShell.Interop;
+using ManagedShell.Common.Helpers;
+using CairoDesktop.Taskbar.SupportingClasses;
 
 namespace CairoDesktop.Taskbar
 {
@@ -17,6 +19,8 @@ namespace CairoDesktop.Taskbar
         public DwmThumbnail()
         {
             InitializeComponent();
+            native = new NativePreview(this);
+            session = new TaskPreviewSession(native);
 
         }
 
@@ -41,26 +45,34 @@ namespace CairoDesktop.Taskbar
             }
         }
 
-        private IntPtr _sourceWindowHandle = IntPtr.Zero;
-        private IntPtr _thumbHandle;
-
+        private IntPtr _sourceWindowHandle;
+        private bool permitted, cleanupReported;
+        private long identity;
+        private ITaskPreviewNative native;
+        private TaskPreviewSession session;
+        internal bool IsRegistered => session.IsRegistered;
+        internal event Action CleanupFailed;
+        internal void DecorateNative(Func<ITaskPreviewNative, ITaskPreviewNative> decorate)
+        {
+            if (session.IsRegistered || session.CleanupUncertain) throw new InvalidOperationException();
+            session.Dispose();
+            native = decorate(native) ?? throw new InvalidOperationException();
+            session = new TaskPreviewSession(native);
+        }
+        internal void ConfigurePreview(bool permit, IntPtr source, long revision)
+        {
+            permitted = permit; _sourceWindowHandle = permit ? source : IntPtr.Zero; identity = revision;
+            Refresh();
+        }
+        internal void Peek(bool enabled, IntPtr taskbar)
+        { session.SetPeek(enabled, taskbar); ReportCleanupFailure(); }
         public IntPtr SourceWindowHandle
         {
-            get
-            {
-                return _sourceWindowHandle;
-            }
+            get => _sourceWindowHandle;
             set
             {
-                if (_sourceWindowHandle != IntPtr.Zero)
-                {
-                    NativeMethods.DwmUnregisterThumbnail(_thumbHandle);
-                    _thumbHandle = IntPtr.Zero;
-                }
-
-                _sourceWindowHandle = value;
-                if (_sourceWindowHandle != IntPtr.Zero && Handle != IntPtr.Zero && NativeMethods.DwmRegisterThumbnail(Handle, _sourceWindowHandle, out _thumbHandle) == 0)
-                    Refresh();
+                // Retargeting does not grant permission, including a reused HWND.
+                permitted = false; identity = 0; _sourceWindowHandle = value; Refresh();
             }
         }
 
@@ -99,15 +111,23 @@ namespace CairoDesktop.Taskbar
 
         public void Refresh()
         {
-            if (this == null)
-                return;
+            if (session == null) return;
+            session.Configure(permitted && IsLoaded && ActualWidth > 0 && ActualHeight > 0, Handle, _sourceWindowHandle, identity);
+            session.Refresh();
+            if (session.HasFailed) Visibility = Visibility.Collapsed;
+            ReportCleanupFailure();
+        }
+        private void ReportCleanupFailure()
+        {
+            if (session.CleanupUncertain && !cleanupReported)
+            { cleanupReported = true; permitted = false; Visibility = Visibility.Collapsed; CleanupFailed?.Invoke(); }
+        }
 
-            if (_thumbHandle == IntPtr.Zero)
-                return;
-
+        private void RefreshNative(IntPtr thumbnail)
+        {
             if (this != null)
             {
-                NativeMethods.DwmQueryThumbnailSourceSize(_thumbHandle, out NativeMethods.PSIZE size);
+                if (NativeMethods.DwmQueryThumbnailSourceSize(thumbnail, out NativeMethods.PSIZE size) != 0 || size.x <= 0 || size.y <= 0) throw new InvalidOperationException();
                 double aspectRatio = (double)size.x / size.y;
 
                 var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
@@ -153,17 +173,30 @@ namespace CairoDesktop.Taskbar
                 }
 
                 if (this != null)
-                    NativeMethods.DwmUpdateThumbnailProperties(_thumbHandle, ref props);
+                    if (NativeMethods.DwmUpdateThumbnailProperties(thumbnail, ref props) != 0) throw new InvalidOperationException();
             }
         }
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
-            if (_thumbHandle != IntPtr.Zero)
+            ConfigurePreview(false, IntPtr.Zero, 0);
+        }
+
+        private sealed class NativePreview : ITaskPreviewNative
+        {
+            private readonly DwmThumbnail owner;
+            internal NativePreview(DwmThumbnail owner) => this.owner = owner;
+            public IntPtr Register(IntPtr destination, IntPtr source)
             {
-                NativeMethods.DwmUnregisterThumbnail(_thumbHandle);
-                _thumbHandle = IntPtr.Zero;
+                int result = NativeMethods.DwmRegisterThumbnail(destination, source, out var thumbnail);
+                if (result == 0) return thumbnail;
+                if (thumbnail != IntPtr.Zero) Unregister(thumbnail);
+                return IntPtr.Zero;
             }
+            public void Unregister(IntPtr thumbnail)
+            { if (NativeMethods.DwmUnregisterThumbnail(thumbnail) != 0) throw new InvalidOperationException(); }
+            public void Refresh(IntPtr thumbnail) => owner.RefreshNative(thumbnail);
+            public void Peek(bool enabled, IntPtr source, IntPtr taskbar) => WindowHelper.PeekWindow(enabled, source, taskbar);
         }
 
         private void UserControl_SizeChanged(object sender, SizeChangedEventArgs e)
