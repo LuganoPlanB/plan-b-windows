@@ -38,7 +38,7 @@ function New-ReleaseManifest {
         $component = @{ type = 'library'; name = $name; version = $version; 'bom-ref' = $key
             properties = @(@{name='cairo:dependency-type';value=[string]$library.type}) }
         if ($library.type -eq 'project') {
-            $component.externalReferences = @(@{ type='vcs'; url="https://github.com/jaromil/cairoshell/tree/$($Source.revision)" })
+            $component.externalReferences = @(@{ type='vcs'; url="https://github.com/LuganoPlanB/plan-b-windows/tree/$($Source.revision)" })
         } else {
             $component.purl = "pkg:nuget/$packageName@$version"
             $component.externalReferences = @(@{type='distribution';url="https://api.nuget.org/v3-flatcontainer/$($packageName.ToLowerInvariant())/$version/$($packageName.ToLowerInvariant()).$version.nupkg"})

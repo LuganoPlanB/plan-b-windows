@@ -25,6 +25,8 @@ try {
     $deps = @{runtimeTarget=@{name='net10.0/win-x64'};targets=@{'net10.0/win-x64'=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{native=@{'runtimes/win-x64/native/coreclr.dll'=@{}}}}};libraries=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{type='runtimepack';sha512='fixture-package-hash'}}}
     $deps.targets['net10.0/win-x64']['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{native=@{'runtimes/win-x64/native/sni.dll'=@{}}}
     $deps.libraries['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{type='package'}
+    $deps.targets['net10.0/win-x64']['CairoDesktop/1.0.0'] = @{}
+    $deps.libraries['CairoDesktop/1.0.0'] = @{type='project'}
     $deps | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $publish 'CairoDesktop.deps.json')
     $installer = Join-Path $output 'fixture.exe'; Set-Content $installer 'fixture installer, never signed'
     $inputs = @(Get-ChildItem $publish -File | ForEach-Object { @{path=$_.Name;sha256=(Get-FileHash $_.FullName).Hash;architecture=$(if ($_.Extension -in @('.dll','.exe')) {'AMD64'} else {$null})} })
@@ -40,6 +42,13 @@ try {
     Set-Content $legacyNuspec '<package><metadata><licenseUrl>http://go.microsoft.com/fwlink/?LinkId=329770</licenseUrl></metadata></package>'
     Set-Content (Join-Path $legacy 'dotnet_library_license.txt') 'fixture license terms'
     Check 'generate clean fixture and verify all checksums' { $null = New-ReleaseManifest $publish $output $installer $inputs $source $tools }
+    Check 'project source points to the organization at the packaged revision' {
+        $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
+        $project = @($sbom.components | Where-Object name -eq 'CairoDesktop')
+        if ($project.Count -ne 1 -or $project[0].externalReferences[0].url -cne "https://github.com/LuganoPlanB/plan-b-windows/tree/$($source.revision)") {
+            throw 'Unexpected source repository or revision.'
+        }
+    }
     Check 'verifier survives nested packaging reimports' {
         Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
         Import-Module (Join-Path $root 'scripts/ReleaseManifest.psm1') -Force
