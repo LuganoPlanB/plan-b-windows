@@ -41,7 +41,7 @@ namespace CairoDesktop.Commands
         }
     }
 
-    public class AddStackCommandInfo : ICairoShellItemCommandInfo, ICairoShellFolderCommandInfo
+    public class AddStackCommandInfo : IShellItemCommandInfo, IShellFolderCommandInfo
     {
         public string Identifier => "AddStack";
 

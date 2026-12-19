@@ -15,7 +15,7 @@ namespace CairoDesktop.Common.Logging
             {ManagedShell.Common.Logging.LogSeverity.Warning, LogLevel.Warning}
         };
 
-        private static readonly Dictionary<LogSeverity, LogLevel> CairoShellLogSeverityToLogLevelDictionary = new Dictionary<LogSeverity, LogLevel>
+        private static readonly Dictionary<LogSeverity, LogLevel> LogSeverityToLogLevelDictionary = new Dictionary<LogSeverity, LogLevel>
         {
             {LogSeverity.Debug, LogLevel.Debug},
             {LogSeverity.Error, LogLevel.Error},
@@ -33,7 +33,7 @@ namespace CairoDesktop.Common.Logging
             {LogLevel.Warning, ManagedShell.Common.Logging.LogSeverity.Warning}
         };
 
-        private static readonly Dictionary<LogSeverity, ManagedShell.Common.Logging.LogSeverity> CairoShellLogSeverityToManagedShellLogSeverityDictionary = new Dictionary<LogSeverity, ManagedShell.Common.Logging.LogSeverity>
+        private static readonly Dictionary<LogSeverity, ManagedShell.Common.Logging.LogSeverity> LogSeverityToManagedShellLogSeverityDictionary = new Dictionary<LogSeverity, ManagedShell.Common.Logging.LogSeverity>
         {
             {LogSeverity.Debug, ManagedShell.Common.Logging.LogSeverity.Debug},
             {LogSeverity.Error, ManagedShell.Common.Logging.LogSeverity.Error},
@@ -44,7 +44,7 @@ namespace CairoDesktop.Common.Logging
 
         public static LogLevel ToLogLevel(this LogSeverity logSeverity)
         {
-            return CairoShellLogSeverityToLogLevelDictionary[logSeverity];
+            return LogSeverityToLogLevelDictionary[logSeverity];
         }
 
         public static LogLevel ToLogLevel(this ManagedShell.Common.Logging.LogSeverity logSeverity)
@@ -54,7 +54,7 @@ namespace CairoDesktop.Common.Logging
 
         public static ManagedShell.Common.Logging.LogSeverity ToManagedShellLogSeverity(this LogSeverity logSeverity)
         {
-            return CairoShellLogSeverityToManagedShellLogSeverityDictionary[logSeverity];
+            return LogSeverityToManagedShellLogSeverityDictionary[logSeverity];
         }
 
         public static ManagedShell.Common.Logging.LogSeverity ToManagedShellLogSeverity(this LogLevel logLevel)

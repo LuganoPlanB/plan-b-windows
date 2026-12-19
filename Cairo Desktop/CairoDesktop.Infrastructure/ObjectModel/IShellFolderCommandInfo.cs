@@ -3,7 +3,7 @@ using ManagedShell.ShellFolders;
 
 namespace CairoDesktop.Infrastructure.ObjectModel
 {
-    public interface ICairoShellFolderCommandInfo : ICairoCommandInfo
+    public interface IShellFolderCommandInfo : ICairoCommandInfo
     {
         /// <summary>
         /// Short label which will be the primary visual identification of the command.

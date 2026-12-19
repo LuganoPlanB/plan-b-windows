@@ -25,7 +25,8 @@ namespace CairoDesktop.Tests
             Assert.StartsWith(profile.LocalDirectory, profile.LogsDirectory);
             Assert.StartsWith(profile.LocalDirectory, profile.ExtensionsDirectory);
             Assert.Equal(ApplicationIdentity.Id, ApplicationIdentity.StartupEntry);
-            Assert.NotEqual("CairoShell", ApplicationIdentity.MutexName);
+            Assert.Equal("PlanB.Windows", ApplicationIdentity.MutexName);
+            Assert.Equal("Plan-B Windows", ApplicationIdentity.DisplayName);
             profile.EnsureDirectories();
             Assert.False(File.Exists(profile.SettingsFile));
             Assert.False(File.Exists(profile.StacksFile));
@@ -54,6 +55,32 @@ namespace CairoDesktop.Tests
             Assert.Equal(0, profile.ImportUpstream());
             Assert.Equal("fork", File.ReadAllText(profile.SettingsFile));
             Assert.False(File.Exists(profile.SettingsFile + ".upstream-backup"));
+        }
+
+        [Fact]
+        public void PreviewImportKeepsTheMenuSeparateFromUpstreamBackups()
+        {
+            string local = Path.Combine(root, "local"), roaming = Path.Combine(root, "roaming");
+            var profile = new ApplicationProfile(local, roaming);
+            profile.EnsureDirectories();
+            var oldLocal = Directory.CreateDirectory(Path.Combine(local, "CairoShell.Dev"));
+            var oldRoaming = Directory.CreateDirectory(Path.Combine(roaming, "CairoShell.Dev"));
+            File.WriteAllText(Path.Combine(oldLocal.FullName, "settings.json"), "preferences");
+            File.WriteAllText(Path.Combine(oldRoaming.FullName, "CairoStacksConfig.xml"), "stacks");
+            string menu = Path.Combine(oldRoaming.FullName, "CairoAppConfig.xml");
+            File.WriteAllText(menu, "preview menu");
+            File.WriteAllText(profile.AppGrabberFile + ".upstream-backup", "original menu");
+
+            Assert.Equal(3, profile.ImportPreview());
+            Assert.Equal("preferences", File.ReadAllText(profile.SettingsFile));
+            Assert.Equal("stacks", File.ReadAllText(profile.StacksFile));
+            Assert.Equal("preview menu", File.ReadAllText(profile.AppGrabberFile));
+            Assert.Equal("preview menu", File.ReadAllText(profile.AppGrabberFile + ".preview-backup"));
+            Assert.Equal("original menu", File.ReadAllText(profile.AppGrabberFile + ".upstream-backup"));
+            File.WriteAllText(profile.AppGrabberFile, "my edits");
+            Assert.Equal(0, profile.ImportPreview());
+            Assert.Equal("my edits", File.ReadAllText(profile.AppGrabberFile));
+            Assert.Equal("preview menu", File.ReadAllText(menu));
         }
 
         [Fact]

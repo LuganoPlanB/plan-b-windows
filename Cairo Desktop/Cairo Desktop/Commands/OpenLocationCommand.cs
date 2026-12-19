@@ -76,7 +76,7 @@ namespace CairoDesktop.Commands
         }
     }
 
-    public class OpenLocationCommandInfo : ICairoShellItemCommandInfo
+    public class OpenLocationCommandInfo : IShellItemCommandInfo
     {
         public string Identifier => "OpenLocation";
 

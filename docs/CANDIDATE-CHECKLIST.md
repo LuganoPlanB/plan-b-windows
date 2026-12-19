@@ -1,14 +1,19 @@
-# Candidate verification checklist
+# Check a Plan-B Windows candidate
 
-Run the build and package commands from a clean Windows AMD64 checkout in
-PowerShell 7. Use the .NET SDK selected by `global.json` and NSIS 3.10 as described
-in [BUILDING](BUILDING.md). The shipping target is `net10.0-windows`, `x64`,
-`win-x64`. The Cairo Explorer prototype is excluded from the supported solution.
-Keep the source revision, exact commands, UTC observation times, tool versions,
-exit codes and retained evidence with every result. An unchecked item remains
-unverified. Historical measurements in other documents do not verify a new candidate.
+Start with a clean checkout on Windows AMD64. Use PowerShell 7, NSIS 3.10
+and the SDK in [global.json](../global.json). The only supported target is
+`net10.0-windows` on `win-x64`.
+
+Keep the revision, commands, UTC timestamps, tool versions, exit codes and
+artifacts together. Leave a box unchecked if you can't verify the result.
+The [recorded rehearsal](#candidate-evidence-record) predates the rebrand.
 
 ## Identify and rehearse the candidate
+
+- [ ] Check the product name in About, the Start menu and the installer.
+  Confirm that both copyright notices appear and that the package includes
+  `LICENSE` and both files from `LICENSES`. Test profile import with a saved
+  Programs menu from each supported source. Verify that a retry preserves edits.
 
 - [ ] Record the source revision and confirm a clean starting checkout with
   `git rev-parse HEAD` and `git status --short --untracked-files=all`.
@@ -61,8 +66,8 @@ uses simulated observations and does not establish real desktop behavior.
   `net10.0-windows.json` from `artifacts/benchmarks/runs/<run>/`. Record medians,
   p95, reader counts and order hashes for the current 1,000 and 10,000 file workload.
   A new speedup claim requires a reviewed baseline on the same machine using the
-  same fixture and distinct fresh output directories. Historical L5 speedup evidence
-  remains separate from this repeated candidate measurement. Separate stable
+  same fixture and distinct fresh output directories. Keep earlier speed measurements
+  separate from this run. Separate stable
   refresh from ingestion and cold visible loading.
   Local timing does not establish network-folder latency. See [TESTING](TESTING.md#folder-refresh-and-ingestion).
 - [ ] Inspect `git diff --check`, the complete branch diff from the recorded
@@ -71,9 +76,9 @@ uses simulated observations and does not establish real desktop behavior.
 
 ## Inspect real disposable desktop evidence
 
-Use the reviewed, explicitly authorized same-repository draft PR procedure in
-[TESTING](TESTING.md#hosted-component-reproduction). The current rehearsal is
-limited to `jaromil/cairoshell` draft PR #1. The supervisor owns external testing.
+The [desktop rehearsal](TESTING.md#hosted-component-reproduction) used
+`jaromil/cairoshell` draft PR #1. That PR is closed. Its approval covered only
+that test branch. A future live run needs a reviewed job and fresh authorization.
 Do not run these scenarios on an operator desktop or a self-hosted runner.
 Prepare reviewed production binaries and test-only fixtures, bind the job to its
 immutable reviewed SHA and approved branch pair, and retain run/attempt/job IDs.
@@ -154,8 +159,8 @@ components, `CAIRO_BEFORE_BIN` paths. Never substitute unreviewed binaries.
 
 ## Candidate evidence record
 
-Complete this record only from retrieved artifacts for the exact candidate.
-Do not fill it from a passing status badge or an earlier run.
+This example records the 0.4 rehearsal. For a new candidate, start a fresh
+record and fill it from the artifacts for that revision.
 
 | Claim | Required retained result | Rehearsal status |
 | --- | --- | --- |
@@ -164,7 +169,7 @@ Do not fill it from a passing status badge or an earlier run.
 | Package and failure contracts | Both package inventories, checks receipts, manifests and hashes | Same run. Windows guard/build/coverage/matrix contracts passed 68/12/20/8. Package checks 44, input checks 8, manifest checks 21 passed. Two manifests each inventory 581 files and 66 dependency entries. Both package schema checks passed. |
 | Folder performance | Paired input identity, raw samples, medians/p95 and read counts | Same run, current seeded workload, 20 exact measurements per size. 1,000 files median 4.94005 ms, p95 7.8146 ms. 10,000 files median 54.38935 ms, p95 55.5838 ms. One metadata read per file per refresh, all measured orders checked. No new speedup claim. |
 | Desktop, recovery and installer | Both scales, real screenshots, scenario receipts and cleanup | Run `50391343331/2` completed successfully with 12/12 selected jobs, combining seven successful jobs reused from attempt 1 with five fresh retries. Ten guest mode/scale receipts and 76 screenshots retained. See limitations below. |
-| Complete source review | Base, candidate, tracked diff and untracked inventory | Structural scope inspection completed from `cb2249f03d1c1aeb41f0d062cdd4ac2b0fe5bac2` through local `3e2ed8af689870756100854dfb3d9a6d7dbd2358`, plus all current documentation changes and untracked deliverables. Independent terminal correctness review remains required. |
+| Complete source review | Base, candidate, tracked diff and untracked inventory | Structural scope inspection completed from `cb2249f03d1c1aeb41f0d062cdd4ac2b0fe5bac2` through local `3e2ed8af689870756100854dfb3d9a6d7dbd2358`, plus all current documentation changes and untracked deliverables. Independent review was still pending at this point. |
 
 These recorded non-guest results belong to source
 `467a5b184e02509e998352b7b124d01a4c695be0` and
@@ -218,8 +223,8 @@ Retain unavailable scenarios explicitly alongside passing results.
 
 ## Separate public release prerequisites
 
-Public distribution remains disabled. Approve public branding, license/native
-provenance review, update channel, signing provider and credentials separately.
+Public distribution remains disabled. Review third-party licenses and the
+source of native binaries. Approve the update channel, signing provider and credentials.
 Apply trusted Authenticode verification and regenerate final hashes after signing,
 then rerun the gates on that exact revision. Preserve rollback evidence and the
 isolated user profiles described in [RECOVERY](RECOVERY.md) and

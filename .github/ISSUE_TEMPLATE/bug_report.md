@@ -1,28 +1,22 @@
 ---
 name: Bug report
-about: Report issues with Cairo here.
-
+about: Report a problem with Plan-B Windows.
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## What happened?
 
-**Steps to reproduce**
-1. 
-2. 
-3. 
+Describe what you saw and what you expected.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## How can we reproduce it?
 
-**System information:**
- - Windows version: 
- - Cairo version: 
- - 32-bit or 64-bit: 
- - In Cairo Settings > Advanced, is Cairo set as shell?: 
+List the steps, starting with how you opened Plan-B Windows. Mention whether
+you imported a profile or started with a new one.
 
-**Additional context**
-Add any other context about the problem here.
+## Your setup
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+- Windows version and build
+- Plan-B Windows version
+- Whether Plan-B Windows is the shell (Settings → Advanced)
+- Display scale and monitor layout, if relevant
+
+Please remove personal paths and account names from logs or screenshots.

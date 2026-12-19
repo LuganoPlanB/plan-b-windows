@@ -48,7 +48,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
                     break;
             }
 
-            _windowManager.NotifyDisplayChange(cairoReason); // update Cairo window list based on new screen setup
+            _windowManager.NotifyDisplayChange(cairoReason); // update the desktop window list based on new screen setup
         }
 
         protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

@@ -1,3 +1,24 @@
+Plan-B Windows
+==============
+
+Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation
+
+All original contributions to Plan-B Windows, from the start of this fork
+onward, are licensed under the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version (GPL-3.0-or-later). This includes modifications
+to inherited files, new code, tests, documentation and artwork.
+
+You may redistribute and modify Plan-B Windows under those terms. It comes
+WITHOUT ANY WARRANTY, including the implied warranties of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See LICENSES/GPL-3.0.txt.
+
+Inherited work
+==============
+
+The original CairoShell code retains its Apache License, Version 2.0.
+See LICENSES/Apache-2.0.txt. Third-party components retain their own licenses.
+
 Copyright 2019 Cairo Development Team and community contributors
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.

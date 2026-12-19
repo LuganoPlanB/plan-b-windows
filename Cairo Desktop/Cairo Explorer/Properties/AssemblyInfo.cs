@@ -6,12 +6,12 @@ using System.Windows;
 // General Information about an assembly is controlled through the following 
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("Cairo Explorer")]
+[assembly: AssemblyTitle("Plan-B Windows Explorer")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("Cairo Development Team")]
-[assembly: AssemblyProduct("Cairo Desktop Environment")]
-[assembly: AssemblyCopyright("Copyright © 2017 Cairo Development Team")]
+[assembly: AssemblyCompany("Plan-B foundation")]
+[assembly: AssemblyProduct("Plan-B Windows")]
+[assembly: AssemblyCopyright("Copyright © 2017 Cairo Development Team\nCopyright (C) 2026-2027 by Denis Roio, Plan-B foundation")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 

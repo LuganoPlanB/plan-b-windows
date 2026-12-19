@@ -1,8 +1,8 @@
 ;--------------------------------
-; CairoShell.nsi
+; PlanBWindows.nsi
 
 !ifndef ARCBITS | ARCNAME | NETTARGET | OUTNAME
-!error Defines not set, compile CairoShell_<32|64>.nsi instead!"
+!error "Compile PlanBWindows_x64.nsi instead."
 !endif
 
 !include "ApplicationIdentity.nsh"
@@ -22,7 +22,7 @@ OutFile "${PACKAGE_OUTPUT}"
 VIProductVersion "${BUILD_VERSION}"
 VIAddVersionKey "ProductName" "${FORK_DISPLAY_NAME}"
 VIAddVersionKey "FileDescription" "${FORK_DISPLAY_NAME} installer"
-VIAddVersionKey "LegalCopyright" "Copyright (c) 2022 Cairo Development Team"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2022 Cairo Development Team$\r$\nCopyright (C) 2026-2027 by Denis Roio, Plan-B foundation"
 VIAddVersionKey "FileVersion" "${BUILD_VERSION}"
 VIAddVersionKey "ProductVersion" "${BUILD_VERSION}"
 
@@ -47,18 +47,13 @@ RequestExecutionLevel user
 ; Pages
 
   !define MUI_ICON inst_icon.ico
-  !define MUI_HEADERIMAGE
-  !define MUI_HEADERIMAGE_RIGHT
-  !define MUI_HEADERIMAGE_BITMAP header_img.bmp
-  !define MUI_UNWELCOMEFINISHPAGE_BITMAP left_img.bmp
   !define MUI_UNICON inst_icon.ico
   ;!define MUI_COMPONENTSPAGE_SMALLDESC
-  !define MUI_WELCOMEFINISHPAGE_BITMAP left_img.bmp
   !define MUI_WELCOMEPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_TEXT "$(PAGE_Finish_RunText)"
-  !define MUI_FINISHPAGE_RUN_FUNCTION "LaunchCairo"
+  !define MUI_FINISHPAGE_RUN_FUNCTION "LaunchDesktop"
   !insertmacro MUI_PAGE_WELCOME
   !insertmacro MUI_PAGE_LICENSE "License.txt"
   !insertmacro MUI_PAGE_COMPONENTS
@@ -110,7 +105,7 @@ FunctionEnd
 ;--------------------------------
 ; Installer
     
-Section "$(SECT_cairo)" cairo
+Section "$(SECT_desktop)" desktop
 
   SectionIn RO
 
@@ -119,7 +114,7 @@ Section "$(SECT_cairo)" cairo
   SetOutPath $INSTDIR
   
   ; Put file there
-  DetailPrint "Installing Cairo files"
+  DetailPrint "Installing ${FORK_DISPLAY_NAME} files"
   File /r "${PACKAGE_INPUT}\*"
   !insertmacro RecordPackageFiles
   ReadRegDWORD $0 HKCU "Software\${FORK_ID}\Ownership" "ShortcutDecided"
@@ -136,13 +131,13 @@ Section "$(SECT_cairo)" cairo
   
   ; Write the uninstall keys for Windows
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayName" "${FORK_DISPLAY_NAME}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemoveCairo.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayIcon" '"$INSTDIR\RemovePlanBWindows.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "DisplayVersion" "${BUILD_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemoveCairo.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Cairo Development Team"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "UninstallString" '"$INSTDIR\RemovePlanBWindows.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "Publisher" "Plan-B foundation"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoRepair" 1
-  WriteUninstaller "$INSTDIR\RemoveCairo.exe"
+  WriteUninstaller "$INSTDIR\RemovePlanBWindows.exe"
 
 SectionEnd
 
@@ -168,58 +163,58 @@ SectionEnd
 
   ;Language strings
 
-  LangString PAGE_Welcome_Text ${LANG_ENGLISH} "This installer will guide you through the installation of Cairo.\r\n\r\nBefore installing, please ensure that any running instance of Cairo is ended.\r\n\r\nClick Next to continue."
-  LangString PAGE_Finish_RunText ${LANG_ENGLISH} "Start Cairo Desktop Environment"
-  LangString PAGE_UnDir_TopText ${LANG_ENGLISH} "Please close Cairo before uninstalling. Only files installed by this package are removed. User data and unrelated files are retained."
-  LangString DLOG_RunningText ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu and run this installer again."
-  LangString DLOG_RunningText2 ${LANG_ENGLISH} "Cairo is currently running. Please exit Cairo from the Cairo menu."
-  LangString SECT_cairo ${LANG_ENGLISH} "Cairo Desktop (required)"
+  LangString PAGE_Welcome_Text ${LANG_ENGLISH} "Close ${FORK_DISPLAY_NAME} before you start.$\r$\n$\r$\nClick Next to install ${FORK_DISPLAY_NAME} for your Windows account."
+  LangString PAGE_Finish_RunText ${LANG_ENGLISH} "Start ${FORK_DISPLAY_NAME}"
+  LangString PAGE_UnDir_TopText ${LANG_ENGLISH} "Close ${FORK_DISPLAY_NAME} before uninstalling. Setup removes the files it installed and keeps your settings, Programs menu and personal files."
+  LangString DLOG_RunningText ${LANG_ENGLISH} "${FORK_DISPLAY_NAME} is running. Choose Exit from its menu, then run setup again."
+  LangString DLOG_RunningText2 ${LANG_ENGLISH} "${FORK_DISPLAY_NAME} is running. Choose Exit from its menu to continue."
+  LangString SECT_desktop ${LANG_ENGLISH} "${FORK_DISPLAY_NAME} (required)"
   LangString SECT_startupCU ${LANG_ENGLISH} "Run at startup (current user)"
   LangString SECT_shellCU ${LANG_ENGLISH} "Advanced: Disable Explorer (current user)"
-  LangString DESC_cairo ${LANG_ENGLISH} "Installs Cairo and its required components."
-  LangString DESC_startupCU ${LANG_ENGLISH} "Makes Cairo start up when you log in."
-  LangString DESC_shellCU ${LANG_ENGLISH} "Run Cairo instead of Windows Explorer. Note: this also disables UWP/Windows Store apps and other features in Windows using that technology."
+  LangString DESC_desktop ${LANG_ENGLISH} "Installs ${FORK_DISPLAY_NAME} and its required components."
+  LangString DESC_startupCU ${LANG_ENGLISH} "Start ${FORK_DISPLAY_NAME} when you sign in."
+  LangString DESC_shellCU ${LANG_ENGLISH} "Use ${FORK_DISPLAY_NAME} as your shell instead of Windows Explorer. Some Microsoft Store apps and Windows features may stop working."
 
-  LangString PAGE_Welcome_Text ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de Cairo.\r\n\r\nAvant d'installer, veuillez vous assurer que vous avez quitté toute instance de Cairo encore en cours de fonctionnement.\r\n\r\nCliquez sur Suivant pour continuer."
-  LangString PAGE_Finish_RunText ${LANG_FRENCH} "Démarrer l'environnement de bureau Cairo"
-  LangString PAGE_UnDir_TopText ${LANG_FRENCH} "Veuillez fermer Cairo avant de le désinstaller. Seuls les fichiers installés par ce paquet sont supprimés. Les données utilisateur et les autres fichiers sont conservés."
-  LangString DLOG_RunningText ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo et lancer de nouveau cet installateur."
-  LangString DLOG_RunningText2 ${LANG_FRENCH} "Cairo est en cours de fonctionnement. Veuillez quitter Cairo depuis le menu Cairo."
-  LangString SECT_cairo ${LANG_FRENCH} "Bureau Cairo (requis)"
+  LangString PAGE_Welcome_Text ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nAvant d'installer, veuillez vous assurer que vous avez quitté toute instance de ${FORK_DISPLAY_NAME} encore en cours de fonctionnement.$\r$\n$\r$\nCliquez sur Suivant pour continuer."
+  LangString PAGE_Finish_RunText ${LANG_FRENCH} "Démarrer l'environnement de bureau ${FORK_DISPLAY_NAME}"
+  LangString PAGE_UnDir_TopText ${LANG_FRENCH} "Veuillez fermer ${FORK_DISPLAY_NAME} avant de le désinstaller. Seuls les fichiers installés par ce paquet sont supprimés. Les données utilisateur et les autres fichiers sont conservés."
+  LangString DLOG_RunningText ${LANG_FRENCH} "${FORK_DISPLAY_NAME} est en cours de fonctionnement. Veuillez quitter ${FORK_DISPLAY_NAME} depuis le menu ${FORK_DISPLAY_NAME} et lancer de nouveau cet installateur."
+  LangString DLOG_RunningText2 ${LANG_FRENCH} "${FORK_DISPLAY_NAME} est en cours de fonctionnement. Veuillez quitter ${FORK_DISPLAY_NAME} depuis le menu ${FORK_DISPLAY_NAME}."
+  LangString SECT_desktop ${LANG_FRENCH} "Bureau ${FORK_DISPLAY_NAME} (requis)"
   LangString SECT_startupCU ${LANG_FRENCH} "Lancer au démarrage (utilisateur actuel)"
   LangString SECT_shellCU ${LANG_FRENCH} "Utilisateurs avancés uniquement : remplacer l'Explorateur Windows (utilisateur actuel)"
-  LangString DESC_cairo ${LANG_FRENCH} "Installer Cairo et ses composants requis."
-  LangString DESC_startupCU ${LANG_FRENCH} "Démarrer Cairo lorsque vous vous connectez."
-  LangString DESC_shellCU ${LANG_FRENCH} "Lancer Cairo au lieu de l'Explorateur Windows. Notez que cela désactive également de nombreuses fonctionnalités nouvelles dans Windows."
+  LangString DESC_desktop ${LANG_FRENCH} "Installer ${FORK_DISPLAY_NAME} et ses composants requis."
+  LangString DESC_startupCU ${LANG_FRENCH} "Démarrer ${FORK_DISPLAY_NAME} lorsque vous vous connectez."
+  LangString DESC_shellCU ${LANG_FRENCH} "Lancer ${FORK_DISPLAY_NAME} au lieu de l'Explorateur Windows. Notez que cela désactive également de nombreuses fonctionnalités nouvelles dans Windows."
   
-  LangString PAGE_Welcome_Text ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa Cairo.\r\n\r\nPred namestitvijo se prepričajte, da je morebitna zagnana instanca programa Cairo ustavljena.\r\n\r\nKliknite Naprej za nadaljevanje."
-  LangString PAGE_Finish_RunText ${LANG_SLOVENIAN} "Zaženi Cairo namizno okolje"
-  LangString PAGE_UnDir_TopText ${LANG_SLOVENIAN} "Pred odstranitvijo zaprite Cairo. Odstranjene bodo samo datoteke tega paketa. Uporabniški podatki in druge datoteke bodo ohranjeni."
-  LangString DLOG_RunningText ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo in znova zaženite ta namestitveni program."
-  LangString DLOG_RunningText2 ${LANG_SLOVENIAN} "Program Cairo je trenutno zagnan. Zaprite ga v meniju Cairo."
-  LangString SECT_cairo ${LANG_SLOVENIAN} "Cairo namizje (obvezno)"
+  LangString PAGE_Welcome_Text ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nPred namestitvijo se prepričajte, da je morebitna zagnana instanca programa ${FORK_DISPLAY_NAME} ustavljena.$\r$\n$\r$\nKliknite Naprej za nadaljevanje."
+  LangString PAGE_Finish_RunText ${LANG_SLOVENIAN} "Zaženi ${FORK_DISPLAY_NAME} namizno okolje"
+  LangString PAGE_UnDir_TopText ${LANG_SLOVENIAN} "Pred odstranitvijo zaprite ${FORK_DISPLAY_NAME}. Odstranjene bodo samo datoteke tega paketa. Uporabniški podatki in druge datoteke bodo ohranjeni."
+  LangString DLOG_RunningText ${LANG_SLOVENIAN} "Program ${FORK_DISPLAY_NAME} je trenutno zagnan. Zaprite ga v meniju ${FORK_DISPLAY_NAME} in znova zaženite ta namestitveni program."
+  LangString DLOG_RunningText2 ${LANG_SLOVENIAN} "Program ${FORK_DISPLAY_NAME} je trenutno zagnan. Zaprite ga v meniju ${FORK_DISPLAY_NAME}."
+  LangString SECT_desktop ${LANG_SLOVENIAN} "${FORK_DISPLAY_NAME} namizje (obvezno)"
   LangString SECT_startupCU ${LANG_SLOVENIAN} "Zaženi ob zagonu (trenutni uporabnik)"
   LangString SECT_shellCU ${LANG_SLOVENIAN} "Napredno: Onemogoči Explorer (trenutni uporabnik)"
-  LangString DESC_cairo ${LANG_SLOVENIAN} "Namesti Cairo in potrebne komponente."
-  LangString DESC_startupCU ${LANG_SLOVENIAN} "Nastavi, da se Cairo samodejno zažene ob prijavi."
-  LangString DESC_shellCU ${LANG_SLOVENIAN} "Zažene Cairo namesto Windows Explorerja. Opomba: to onemogoči aplikacije UWP/Windows Store in druge funkcije sistema Windows, ki uporabljajo to tehnologijo."
+  LangString DESC_desktop ${LANG_SLOVENIAN} "Namesti ${FORK_DISPLAY_NAME} in potrebne komponente."
+  LangString DESC_startupCU ${LANG_SLOVENIAN} "Nastavi, da se ${FORK_DISPLAY_NAME} samodejno zažene ob prijavi."
+  LangString DESC_shellCU ${LANG_SLOVENIAN} "Zažene ${FORK_DISPLAY_NAME} namesto Windows Explorerja. Opomba: to onemogoči aplikacije UWP/Windows Store in druge funkcije sistema Windows, ki uporabljajo to tehnologijo."
 
 
-LangString PAGE_Welcome_Text ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere Cairo.\r\n\r\nFør installasjon, sørg for at alle kjørende Cairo-prosesser er avsluttet.\r\n\r\nKlikk Neste for å fortsette."
-LangString PAGE_Finish_RunText ${LANG_NORWEGIAN} "Start Cairo Desktop-miljø"
-LangString PAGE_UnDir_TopText ${LANG_NORWEGIAN} "Lukk Cairo før avinstallering. Bare filer installert av denne pakken blir fjernet. Brukerdata og andre filer beholdes."
-LangString DLOG_RunningText ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen og kjør installasjonsprogrammet igjen."
-LangString DLOG_RunningText2 ${LANG_NORWEGIAN} "Cairo kjører for øyeblikket. Lukk Cairo fra Cairo-menyen."
-LangString SECT_cairo ${LANG_NORWEGIAN} "Cairo Desktop (påkrevd)"
+LangString PAGE_Welcome_Text ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nFør installasjon, sørg for at alle kjørende ${FORK_DISPLAY_NAME}-prosesser er avsluttet.$\r$\n$\r$\nKlikk Neste for å fortsette."
+LangString PAGE_Finish_RunText ${LANG_NORWEGIAN} "Start ${FORK_DISPLAY_NAME}-miljø"
+LangString PAGE_UnDir_TopText ${LANG_NORWEGIAN} "Lukk ${FORK_DISPLAY_NAME} før avinstallering. Bare filer installert av denne pakken blir fjernet. Brukerdata og andre filer beholdes."
+LangString DLOG_RunningText ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} kjører for øyeblikket. Lukk ${FORK_DISPLAY_NAME} fra ${FORK_DISPLAY_NAME}-menyen og kjør installasjonsprogrammet igjen."
+LangString DLOG_RunningText2 ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} kjører for øyeblikket. Lukk ${FORK_DISPLAY_NAME} fra ${FORK_DISPLAY_NAME}-menyen."
+LangString SECT_desktop ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} (påkrevd)"
 LangString SECT_startupCU ${LANG_NORWEGIAN} "Start ved oppstart (gjeldende bruker)"
 LangString SECT_shellCU ${LANG_NORWEGIAN} "Avansert: Deaktiver Explorer (gjeldende bruker)"
-LangString DESC_cairo ${LANG_NORWEGIAN} "Installerer Cairo og nødvendige komponenter."
-LangString DESC_startupCU ${LANG_NORWEGIAN} "Starter Cairo automatisk når du logger inn."
-LangString DESC_shellCU ${LANG_NORWEGIAN} "Kjører Cairo i stedet for Windows Utforsker. Merk: dette deaktiverer også UWP/Windows Store-apper og andre funksjoner som bruker denne teknologien."
+LangString DESC_desktop ${LANG_NORWEGIAN} "Installerer ${FORK_DISPLAY_NAME} og nødvendige komponenter."
+LangString DESC_startupCU ${LANG_NORWEGIAN} "Starter ${FORK_DISPLAY_NAME} automatisk når du logger inn."
+LangString DESC_shellCU ${LANG_NORWEGIAN} "Kjører ${FORK_DISPLAY_NAME} i stedet for Windows Utforsker. Merk: dette deaktiverer også UWP/Windows Store-apper og andre funksjoner som bruker denne teknologien."
 
   ;Assign language strings to sections
   !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-    !insertmacro MUI_DESCRIPTION_TEXT ${cairo} $(DESC_cairo)
+    !insertmacro MUI_DESCRIPTION_TEXT ${desktop} $(DESC_desktop)
     !insertmacro MUI_DESCRIPTION_TEXT ${startupCU} $(DESC_startupCU)
     !insertmacro MUI_DESCRIPTION_TEXT ${shellCU} $(DESC_shellCU)
   !insertmacro MUI_FUNCTION_DESCRIPTION_END
@@ -260,8 +255,8 @@ Section "Uninstall"
   !insertmacro DeletePackageFiles
   Call un.RemoveOwnedShortcut
   Delete "$INSTDIR\.fork-shortcut.lnk"
-  Delete "$INSTDIR\.cairo-owned.ini"
-  Delete "$INSTDIR\RemoveCairo.exe"
+  Delete "$INSTDIR\.planb-owned.ini"
+  Delete "$INSTDIR\RemovePlanBWindows.exe"
   RMDir "$INSTDIR"
 
 SectionEnd
@@ -269,7 +264,7 @@ SectionEnd
 ;--------------------------------
 ; Functions
 
-Function LaunchCairo
+Function LaunchDesktop
   IfFileExists "$WINDIR\explorer.exe" 0 std_exec
     Exec '"$WINDIR\explorer.exe" "$INSTDIR\CairoDesktop.exe"' ; use the shell to launch as current user (otherwise notification area breaks)
     goto end_launch
@@ -301,7 +296,7 @@ Function .onInstSuccess
 FunctionEnd
 
 Function AbortIfRunning
-  DetailPrint "Checking if Cairo is currently running"
+  DetailPrint "Checking if ${FORK_DISPLAY_NAME} is currently running"
   StrCpy $R0 "0" ; current retry count
 
   IfSilent 0 +3

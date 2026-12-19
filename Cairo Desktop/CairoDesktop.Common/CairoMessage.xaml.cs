@@ -8,7 +8,7 @@ using System.Windows.Media.Effects;
 namespace CairoDesktop.Common
 {
     /// <summary>
-    /// Provides a custom message dialog for the Cairo Desktop.
+    /// Provides a custom message dialog for Plan-B Windows.
     /// </summary>
     public partial class CairoMessage : Window
     {
@@ -83,7 +83,7 @@ namespace CairoDesktop.Common
 
         #region Static Methods
         /// <summary>
-        /// Displays the Cairo Message as an alert with implicit settings.
+        /// Displays the message as an alert with implicit settings.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -96,7 +96,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message Dialog with implicit settings.
+        /// Displays the dialog with implicit settings.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -109,7 +109,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message Dialog with implicit settings.
+        /// Displays the dialog with implicit settings.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -132,7 +132,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message as an alert with implicit settings.
+        /// Displays the message as an alert with implicit settings.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -167,7 +167,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message Dialog with OK/Cancel buttons, implicit settings, custom image and button text.
+        /// Displays the dialog with OK/Cancel buttons, implicit settings, custom image and button text.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -203,7 +203,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message Dialog with custom control, OK/Cancel buttons, implicit settings, custom image and button text.
+        /// Displays the dialog with custom control, OK/Cancel buttons, implicit settings, custom image and button text.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>
@@ -241,7 +241,7 @@ namespace CairoDesktop.Common
         }
 
         /// <summary>
-        /// Displays the Cairo Message Dialog with custom control, OK/Cancel buttons, implicit settings, custom image and button text.
+        /// Displays the dialog with custom control, OK/Cancel buttons, implicit settings, custom image and button text.
         /// </summary>
         /// <param name="message">The message to display.</param>
         /// <param name="title">The title of the dialog.</param>

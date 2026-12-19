@@ -97,7 +97,10 @@ function New-ReleaseManifest {
     foreach ($file in $files) {
         $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='cairo:origins';value=($file.origins -join ',')})}
     }
-    @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='CairoShell Development';version=$Source.revision};tools=@{components=@(@{type='application';name='dotnet-sdk';version=$Toolchain.sdk},@{type='application';name='NSIS';version=$Toolchain.nsis})}}; components=$components;dependencies=$dependencies } |
+    @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='Plan-B Windows';version=$Source.revision
+        copyright='Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'
+        licenses=@(@{expression='Apache-2.0 AND GPL-3.0-or-later'})
+    };tools=@{components=@(@{type='application';name='dotnet-sdk';version=$Toolchain.sdk},@{type='application';name='NSIS';version=$Toolchain.nsis})}}; components=$components;dependencies=$dependencies } |
         ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'sbom.cdx.json')
     $checksumPaths = @((Split-Path $Installer -Leaf), 'release-manifest.json', 'sbom.cdx.json')
     @($checksumPaths | ForEach-Object { "$((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $_)).Hash.ToLowerInvariant())  $_" }) |

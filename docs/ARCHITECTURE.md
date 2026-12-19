@@ -1,8 +1,8 @@
-# Component responsibilities and maintenance
+# Find your way around Plan-B Windows
 
-Paths below are relative to the repository root. Responsibilities describe the
-current code. The supported product
-is WPF on .NET 10, Windows AMD64, in local interactive sessions.
+Plan-B Windows is a WPF desktop for local Windows AMD64 sessions on .NET 10.
+Paths below start at the repository root. The assembly and project paths stay
+stable because extensions and WPF resources use them.
 
 | Component | Responsibility and boundary |
 | --- | --- |
@@ -14,6 +14,18 @@ is WPF on .NET 10, Windows AMD64, in local interactive sessions.
 | `Cairo Desktop/CairoDesktop.DynamicDesktop/`, `Cairo Desktop/CairoDesktop.MenuBar/`, `Cairo Desktop/CairoDesktop.Taskbar/` | WPF desktop, stacks/menu and taskbar surfaces. `DesktopIcons.xaml.cs` and `StacksScroller.xaml.cs` consume folder views and preserve their respective layouts. |
 | ManagedShell NuGet dependency | Shell objects, shell notifications, app bars and Windows integration. Keep COM work on its owning thread. Do not move shell access into a background sort comparer. Versions are selected in `Directory.Packages.props` and recorded in project lock files. |
 | `Installer/`, `scripts/`, `.github/`, `build.ps1` | Per-user development packaging, guarded hosted checks and shared verification entry points. Installation and desktop mutation belong to disposable hosted Windows checks described in [TESTING](TESTING.md). |
+
+## Product identity and extensions
+
+`ApplicationIdentity.cs` defines the name you see in the UI and the ID
+`PlanB.Windows` used by the installer, session lock, startup entry and profile.
+After editing the constants, run `pwsh -NoProfile -File scripts/Sync-ApplicationIdentity.ps1`.
+Add `-Check` to check the generated include without changing it.
+
+Extensions that supply file or folder commands must implement
+`IShellItemCommandInfo` or `IShellFolderCommandInfo`. Rebuild extensions
+using the earlier interface names before loading them. [Profile import](development-profile.md)
+leaves extensions behind.
 
 ## Trace a change
 
@@ -38,7 +50,7 @@ surfaces at the documented scales. Virtual folders retain name ordering.
 
 ## Review upstream changes without changing branches
 
-Use the existing comparison snapshot. These commands only read local objects.
+If your checkout contains the original merge, compare it with your branch locally.
 
 ```sh
 git status --short
@@ -48,8 +60,7 @@ git diff 8a58939 HEAD -- 'Cairo Desktop/CairoDesktop.Common/FolderView.cs'
 git log --oneline 8a58939..HEAD
 ```
 
-`8a58939` is the merged upstream snapshot.
-Confirm its identity in the checkout before comparison. Review dependency and
+Check that `8a58939` is the merged snapshot before relying on the diff. Review dependency and
 lock changes alongside shell API changes. Keep identity, disabled distribution,
 data compatibility, sorting and layout invariants visible. Prefer small changes
 with focused regressions. Upstream synchronization is a separately reviewed
@@ -82,9 +93,8 @@ for name, keys in locales.items():
     print(name, 'missing', sorted(locales['en_US'] - keys), 'extra', sorted(keys - locales['en_US']))
 ```
 
-Future extraction of settings presentation logic and splitting localization
-resources are separate refactors requiring their own compatibility checks.
-Preserve upstream license and attribution.
+If you split the settings UI or translation files, check that existing themes,
+translations and settings still load. Keep the [license notices](../LICENSE) with the source.
 Use [BUILDING](BUILDING.md) for locked verification, [RECOVERY](RECOVERY.md) for
 desktop recovery, and [RELEASING](RELEASING.md) for package provenance. Public
 release and version switching remain separate from this maintenance rehearsal.

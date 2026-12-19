@@ -32,7 +32,7 @@ namespace CairoDesktop.Commands
     {
         public string Identifier => "CheckForUpdates";
 
-        public string Description => "Checks for Cairo updates.";
+        public string Description => "Checks for Plan-B Windows updates.";
 
         public string Label => DisplayString.sCairoMenu_CheckForUpdates;
 

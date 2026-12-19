@@ -48,7 +48,7 @@ namespace CairoDesktop.AppGrabber.Commands
         }
     }
 
-    public class AddToQuickLaunchCommandInfo : ICairoShellItemCommandInfo
+    public class AddToQuickLaunchCommandInfo : IShellItemCommandInfo
     {
         public string Identifier => "AddToQuickLaunch";
 

@@ -1,42 +1,44 @@
-# Candidate verification
+# What runs on GitHub
 
-`build.yml` runs `./build.ps1 -Target Verify` on pull requests targeting
-`master` or `fork/readiness` and pushes to those branches. Verify owns locked
-restore, the Windows AMD64 .NET 10 production build, test discovery, TRX and
-coverage thresholds. The packaging job requires successful verification and
-runs the same package contracts available locally. Missing artifacts fail
-uploads; diagnostics upload even after failure. Jobs have only `contents: read`
-and checkout does not retain credentials. Pull requests cannot publish.
-WinGet submission remains disabled. No workflow signs or creates a release.
+[Build](../.github/workflows/build.yml) runs on pushes and pull requests to
+`master` and `fork/readiness`. The jobs can read repository contents. Checkout
+discards its credentials. Signing, publishing and WinGet submission are disabled.
 
-Dependabot checks NuGet projects and pinned GitHub Actions monthly. Review lock
-changes and rerun Verify before accepting dependency updates. Action references
-are immutable commits resolved from checkout v7, setup-dotnet v5,
-upload-artifact v7 and ietf-tools/semver-action v1 during L12.1. Dependabot may
-propose new pins; reviewers must inspect their changes.
+1. **Verify** runs `./build.ps1 -Target Verify` on Windows AMD64. It restores
+   locked packages, builds for .NET 10, runs both test suites and checks the
+   TRX files and coverage thresholds.
+2. **Package** starts after Verify passes. It builds twice and checks the
+   [installer and manifests](RELEASING.md). Look at the diagnostic artifacts
+   even if a job fails. A missing required artifact fails the upload.
 
-The version advisory runs only on pushes. It selects a stable semver tag
-reachable from the immutable push SHA and passes both tag and SHA to the pinned
-ietf-tools action. Conventional breaking commits (`!` or `BREAKING CHANGE:`)
-calculate a major bump, including 0.4.0 to 1.0.0. The calculation changes no
-version file, tag or release. A tagless fork reports the advisory as unavailable:
-the action's fallback requires a real comparison tag. It never fabricates one.
-The fork now uses the 1.0 development line in `version.json`. The change
-followed whole-branch review and verification of the 0.4 line.
+The desktop fixtures simulate the safety checks. The [live desktop tests](TESTING.md#hosted-component-reproduction)
+ran separately on a temporary draft PR, now closed. A green build here doesn't
+tell you whether the desktop worked at both display scales.
 
-For local offline contracts, download `dist/index.js` from commit
-`46feaa27e7375da0e3d602721e9fb9573598b880` of ietf-tools/semver-action, then run:
+## How version numbers work
+
+The development line is 1.0 in [version.json](../version.json). On pushes,
+the workflow finds a stable semantic version tag reachable from the exact push
+commit. It passes both to `ietf-tools/semver-action`. A breaking commit marked
+with `!` or a `BREAKING CHANGE:` footer proposes a major bump, for example
+from 0.4.0 to 1.0.0. Without a reachable tag, the job reports that the
+calculation is unavailable. The job never writes a version, tag or release.
+
+## Review a dependency change
+
+Dependabot checks NuGet packages and GitHub Actions monthly. Review each
+lock file and action commit before rerunning Verify. The workflow pins
+checkout v7, setup-dotnet v5, upload-artifact v7 and semver-action v1.
+
+To run the offline checks, download `dist/index.js` from ietf-tools/semver-action
+commit `46feaa27e7375da0e3d602721e9fb9573598b880`. Pass the file to Node.
 
 ```text
 node .github/scripts/Test-ReleaseWorkflow.cjs <path-to-dist-index.js>
 ```
 
-The test verifies SHA256
-`d88420e5c20a37bfa3ce8732d3a29998dded4feded9cd265514df81ff3553c91`
-before executing the bundled parser and version calculator with mocked read-only
-GitHub API responses. Cases cover no tags, breaking syntax and footer, minor
-changes and no commits. It also checks workflow gates and rejects permission,
-artifact, branch and action-pin regressions. Use actionlint separately for YAML
-and GitHub expression syntax. API fixtures establish calculation behavior, not
-live GitHub execution. External tests remain limited to the authorized fork
-draft PR, operated by the supervisor.
+The test checks SHA256 `d88420e5c20a37bfa3ce8732d3a29998dded4feded9cd265514df81ff3553c91`
+before running the parser with read-only GitHub API fixtures. Cases cover
+missing tags, both forms of breaking changes, minor changes and no commits.
+The test also checks permissions, branches, artifacts and action pins.
+Run actionlint separately to check YAML and GitHub expressions.

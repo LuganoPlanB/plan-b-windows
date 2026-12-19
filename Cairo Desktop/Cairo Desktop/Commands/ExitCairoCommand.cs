@@ -45,7 +45,7 @@ namespace CairoDesktop.Commands
     {
         public string Identifier => "ExitCairo";
 
-        public string Description => "Opens the Exit Cairo window.";
+        public string Description => "Opens the Exit Plan-B Windows window.";
 
         public string Label => DisplayString.sCairoMenu_ExitCairo;
 

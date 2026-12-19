@@ -222,14 +222,14 @@ namespace CairoDesktop.MenuBar
 
             ShellMenuCommandBuilder builder = new ShellMenuCommandBuilder();
 
-            var commands = _commandService.Commands.Where(command => command is ICairoShellItemCommandInfo);
+            var commands = _commandService.Commands.Where(command => command is IShellItemCommandInfo);
             uint uid = (uint)Enum.GetValues(typeof(CommonContextMenuItem)).Cast<CommonContextMenuItem>().Max();
 
             ContextMenuCommandUIDs.Clear();
 
             foreach (var command in commands)
             {
-                if (command is ICairoShellItemCommandInfo fileCommand && fileCommand.IsAvailableForShellItem(file))
+                if (command is IShellItemCommandInfo fileCommand && fileCommand.IsAvailableForShellItem(file))
                 {
                     uid++;
                     ContextMenuCommandUIDs.Add(uid, command.Identifier);
@@ -282,7 +282,7 @@ namespace CairoDesktop.MenuBar
                     LastIconSelected?.BeginRename();
                     return true; // don't reset LastIconSelected yet so that we can tell that it entered rename mode
                 default:
-                    // handle Cairo actions
+                    // handle desktop commands
                     if (uint.TryParse(action, out uint cairoAction) && ContextMenuCommandUIDs.TryGetValue(cairoAction, out string identifier))
                     {
                         _commandService.InvokeCommand(identifier, ("Path", items[0].Path));

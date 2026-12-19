@@ -52,12 +52,21 @@ try {
         Assert ($sniLicense.Count -eq 1 -and $sniLicense[0].value -eq 'F1DB688D8481C91A452FABCEA5060A23DA9EA5088329B58C478A040E2E426297') "pass $iteration native SNI license file verified"
         Assert (!(Test-Path (Join-Path $destination 'STALE-SENTINEL.txt'))) "pass $iteration removes stale publish file"
         Assert (@($package.inputs | Where-Object { $_.path -like '*STALE*' }).Count -eq 0) "pass $iteration excludes stale package input"
-        Assert ((Split-Path $package.installer -Leaf) -eq "CairoShell.Dev-$($package.version)-net10.0-win-x64.exe") "pass $iteration filename"
+        Assert ((Split-Path $package.installer -Leaf) -eq "Plan-B-Windows-$($package.version)-net10.0-win-x64.exe") "pass $iteration filename"
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($package.installer)
         Assert ($info.FileVersion -eq $package.version) "pass $iteration installer version"
         Assert ($info.ProductVersion -eq $package.version) "pass $iteration installer product version"
-        Assert ($info.FileDescription -eq 'CairoShell Development installer') "pass $iteration installer description"
-        Assert ($info.LegalCopyright -eq 'Copyright (c) 2022 Cairo Development Team') "pass $iteration installer attribution"
+        Assert ($info.FileDescription -eq 'Plan-B Windows installer') "pass $iteration installer description"
+        $credit = 'Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'
+        Assert ($info.LegalCopyright.Contains('Copyright (c) 2022 Cairo Development Team') -and $info.LegalCopyright.Contains($credit)) "pass $iteration installer attribution"
+        $app = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $summary.publishDirectory 'CairoDesktop.dll'))
+        Assert ($app.ProductName -eq 'Plan-B Windows' -and $app.LegalCopyright.Contains($credit)) "pass $iteration product and attribution"
+        Assert ($sbom.metadata.component.name -eq 'Plan-B Windows' -and $sbom.metadata.component.licenses[0].expression -eq 'Apache-2.0 AND GPL-3.0-or-later') "pass $iteration application licenses"
+        foreach ($notice in 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/GPL-3.0.txt') {
+            $shipped = Get-FileHash -LiteralPath (Join-Path $summary.publishDirectory $notice)
+            Assert ($shipped.Hash -eq (Get-FileHash -LiteralPath (Join-Path $root $notice)).Hash) "pass $iteration ships $notice"
+        }
+        Assert ((Get-FileHash (Join-Path $root 'LICENSE')).Hash -eq (Get-FileHash (Join-Path $root 'Installer/License.txt')).Hash) "pass $iteration installer license matches"
         $compilerLog = Join-Path (Split-Path $package.installer) 'nsis.log'
         Assert (!(Select-String -LiteralPath $compilerLog -Pattern '^\s*warning\s+\d+:' -Quiet)) "pass $iteration zero compiler warnings"
         Assert (@($package.inputs | Where-Object { $_.path -eq 'CairoDesktop.pdb' }).Count -eq 1) "pass $iteration Development symbols retained"

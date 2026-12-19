@@ -181,7 +181,7 @@ namespace CairoDesktop
             // -1 is the Windows pseudo-handle for this process only. Avoid managed
             // ProcessExit handlers, which may themselves be stuck extension code.
             if (!TerminateProcess(new IntPtr(-1), exitCode))
-                Environment.FailFast("Unable to terminate Cairo after its shutdown deadline.");
+                Environment.FailFast("Unable to terminate Plan-B Windows after its shutdown deadline.");
         }
 
         private void WaitForHostStop()
@@ -227,24 +227,24 @@ namespace CairoDesktop
             if (_recoveryWindow != null) { _recoveryWindow.Activate(); return; }
             Host?.Services.GetService<IThemeService>()?.SetTheme("Default");
             var panel = new StackPanel { Margin = new Thickness(20) };
-            panel.Children.Add(new TextBlock { Text = "Cairo recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
+            panel.Children.Add(new TextBlock { Text = "Plan-B Windows recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
             panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Open diagnostics or return to Explorer.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
             var diagnostics = new Button { Content = "Open diagnostics", Margin = new Thickness(0,0,0,10), MinHeight = 36 };
             AutomationProperties.SetAutomationId(diagnostics, "RecoveryDiagnostics");
             diagnostics.Click += (_, _) => Process.Start(new ProcessStartInfo(CairoApplicationDataFolder) { UseShellExecute = true });
             panel.Children.Add(diagnostics);
-            var explorer = new Button { Content = "Restore Explorer and exit Cairo", MinHeight = 36 };
+            var explorer = new Button { Content = "Restore Explorer and exit Plan-B Windows", MinHeight = 36 };
             AutomationProperties.SetAutomationId(explorer, "RecoveryExplorer");
             explorer.Click += (_, _) => {
                 if (!Program.RestoreExplorer())
                 {
-                    MessageBox.Show("Explorer could not be restored. Use Task Manager to run explorer.exe. Cairo remains open.", "Cairo recovery");
+                    MessageBox.Show("Explorer could not be restored. Use Task Manager to run explorer.exe. Plan-B Windows remains open.", "Plan-B Windows recovery");
                     return;
                 }
                 ExitCairo();
             };
             panel.Children.Add(explorer);
-            _recoveryWindow = new Window { Title = "Cairo recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
+            _recoveryWindow = new Window { Title = "Plan-B Windows recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize };
             AutomationProperties.SetAutomationId(_recoveryWindow, "RecoveryWindow");
             _recoveryWindow.Closed += (_, _) => _recoveryWindow = null;
@@ -261,8 +261,8 @@ namespace CairoDesktop
             {
                 if (LifecycleRecovery.Current?.IsRecovery == true) ShowRecovery();
                 else if (e.Exception.Message.StartsWith("UCEERR_RENDERTHREADFAILURE", StringComparison.Ordinal)) RestartCairo();
-                else if (MessageBox.Show("Cairo encountered an error. Restart Cairo? Diagnostics are in " + CairoApplicationDataFolder,
-                    "Cairo Desktop Error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) RestartCairo();
+                else if (MessageBox.Show("Something went wrong. Restart Plan-B Windows? Diagnostics are in " + CairoApplicationDataFolder,
+                    "Plan-B Windows error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) RestartCairo();
             }
             finally { _errorVisible = false; }
         }

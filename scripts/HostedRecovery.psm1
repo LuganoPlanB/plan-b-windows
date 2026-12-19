@@ -9,8 +9,8 @@ function Invoke-HostedRecovery {
     $head = & git -C $env:GITHUB_WORKSPACE rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $head -ne $Approval.ReviewedHeadSha) { throw 'Pinned checkout changed.' }
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-    $local=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CairoShell.Dev'
-    $roaming=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'CairoShell.Dev'
+    $local=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'PlanB.Windows'
+    $roaming=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'PlanB.Windows'
     if ((Test-Path $local) -or (Test-Path $roaming)) { throw 'Recovery tests require a fresh development profile.' }
     $copy=Join-Path $env:RUNNER_TEMP ('cairo-recovery-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $copy | Out-Null

@@ -55,7 +55,7 @@ namespace CairoDesktop.Commands
         }
     }
 
-    public class OpenLocationInWindowCommandInfo : ICairoShellFolderCommandInfo
+    public class OpenLocationInWindowCommandInfo : IShellFolderCommandInfo
     {
         public string Identifier => "OpenLocationInWindow";
 

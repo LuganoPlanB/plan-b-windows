@@ -8,4 +8,4 @@ $different = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $
 if (!$different) { throw 'Alternate token did not differ.' }
 $process = Start-Process -FilePath $Installer -ArgumentList '/S /SHELL /STARTUP' -PassThru
 if (!$process.WaitForExit(30000)) { $process.Kill(); throw 'Alternate installer timed out.' }
-@{differentToken=$different;exit=$process.ExitCode;ownedDirectoryCreated=(Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/CairoShell.Dev'));observedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath $Receipt
+@{differentToken=$different;exit=$process.ExitCode;ownedDirectoryCreated=(Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/PlanB.Windows'));observedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath $Receipt
