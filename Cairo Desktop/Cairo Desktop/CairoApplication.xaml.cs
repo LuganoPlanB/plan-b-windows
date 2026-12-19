@@ -81,6 +81,29 @@ namespace CairoDesktop
             _settings = settings;
         }
 
+#if DEBUG
+        // Watch-Desktop.ps1 owns this process. Closing its private stdin pipe
+        // also requests a clean shutdown if the terminal goes away.
+        private bool _watched;
+        private bool _restartUnderWatcher;
+
+        private void AttachDesktopWatcher()
+        {
+            if (Environment.GetEnvironmentVariable("PLANB_DESKTOP_WATCH") != "1") return;
+            Environment.SetEnvironmentVariable("PLANB_DESKTOP_WATCH", null);
+            if (!_options.CurrentValue.NoShell || EnvironmentHelper.IsAppRunningAsShell || !Console.IsInputRedirected)
+                throw new InvalidOperationException("The desktop watcher requires redirected input and Explorer mode.");
+
+            _watched = true;
+            _ = Task.Run(() =>
+            {
+                try { Console.OpenStandardInput().ReadByte(); }
+                catch (IOException) { /* The watcher disconnected. */ }
+                ExitCairo();
+            });
+        }
+#endif
+
         protected override void OnStartup(StartupEventArgs e)
         {
             LifecycleRecovery.Current?.Record("host startup", "begin");
@@ -88,6 +111,9 @@ namespace CairoDesktop
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             // Initialize current shell information here, since it won't be accurate if we wait until after we create our own windows
             _initializationService.SetIsCairoRunningAsShell();
+#if DEBUG
+            AttachDesktopWatcher();
+#endif
 
             Host.Start();
 
@@ -151,6 +177,9 @@ namespace CairoDesktop
             }
 
             GracefullyExit(e);
+#if DEBUG
+            if (_restartUnderWatcher) e.ApplicationExitCode = 75;
+#endif
         }
 
         private void GracefullyExit(ExitEventArgs e)
@@ -293,6 +322,15 @@ namespace CairoDesktop
             _restarting = true;
             bool launched = LifecycleRecovery.Current?.TryRestart(recovery =>
             {
+#if DEBUG
+                if (_watched)
+                {
+                    // LifecycleRecovery has already saved the restart budget and
+                    // recovery mode. Let the watcher own the next process too.
+                    _restartUnderWatcher = true;
+                    return true;
+                }
+#endif
                 using var process = Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CairoDesktop.exe")) {
                     Arguments = "/restart=true" + (recovery ? " /recovery=true" : "") + (_options?.CurrentValue.NoShell == true ? " /noshell=true" : ""),
                     UseShellExecute = false

@@ -27,6 +27,12 @@ Extensions that supply file or folder commands must implement
 using the earlier interface names before loading them. [Profile import](development-profile.md)
 leaves extensions behind.
 
+## Menu bar and taskbar
+
+The [desktop development guide](desktop-development.md#where-to-make-a-change)
+maps controls, settings, layout rules and window lifetimes. It also explains
+how to try a change while keeping the previous build open during compilation.
+
 ## Trace a change
 
 For a settings change such as `ProgramsMenuLayout`, start at its radio controls in

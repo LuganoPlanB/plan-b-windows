@@ -16,6 +16,9 @@ profile. [Import your settings and menu](docs/development-profile.md) from
 the original installation or an earlier preview. If you've already customized
 the new desktop, you can [restore just the menu](docs/development-profile.md#restore-only-the-programs-menu-after-first-launch).
 
+To [reload after saving a source file](docs/desktop-development.md), run
+`./scripts/Watch-Desktop.ps1` from PowerShell 7.
+
 [Documentation](docs/README.md) · [Restore Explorer](docs/RECOVERY.md)
 
 ## License
