@@ -21,6 +21,18 @@
             <Setter Property="Padding" Value="5" />
             <Setter Property="Height" Value="27" />
         </Style>
+        <Style x:Key="TourBar" TargetType="Border">
+            <Setter Property="Background" Value="#303236" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,14" />
+            <Setter Property="Margin" Value="64,0,64,24" />
+        </Style>
+        <Style x:Key="TourLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="4,8,4,0" />
+        </Style>
     </Window.Resources>
     <Grid>
         <Border Style="{StaticResource CairoWindowStyle}">
@@ -79,7 +91,30 @@
                             <TextBlock Style="{StaticResource WelcomeSubHeading}" Text="{Binding sWelcome_DesktopSec2Heading}" />
                             <TextBlock Style="{StaticResource WelcomeSubText}" Text="{Binding sWelcome_DesktopSec2Text}" />
                         </StackPanel>
-                        <Image Source="Resources\Welcome\desktop.jpg" Width="430" Height="269" RenderOptions.BitmapScalingMode="Fant" />
+                        <Border Style="{StaticResource TourBar}">
+                            <UniformGrid Rows="1">
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopToolbarBackIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Back)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopToolbarUpIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Up)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopToolbarHomeIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Home)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopToolbarBrowseIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Browse)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopToolbarForwardIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Forward)}" />
+                                </StackPanel>
+                            </UniformGrid>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -90,7 +125,26 @@
                             Click="btnAppGrabber_Click" IsDefault="True" />
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,0,0,5">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Vertical" Margin="0,54,0,0">
-                        <Image Source="Resources\Welcome\taskbar.png" Width="686" Height="141" Margin="0,0,0,24" RenderOptions.BitmapScalingMode="Fant" />
+                        <Border Style="{StaticResource TourBar}">
+                            <UniformGrid Rows="1">
+                                <StackPanel>
+                                    <Image Source="{DynamicResource DesktopOverlayIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sWelcome_DesktopSec2Heading)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="Resources\Welcome\cairoIcon.png" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sCairoMenu_CairoSettings)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource TaskViewIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sTaskbar_TaskView)}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Image Source="{DynamicResource TaskListMenuIcon}" Width="22" Height="22" />
+                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sTaskbar_TaskListToolTip)}" />
+                                </StackPanel>
+                            </UniformGrid>
+                        </Border>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Orientation="Vertical">
                             <TextBlock Style="{StaticResource WelcomeHeading}" Text="{Binding sWelcome_Taskbar}" />
                             <TextBlock Style="{StaticResource WelcomeText}" Text="{Binding sWelcome_TaskbarText}" />
