@@ -1,5 +1,8 @@
 #requires -Version 7.0
 $ErrorActionPreference = 'Stop'
+# Reuse the dependency instance: forcing its reload would remove commands
+# imported by callers when Packaging is reimported in a child scope.
+Import-Module (Join-Path $PSScriptRoot 'ReleaseManifest.psm1')
 
 function Resolve-Nsis([string]$Path) {
     if (!$Path) {
@@ -93,6 +96,14 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
         Assert-NsisLog $log
     } finally { Pop-Location }
     $result = @{ version = $version; profile = 'x64'; framework = 'net10.0-windows'; inputs = $manifest; installer = $output; sha256 = (Get-FileHash -LiteralPath $output).Hash; nsis = '3.10' }
+    $sdk = (& dotnet --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot record SDK provenance.' }
+    $info = (& dotnet --info | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot record toolchain provenance.' }
+    $packageRoot = (& dotnet nuget locals global-packages --list --force-english-output | Out-String).Trim() -replace '^global-packages:\s*', ''
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $packageRoot)) { throw 'Cannot locate package license metadata.' }
+    $result.release = New-ReleaseManifest -PublishDirectory $PublishDirectory -OutputDirectory $OutputDirectory -Installer $output -Inputs $manifest `
+        -Source (Get-ReleaseSource $RepositoryRoot) -Toolchain @{sdk=$sdk;dotnetInfo=$info;packageRoot=$packageRoot;nsis='3.10';nsisSha256=(Get-FileHash -LiteralPath $Compiler).Hash;os=[Runtime.InteropServices.RuntimeInformation]::OSDescription}
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'package.json')
     return $result
 }
