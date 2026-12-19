@@ -1,4 +1,4 @@
-﻿using CairoDesktop.Common;
+using CairoDesktop.Common;
 using CairoDesktop.Common.Localization;
 using ManagedShell.Common.Enums;
 using ManagedShell.Common.Helpers;
@@ -71,27 +71,36 @@ namespace CairoDesktop.AppGrabber
 
         public List<ApplicationInfo> NewApps { get; private set; }
 
-        private Category _quickLaunch = null;
         public Category QuickLaunch
         {
             get
             {
-                if (_quickLaunch == null)
-                    _quickLaunch = CategoryList.GetSpecialCategory(AppCategoryType.QuickLaunch);
-
-                return _quickLaunch;
+                return CategoryList.GetSpecialCategory(AppCategoryType.QuickLaunch);
             }
         }
 
         public string ConfigFile { get; set; }
 
         public QuickLaunchManager QuickLaunchManager { get; set; }
+        private CatalogPersistence persistence;
+        private CategoryList lastValid;
+        private readonly Action<CatalogSaveResult> notify;
+        private readonly Func<string, string> readStoreEntryPoint;
+        public CatalogSaveResult LastSaveResult { get; private set; } = new CatalogSaveResult(CatalogSaveStatus.Unchanged);
+        public event EventHandler<CatalogSaveResult> EditCompleted;
 
         public AppGrabberService()
-            : this(null) { }
+            : this(null, result => CairoMessage.Show(result.Message, DisplayString.sProgramsMenu, MessageBoxButton.OK, CairoMessageImage.Warning)) { }
 
-        public AppGrabberService(string configFile)
+        public AppGrabberService(string configFile) : this(configFile, null) { }
+
+        public AppGrabberService(string configFile, Action<CatalogSaveResult> notify)
+            : this(configFile, notify, ReadStoreEntryPoint) { }
+
+        internal AppGrabberService(string configFile, Action<CatalogSaveResult> notify, Func<string, string> readStoreEntryPoint)
         {
+            this.notify = notify;
+            this.readStoreEntryPoint = readStoreEntryPoint;
             ConfigFile = configFile ?? ApplicationIdentity.Profile.AppGrabberFile;
 
             Load();
@@ -101,27 +110,41 @@ namespace CairoDesktop.AppGrabber
 
         public void Load()
         {
-            _quickLaunch = null;
-            var store = new SettingsStore<CategoryList>(ConfigFile, new CategoryList(true), read: CategoryList.ReadXml);
-            CategoryList = store.Value;
-            ShellLogger.Info($"AppGrabber: {store.Diagnostic}");
+            persistence = new CatalogPersistence(ConfigFile);
+            CategoryList = persistence.Value;
+            LegacyCatalogMetadata.Apply(CategoryList, readStoreEntryPoint);
+            ShellLogger.Info($"AppGrabber: {persistence.Diagnostic}");
             // Only a genuinely new profile imports Windows pins.
-            if (store.CanSave && !store.PrimaryValid)
+            if (persistence.IsNew)
                 getPinnedApps();
+            lastValid = CatalogEditor.CreateDraft(CategoryList);
         }
+
+        internal static string ReadStoreEntryPoint(string aumid) => EnvironmentHelper.IsWindows8OrBetter ?
+            ManagedShell.UWPInterop.StoreAppHelper.AppList.GetAppByAumid(aumid)?.EntryPoint : null;
 
         public void Save()
         {
-            try
-            {
-                CategoryList.Serialize(ConfigFile);
-            }
-            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException ||
-                ex is System.Xml.XmlException || ex is NotSupportedException || ex is ArgumentException ||
-                ex is InvalidOperationException)
-            {
-                ShellLogger.Error($"AppGrabber: Unable to save categories: {ex.Message}");
-            }
+            SaveCatalog();
+        }
+
+        public CatalogSaveResult SaveCatalog()
+            => PublishResult(CommitCatalog());
+
+        internal CatalogSaveResult CommitCatalog()
+        {
+            var result = persistence.Save(CategoryList);
+            if (result.Succeeded) lastValid = CatalogEditor.CreateDraft(CategoryList);
+            else new CatalogEditor(CategoryList).Restore(lastValid);
+            return result;
+        }
+
+        internal CatalogSaveResult PublishResult(CatalogSaveResult result)
+        {
+            LastSaveResult = result;
+            EditCompleted?.Invoke(this, result);
+            if (!result.Succeeded) notify?.Invoke(result);
+            return result;
         }
 
         private void getPinnedApps()
@@ -199,9 +222,9 @@ namespace CairoDesktop.AppGrabber
                     }
                 }
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                ShellLogger.Warning($"AppGrabberService: Unable to enumerate files: {e.Message}");
+                ShellLogger.Warning("AppGrabber: operation unavailable.");
             }
             finally
             {
@@ -229,9 +252,9 @@ namespace CairoDesktop.AppGrabber
 
                 parent = Directory.GetParent(path).FullName;
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                ShellLogger.Warning($"AppGrabberService: Unable to get parent folder for {app.Path}: {e.Message}");
+                ShellLogger.Warning("AppGrabber: operation unavailable.");
             }
 
             return parent;
@@ -251,9 +274,9 @@ namespace CairoDesktop.AppGrabber
                         fileDisplayName = fileDescription;
                     }
                 }
-                catch (Exception e)
+                catch (Exception)
                 {
-                    ShellLogger.Warning($"AppGrabberService: Unable to get file description for {filePath}: {e.Message}");
+                    ShellLogger.Warning("AppGrabber: operation unavailable.");
                 }
             }
 
@@ -290,9 +313,9 @@ namespace CairoDesktop.AppGrabber
                         target = builder.ToString();
                         Marshal.FinalReleaseComObject(link);
                     }
-                    catch (Exception ex)
+                    catch (Exception)
                     {
-                        ShellLogger.Error($"AppGrabberService: Error resolving link target for {filePath}", ex);
+                        ShellLogger.Warning("AppGrabber: operation unavailable.");
                         target = filePath;
                     }
                 }
@@ -308,7 +331,6 @@ namespace CairoDesktop.AppGrabber
                 {
                     if (!string.IsNullOrEmpty(target) && !ExecutableExtensions.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
                     {
-                        ShellLogger.Debug($"AppGrabberService: Not an app: {filePath}: {target}");
                         return null;
                     }
 
@@ -319,7 +341,6 @@ namespace CairoDesktop.AppGrabber
                         {
                             if (ai.Name.ToLower().Contains(word))
                             {
-                                ShellLogger.Debug($"AppGrabberService: Excluded item: {filePath}: {target}");
                                 return null;
                             }
                         }
@@ -328,9 +349,9 @@ namespace CairoDesktop.AppGrabber
 
                 return ai;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                ShellLogger.Error($"AppGrabberService: Error creating ApplicationInfo object: {ex.Message}");
+                ShellLogger.Warning("AppGrabber: operation unavailable.");
                 return null;
             }
         }
@@ -364,9 +385,9 @@ namespace CairoDesktop.AppGrabber
 
                 uiInstance.Activate();
             }
-            catch (Exception e)
+            catch (Exception)
             {
-                ShellLogger.Error($"AppGrabberService: Error creating AppGrabberUI: {e.Message}", e);
+                ShellLogger.Warning("AppGrabber: operation unavailable.");
             }
         }
 
@@ -480,8 +501,9 @@ namespace CairoDesktop.AppGrabber
 
         public void RemoveAppConfirm(ApplicationInfo app, CairoMessage.DialogResultDelegate resultCallback)
         {
-            if (app == null)
+            if (app == null || app.Category == null)
             {
+                resultCallback?.Invoke(false);
                 return;
             }
 
@@ -496,11 +518,7 @@ namespace CairoDesktop.AppGrabber
                 DisplayString.sProgramsMenu_Remove, DisplayString.sInterface_Cancel,
                 result =>
                 {
-                    if (result == true)
-                    {
-                        app.Category.Remove(app);
-                        Save();
-                    }
+                    result = CatalogEditor.Confirm(result, () => CatalogEditor.For(this).Delete(app));
 
                     resultCallback?.Invoke(result);
                 });
@@ -525,27 +543,27 @@ namespace CairoDesktop.AppGrabber
                 DisplayString.sInterface_Cancel,
                 (bool? result) =>
                 {
-                    if (result == true)
-                    {
-                        Rename(app, inputControl.Text);
-                    }
+                    result = CatalogEditor.Confirm(result, () => RenameAndRefresh(app, inputControl.Text));
 
                     resultCallback?.Invoke(result);
                 });
         }
 
         public void Rename(ApplicationInfo app, string newName)
+            => RenameAndRefresh(app, newName);
+
+        private bool RenameAndRefresh(ApplicationInfo app, string newName)
         {
             if (app == null)
             {
-                return;
+                return false;
             }
 
-            app.Name = newName;
-            Save();
+            if (!CatalogEditor.For(this).Rename(app, newName)) return false;
 
             CollectionViewSource.GetDefaultView(CategoryList.GetSpecialCategory(AppCategoryType.All)).Refresh();
             CollectionViewSource.GetDefaultView(app.Category).Refresh();
+            return true;
         }
 
         public void ShowAppProperties(ApplicationInfo app)
@@ -585,7 +603,7 @@ namespace CairoDesktop.AppGrabber
 
         public void InsertByPath(string[] fileNames, int index, AppCategoryType categoryType)
         {
-            int count = 0;
+            var discovered = new List<ApplicationInfo>();
             foreach (string fileName in fileNames)
             {
                 if (!ShellHelper.Exists(fileName))
@@ -599,37 +617,10 @@ namespace CairoDesktop.AppGrabber
                     continue;
                 }
 
-                Category category;
-
-                if (categoryType == AppCategoryType.Uncategorized || categoryType == AppCategoryType.Standard)
-                {
-                    // if type is standard, drop in uncategorized
-                    category = CategoryList.GetSpecialCategory(AppCategoryType.Uncategorized);
-                    if (CategoryList.FlatList.Contains(customApp))
-                    {
-                        // disallow duplicates within all programs menu categories
-                        ShellLogger.Debug($"AppGrabberService: Excluded duplicate item: {customApp.Name}: {customApp.Target}");
-                        continue;
-                    }
-                }
-                else
-                {
-                    category = CategoryList.GetSpecialCategory(categoryType);
-                    if (category.Contains(customApp))
-                    {
-                        // disallow duplicates within the category
-                        ShellLogger.Debug($"AppGrabberService: Excluded duplicate item: {customApp.Name}: {customApp.Target}");
-                        continue;
-                    }
-                }
-
-                if (index >= 0) category.Insert(index, customApp);
-                else category.Add(customApp);
-                count++;
+                discovered.Add(customApp);
             }
 
-            if (count > 0)
-                Save();
+            CatalogEditor.For(this).Add(discovered, categoryType, index);
         }
 
         public void AddByPath(string fileName, AppCategoryType categoryType)
@@ -656,14 +647,14 @@ namespace CairoDesktop.AppGrabber
             // add it
             if (!ReferenceEquals(ai, null))
             {
-                CategoryList.GetSpecialCategory(categoryType).Add(ai);
-                Save();
+                CatalogEditor.For(this).Add(new[] { ai }, categoryType);
             }
         }
 
         public void Dispose()
         {
-            // no work to do here
+            QuickLaunchManager.Dispose();
+            EditCompleted = null;
         }
     }
 

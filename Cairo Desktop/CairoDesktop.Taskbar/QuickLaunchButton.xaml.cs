@@ -131,17 +131,15 @@ namespace CairoDesktop.Taskbar
             string[] fileNames = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (fileNames != null)
             {
-                int dropIndex = ParentTaskbar._appGrabber.QuickLaunch.IndexOf(replacedApp);
+                int dropIndex = CatalogEditor.IndexOfEntry(ParentTaskbar._appGrabber.QuickLaunch, replacedApp);
                 ParentTaskbar._appGrabber.InsertByPath(fileNames, dropIndex, AppCategoryType.QuickLaunch);
             }
             else if (e.Data.GetDataPresent(typeof(ApplicationInfo)))
             {
                 ApplicationInfo dropData = e.Data.GetData(typeof(ApplicationInfo)) as ApplicationInfo;
 
-                int initialIndex = ParentTaskbar._appGrabber.QuickLaunch.IndexOf(dropData);
-                int dropIndex = ParentTaskbar._appGrabber.QuickLaunch.IndexOf(replacedApp);
-                ParentTaskbar._appGrabber.QuickLaunch.Move(initialIndex, dropIndex);
-                ParentTaskbar._appGrabber.Save();
+                int dropIndex = CatalogEditor.IndexOfEntry(ParentTaskbar._appGrabber.QuickLaunch, replacedApp);
+                CatalogEditor.For(ParentTaskbar._appGrabber).ReorderPin(dropData, dropIndex);
             }
 
             e.Handled = true;

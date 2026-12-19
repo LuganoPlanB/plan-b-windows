@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -52,13 +52,13 @@ namespace CairoDesktop.AppGrabber
             switch (button.Content as string)
             {
                 case "5":
-                    catList.MoveCategory(actionableCategory, -1);
+                    new CatalogEditor(catList).Reorder(actionableCategory, catList.IndexOf(actionableCategory) - 1);
                     break;
                 case "6":
-                    catList.MoveCategory(actionableCategory, 1);
+                    new CatalogEditor(catList).Reorder(actionableCategory, catList.IndexOf(actionableCategory) + 1);
                     break;
                 case "r":
-                    catList.Remove(actionableCategory);
+                    new CatalogEditor(catList).Delete(actionableCategory);
                     break;
             }
         }
@@ -74,6 +74,8 @@ namespace CairoDesktop.AppGrabber
         private void Category_Label_Edit_End(object sender, RoutedEventArgs e)
         {
             TextBox box = sender as TextBox;
+            if (box.DataContext is Category category)
+                new CatalogEditor(category.ParentCategoryList).Rename(category, box.Text);
             foreach (UIElement peer in (box.Parent as DockPanel).Children)
             {
                 if (peer is TextBlock)
@@ -102,7 +104,6 @@ namespace CairoDesktop.AppGrabber
         {
             if (e.Data.GetDataPresent(typeof(ApplicationInfo)))
             {
-                ShellLogger.Debug(e.Data.GetData(typeof(ApplicationInfo)).ToString());
                 ApplicationInfo dropData = e.Data.GetData(typeof(ApplicationInfo)) as ApplicationInfo;
                 ListView dropTarget = sender as ListView;
 
@@ -114,24 +115,10 @@ namespace CairoDesktop.AppGrabber
                     {
                         e.Effects = DragDropEffects.Copy;
 
-                        // Do not duplicate entries
-                        if (!target.Contains(dropData))
-                        {
-                            ApplicationInfo dropClone = dropData.Clone();
-
-                            if (e.OriginalSource != null && e.OriginalSource is FrameworkElement && (e.OriginalSource as FrameworkElement).DataContext != null && (e.OriginalSource as FrameworkElement).DataContext is ApplicationInfo)
-                                target.Insert(target.IndexOf((e.OriginalSource as FrameworkElement).DataContext as ApplicationInfo), dropClone);
-                            else
-                                target.Add(dropClone);
-
-                            dropClone.Icon = null; // icon may differ depending on category
-                        }
-                        else
-                        {
-                            // reorder existing
-                            if (e.OriginalSource != null && e.OriginalSource is FrameworkElement && (e.OriginalSource as FrameworkElement).DataContext != null && (e.OriginalSource as FrameworkElement).DataContext is ApplicationInfo)
-                                target.Move(target.IndexOf(dropData), target.IndexOf((e.OriginalSource as FrameworkElement).DataContext as ApplicationInfo));
-                        }
+                        int index = (e.OriginalSource as FrameworkElement)?.DataContext is ApplicationInfo over ? CatalogEditor.IndexOfEntry(target, over) : -1;
+                        var editor = new CatalogEditor(target.ParentCategoryList);
+                        if (target.Contains(dropData)) editor.ReorderPin(dropData, index);
+                        else editor.Pin(dropData, index);
                     }
                     else if (sourceView != null && sourceView != sender)
                     {
@@ -139,12 +126,10 @@ namespace CairoDesktop.AppGrabber
 
                         Category source = sourceView.ItemsSource as Category;
 
-                        source.Remove(dropData);
+                        new CatalogEditor(target.ParentCategoryList).Move(dropData, target);
 
                         if (source.Type != AppCategoryType.QuickLaunch)
                         {
-                            target.Add(dropData); // if coming from quick launch, simply remove from quick launch
-
                             if (dropTarget.Items.Contains(dropData))
                             {
                                 dropTarget.ScrollIntoView(dropTarget.Items[dropTarget.Items.IndexOf(dropData)]);
@@ -176,7 +161,6 @@ namespace CairoDesktop.AppGrabber
                     {
                         foreach (String fileName in fileNames)
                         {
-                            ShellLogger.Debug(fileName);
 
                             if (ShellHelper.Exists(fileName))
                             {
@@ -223,7 +207,7 @@ namespace CairoDesktop.AppGrabber
                     catch (Exception ex)
                     {
                         //Output the reason to the debugger
-                        ShellLogger.Error("Error doing Drag-Drop from appgrabber:" + ex.Message, ex);
+                        ShellLogger.Warning("AppGrabber: operation unavailable.");
                     }
                 }
             }
@@ -254,13 +238,11 @@ namespace CairoDesktop.AppGrabber
 
             if (e.Data.GetDataPresent(typeof(Category)))
             {
-                ShellLogger.Debug(e.Data.GetData(typeof(Category)).ToString());
                 Category dropData = e.Data.GetData(typeof(Category)) as Category;
 
                 CategoryList parent = dropCategory.ParentCategoryList;
-                int initialIndex = parent.IndexOf(dropData);
                 int dropIndex = parent.IndexOf(dropCategory);
-                parent.Move(initialIndex, dropIndex);
+                new CatalogEditor(parent).Reorder(dropData, dropIndex);
             }
             else if (e.Data.GetDataPresent(typeof(ApplicationInfo)))
             {
@@ -269,23 +251,13 @@ namespace CairoDesktop.AppGrabber
                 {
                     e.Effects = DragDropEffects.Copy;
 
-                    // Do not duplicate entries
-                    if (!dropCategory.Contains(dropData))
-                    {
-                        ApplicationInfo dropClone = dropData.Clone();
-                        dropCategory.Add(dropClone);
-                        dropClone.Icon = null; // icon may differ depending on category
-                    }
+                    new CatalogEditor(dropCategory.ParentCategoryList).Pin(dropData);
                 }
                 else if (sourceView != null)
                 {
                     e.Effects = DragDropEffects.Move;
 
-                    (sourceView.ItemsSource as Category).Remove(dropData);
-                    if ((sourceView.ItemsSource as Category).Type != AppCategoryType.QuickLaunch)
-                    {
-                        dropCategory.Add(dropData);
-                    }
+                    new CatalogEditor(dropCategory.ParentCategoryList).Move(dropData, dropCategory);
                 }
 
                 sourceView = null;
@@ -308,7 +280,7 @@ namespace CairoDesktop.AppGrabber
                 catch (Exception ex)
                 {
                     //Output the reason to the debugger
-                    ShellLogger.Error("Error doing Drag-Drop from AppGrabber TextBlock. Details: " + ex.Message , ex);
+                    ShellLogger.Warning("AppGrabber: operation unavailable.");
                 }
             }
         }

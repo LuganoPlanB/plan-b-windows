@@ -9,6 +9,27 @@ namespace CairoDesktop.AppGrabber {
     public partial class CategoryList : ObservableCollection<Category> {
 
         public const int MIN_CATEGORIES = 3;
+        internal string DraftBaseline { get; set; }
+        internal System.Collections.Generic.List<ApplicationInfo> LegacyAdminCandidates { get; } = new System.Collections.Generic.List<ApplicationInfo>();
+        private int editDepth;
+        public bool IsEditing => editDepth > 0;
+        internal void BeginEdit() => editDepth++;
+        internal void EndEdit(bool notify = true)
+        {
+            if (--editDepth != 0) return;
+            if (!notify) return;
+            base.OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+            OnCategoryChanged(this, EventArgs.Empty);
+        }
+
+        protected override void OnCollectionChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (!IsEditing)
+            {
+                base.OnCollectionChanged(e);
+                OnCategoryChanged(this, EventArgs.Empty);
+            }
+        }
         public event EventHandler<EventArgs> CategoryChanged;
 
         /// <summary>
@@ -105,7 +126,15 @@ namespace CairoDesktop.AppGrabber {
 
         private void Category_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
+            if (sender is Category category && category.Type == AppCategoryType.All) return;
             OnCategoryChanged(sender, new EventArgs());
+        }
+
+        protected override void ClearItems()
+        {
+            foreach (var category in this)
+                category.CollectionChanged -= Category_CollectionChanged;
+            base.ClearItems();
         }
 
         /// <summary>
@@ -140,7 +169,7 @@ namespace CairoDesktop.AppGrabber {
 
         protected virtual void OnCategoryChanged(object sender, EventArgs e)
         {
-            CategoryChanged?.Invoke(sender, e);
+            if (!IsEditing) CategoryChanged?.Invoke(sender, e);
         }
     }
 }

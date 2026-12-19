@@ -375,7 +375,9 @@ namespace CairoDesktop.AppGrabber {
         /// <returns>True is successful. Otherwise, False. </returns>
         public bool Remove(ApplicationInfo item) {
             // Need to work with a numbered instance, or else there could be strange issues with duplicates after setting the Category to null
-            int index = internalList.IndexOf(item);
+            int index = internalList.FindIndex(app => ReferenceEquals(app, item));
+            if (index < 0) index = internalList.IndexOf(item);
+            if (index < 0) return false;
             ApplicationInfo info = internalList[index];
             info.Category = null;
             try {

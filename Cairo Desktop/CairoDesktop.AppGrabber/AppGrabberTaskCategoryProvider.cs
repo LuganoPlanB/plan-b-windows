@@ -15,6 +15,7 @@ namespace CairoDesktop.AppGrabber
         private readonly IAppGrabber _appGrabber;
         private readonly ShellManager _shellManager;
         private TaskCategoryChangeDelegate categoryChangeDelegate;
+        private readonly System.Collections.Generic.HashSet<Category> observed = new System.Collections.Generic.HashSet<Category>();
 
         public AppGrabberTaskCategoryProvider(IAppGrabber appGrabber, ShellManager shellManager)
         {
@@ -24,15 +25,17 @@ namespace CairoDesktop.AppGrabber
             foreach (Category category in _appGrabber.CategoryList)
             {
                 category.PropertyChanged += Category_PropertyChanged;
+                observed.Add(category);
             }
         }
 
         public void Dispose()
         {
-            foreach (Category category in _appGrabber.CategoryList)
+            foreach (Category category in observed)
             {
                 category.PropertyChanged -= Category_PropertyChanged;
             }
+            observed.Clear();
 
             if (categoryChangeDelegate != null)
             {
@@ -87,6 +90,7 @@ namespace CairoDesktop.AppGrabber
 
         private void CategoryList_CategoryChanged(object sender, EventArgs args)
         {
+            if (_appGrabber.CategoryList.IsEditing) return;
             if (sender is Category category && category.Type == AppCategoryType.All)
             {
                 return;
@@ -97,20 +101,14 @@ namespace CairoDesktop.AppGrabber
 
         private void CategoryList_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            if (e.NewItems != null)
+            foreach (var category in observed.Where(c => !_appGrabber.CategoryList.Contains(c)).ToArray())
             {
-                foreach (Category item in e.NewItems)
-                {
-                    item.PropertyChanged += Category_PropertyChanged;
-                }
+                category.PropertyChanged -= Category_PropertyChanged;
+                observed.Remove(category);
             }
-
-            if (e.OldItems != null)
+            foreach (var category in _appGrabber.CategoryList)
             {
-                foreach (Category item in e.OldItems)
-                {
-                    item.PropertyChanged -= Category_PropertyChanged;
-                }
+                if (observed.Add(category)) category.PropertyChanged += Category_PropertyChanged;
             }
         }
 
@@ -195,6 +193,7 @@ namespace CairoDesktop.AppGrabber
 
         private void Category_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (_appGrabber.CategoryList.IsEditing) return;
             if (e?.PropertyName == "DisplayName")
             {
                 categoryChangeDelegate();

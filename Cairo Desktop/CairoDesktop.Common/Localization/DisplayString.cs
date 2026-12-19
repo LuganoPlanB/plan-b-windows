@@ -34,6 +34,8 @@ namespace CairoDesktop.Common.Localization
         }
 
         public static string sSettings_UpdatesUnavailable => getString();
+        public static string sProgramsMenu_SaveFailed => getString();
+        public static string sProgramsMenu_SaveConflict => getString();
 
         private static string getString([CallerMemberName]string stringName = null)
         {

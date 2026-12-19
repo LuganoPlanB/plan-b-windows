@@ -20,6 +20,7 @@ param(
     [string]$RecoveryFixture,
     [switch]$SettingsUpdates,
     [switch]$TaskbarNames,
+    [switch]$ProgramsRecovery,
     [string]$ReviewedSourceTree,
     [string]$Installer
 )
@@ -47,9 +48,9 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($TaskbarNames) {
+if ($TaskbarNames -or $ProgramsRecovery) {
     if ($ReviewedSourceTree -cnotmatch '^[a-f0-9]{40}$') { throw 'Task names mode requires an independently reviewed source tree.' }
-    if ($Installer -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
+    if (($TaskbarNames -and $ProgramsRecovery) -or $Installer -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
         -not $ComponentHost -or -not $AfterBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Task names mode requires a compiled host and reviewed candidate binaries only.' }
 } elseif ($Installer) {
@@ -223,18 +224,18 @@ try {
     if ($ComponentHost) {
         $stage = 'components'
         $report.components = @()
-        $selectedScenarios = if ($SettingsUpdates -or $TaskbarNames) { @(@{variant='after';mode='cold'}) } else { $componentScenarios }
+        $selectedScenarios = if ($SettingsUpdates -or $TaskbarNames -or $ProgramsRecovery) { @(@{variant='after';mode='cold'}) } else { $componentScenarios }
         foreach ($scenario in $selectedScenarios) {
             $variant = $scenario.variant; $mode = $scenario.mode
             $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
-            $selectedComponents = if ($TaskbarNames) { @('TaskbarNames') } elseif ($SettingsUpdates) { @('SettingsUpdates') } else { @('DesktopIcons','StacksScroller') }
+            $selectedComponents = if ($ProgramsRecovery) { @('ProgramsRecovery') } elseif ($TaskbarNames) { @('TaskbarNames') } elseif ($SettingsUpdates) { @('SettingsUpdates') } else { @('DesktopIcons','StacksScroller') }
             foreach ($component in $selectedComponents) {
                 $componentOutput = Join-Path $OutputDirectory "components/$mode-$variant-$component"
                 $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
                     '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,
                     '--component',$component,'--variant',$variant,'--binary-directory',$binaries,'--output-directory',$componentOutput,
                     '--expected-dpi',"$dpi",'--resolution',"$width`x$height",'--load-mode',$mode)
-                if ($TaskbarNames) { $arguments += @('--reviewed-source-tree', $ReviewedSourceTree) }
+                if ($TaskbarNames -or $ProgramsRecovery) { $arguments += @('--reviewed-source-tree', $ReviewedSourceTree) }
                 & dotnet @arguments
                 if ($LASTEXITCODE -ne 0) { throw 'Controlled component host failed; inspect its bounded diagnostic JSON.' }
                 $metadata = Join-Path $componentOutput "$component-$variant-$mode-$width`x$height.json"
@@ -245,7 +246,7 @@ try {
             }
         }
     }
-    if (-not $TaskbarNames) {
+    if (-not $TaskbarNames -and -not $ProgramsRecovery) {
     $stage = 'clean-appearance'
     Start-Sleep -Seconds 2
     $stage = 'capture'

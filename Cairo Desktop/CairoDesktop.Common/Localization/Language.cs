@@ -8,7 +8,11 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> en_US = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "The menu was not saved. Your previous menu is unchanged. Check disk space and profile access, then retry. Restore a valid backup if needed." },
+            { "sProgramsMenu_SaveConflict", "The menu changed while you were editing. Nothing was saved. Close the editor, restart Plan-B Windows, then reopen the editor and try again." },
             { "sProgramsMenu", "Programs" },
+
+
             { "sPlacesMenu", "Places" },
             { "sCairoMenu_AboutCairo", "About Plan-B Windows" },
             { "sCairoMenu_CheckForUpdates", "Check for updates" },
@@ -322,6 +326,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> pt_BR = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "O menu não foi salvo. O menu anterior foi mantido. Verifique o espaço em disco e o acesso ao perfil e tente novamente. Restaure um backup válido se necessário." },
+            { "sProgramsMenu_SaveConflict", "O menu mudou durante a edição. Nada foi salvo. Feche o editor, reinicie o Plan-B Windows e abra o editor para tentar novamente." },
             { "sProgramsMenu", "Programas"},
             { "sPlacesMenu", "Lugares"},
             { "sCairoMenu_AboutCairo", "Sobre o Plan-B Windows"},
@@ -589,6 +595,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> sv_SE = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Menyn sparades inte. Den tidigare menyn finns kvar. Kontrollera diskutrymme och profilåtkomst och försök igen. Återställ en giltig säkerhetskopia vid behov." },
+            { "sProgramsMenu_SaveConflict", "Menyn ändrades under redigeringen. Inget sparades. Stäng redigeraren, starta om Plan-B Windows och öppna redigeraren för att försöka igen." },
             { "sProgramsMenu", "Program" },
             { "sPlacesMenu", "Platser" },
             { "sCairoMenu_AboutCairo", "Om Plan-B Windows" },
@@ -809,6 +817,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> fr_FR = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Le menu n’a pas été enregistré. Le menu précédent est conservé. Vérifiez l’espace disque et l’accès au profil, puis réessayez. Restaurez une sauvegarde valide si nécessaire." },
+            { "sProgramsMenu_SaveConflict", "Le menu a changé pendant la modification. Rien n’a été enregistré. Fermez l’éditeur, redémarrez Plan-B Windows, puis rouvrez l’éditeur et réessayez." },
             { "sProgramsMenu", "Applications" },
             { "sPlacesMenu", "Dossiers" },
             { "sCairoMenu_AboutCairo", "À propos de Plan-B Windows" },
@@ -1029,6 +1039,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> it_IT = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Il menu non è stato salvato. Il menu precedente è intatto. Controlla lo spazio su disco e l’accesso al profilo, poi riprova. Se necessario, ripristina un backup valido." },
+            { "sProgramsMenu_SaveConflict", "Il menu è cambiato durante la modifica. Nulla è stato salvato. Chiudi l’editor, riavvia Plan-B Windows, poi riapri l’editor e riprova." },
             { "sProgramsMenu", "Programmi" },
             { "sPlacesMenu", "Cartelle" },
             { "sCairoMenu_AboutCairo", "Informazioni su Plan-B Windows" },
@@ -1324,6 +1336,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> zh_CN = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "菜单未保存，原菜单保持不变。请检查磁盘空间和配置文件访问权限后重试。必要时恢复有效的备份。" },
+            { "sProgramsMenu_SaveConflict", "编辑期间菜单已更改，未保存任何内容。请关闭编辑器，重启 Plan-B Windows，然后重新打开编辑器重试。" },
             { "sProgramsMenu", "程序" },
             { "sPlacesMenu", "位置" },
             { "sCairoMenu_AboutCairo", "关于 Plan-B Windows" },
@@ -1626,6 +1640,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> zh_TW = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "選單未儲存，原選單保持不變。請檢查磁碟空間和設定檔存取權限後重試。必要時還原有效的備份。" },
+            { "sProgramsMenu_SaveConflict", "編輯期間選單已變更，未儲存任何內容。請關閉編輯器，重新啟動 Plan-B Windows，再開啟編輯器重試。" },
             { "sProgramsMenu", "應用程式" },
             { "sPlacesMenu", "釘選位置" },
             { "sCairoMenu_AboutCairo", "關於 Plan-B Windows" },
@@ -1929,6 +1945,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> cs_CZ = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Nabídka nebyla uložena. Původní nabídka zůstala zachována. Zkontrolujte místo na disku a přístup k profilu a zkuste to znovu. Případně obnovte platnou zálohu." },
+            { "sProgramsMenu_SaveConflict", "Nabídka se během úprav změnila. Nic nebylo uloženo. Zavřete editor, restartujte Plan-B Windows, znovu otevřete editor a opakujte úpravy." },
             { "sProgramsMenu", "Programy" },
             { "sPlacesMenu", "Místa" },
             { "sCairoMenu_AboutCairo", "O Plan-B Windows" },
@@ -2149,6 +2167,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> de_DE = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Das Menü wurde nicht gespeichert. Das bisherige Menü bleibt erhalten. Prüfen Sie Speicherplatz und Profilzugriff und versuchen Sie es erneut. Stellen Sie bei Bedarf eine gültige Sicherung wieder her." },
+            { "sProgramsMenu_SaveConflict", "Das Menü wurde während der Bearbeitung geändert. Es wurde nichts gespeichert. Schließen Sie den Editor, starten Sie Plan-B Windows neu und öffnen Sie den Editor erneut." },
             { "sProgramsMenu", "Programme" },
             { "sPlacesMenu", "Orte" },
             { "sCairoMenu_AboutCairo", "Über Plan-B Windows" },
@@ -2462,6 +2482,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> es_ES = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "El menú no se guardó. El menú anterior sigue intacto. Compruebe el espacio en disco y el acceso al perfil y reinténtelo. Si hace falta, restaure una copia válida." },
+            { "sProgramsMenu_SaveConflict", "El menú cambió durante la edición. No se guardó nada. Cierre el editor, reinicie Plan-B Windows y vuelva a abrir el editor para reintentarlo." },
             { "sProgramsMenu", "Programas" },
             { "sPlacesMenu", "Lugares" },
             { "sCairoMenu_AboutCairo", "Acerca de Plan-B Windows" },
@@ -2760,6 +2782,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> nl_NL = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Het menu is niet opgeslagen. Het vorige menu is behouden. Controleer schijfruimte en profieltoegang en probeer het opnieuw. Herstel zo nodig een geldige back-up." },
+            { "sProgramsMenu_SaveConflict", "Het menu is tijdens het bewerken gewijzigd. Er is niets opgeslagen. Sluit de editor, herstart Plan-B Windows en open de editor om opnieuw te proberen." },
             { "sProgramsMenu", "Programma's" },
             { "sPlacesMenu", "Locaties" },
             { "sCairoMenu_AboutCairo", "Over Plan-B Windows" },
@@ -2981,6 +3005,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> ru_RU = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Меню не сохранено. Прежнее меню не изменено. Проверьте место на диске и доступ к профилю и повторите попытку. При необходимости восстановите исправную резервную копию." },
+            { "sProgramsMenu_SaveConflict", "Меню изменилось во время редактирования. Ничего не сохранено. Закройте редактор, перезапустите Plan-B Windows и снова откройте редактор." },
             { "sProgramsMenu", "Программы" },
             { "sPlacesMenu", "Места" },
             { "sCairoMenu_AboutCairo", "О Plan-B Windows" },
@@ -3280,6 +3306,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> pl_PL = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Menu nie zostało zapisane. Poprzednie menu pozostało bez zmian. Sprawdź miejsce na dysku i dostęp do profilu, a potem spróbuj ponownie. W razie potrzeby przywróć poprawną kopię." },
+            { "sProgramsMenu_SaveConflict", "Menu zmieniło się podczas edycji. Nic nie zapisano. Zamknij edytor, uruchom ponownie Plan-B Windows i otwórz edytor, aby spróbować ponownie." },
             { "sProgramsMenu", "Programy" },
             { "sPlacesMenu", "Miejsca" },
             { "sCairoMenu_AboutCairo", "O Plan-B Windows" },
@@ -3549,6 +3577,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> tr_TR = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Menü kaydedilmedi. Önceki menü korundu. Disk alanını ve profil erişimini denetleyip yeniden deneyin. Gerekirse geçerli bir yedeği geri yükleyin." },
+            { "sProgramsMenu_SaveConflict", "Düzenleme sırasında menü değişti. Hiçbir şey kaydedilmedi. Düzenleyiciyi kapatın, Plan-B Windows’u yeniden başlatın ve düzenleyiciyi açıp tekrar deneyin." },
             { "sProgramsMenu", "Programlar" },
             { "sPlacesMenu", "Yerler" },
             { "sCairoMenu_AboutCairo", "Plan-B Windows Hakkında" },
@@ -3834,6 +3864,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> ko_KR = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "메뉴가 저장되지 않았습니다. 이전 메뉴는 유지됩니다. 디스크 공간과 프로필 접근 권한을 확인한 후 다시 시도하세요. 필요하면 유효한 백업을 복원하세요." },
+            { "sProgramsMenu_SaveConflict", "편집 중에 메뉴가 변경되어 저장하지 않았습니다. 편집기를 닫고 Plan-B Windows를 다시 시작한 후 편집기를 열어 다시 시도하세요." },
             { "sProgramsMenu", "프로그램" },
             { "sPlacesMenu", "이동" },
             { "sCairoMenu_AboutCairo", "Plan-B Windows에 대하여" },
@@ -4120,6 +4152,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> hu_HU = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "A menü nem lett mentve. A korábbi menü változatlan. Ellenőrizze a szabad lemezterületet és a profil elérhetőségét, majd próbálja újra. Szükség esetén állítson vissza érvényes mentést." },
+            { "sProgramsMenu_SaveConflict", "A menü szerkesztés közben megváltozott. Nem történt mentés. Zárja be a szerkesztőt, indítsa újra a Plan-B Windows rendszert, és nyissa meg újra a szerkesztőt." },
             { "sProgramsMenu", "Programok" },
             { "sPlacesMenu", "Helyek" },
             { "sCairoMenu_AboutCairo", "A Plan-B Windows-ról" },
@@ -4410,6 +4444,8 @@ namespace CairoDesktop.Common.Localization
 		
 		public static Dictionary<string, string> sl_SI = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Meni ni bil shranjen. Prejšnji meni je ohranjen. Preverite prostor na disku in dostop do profila ter poskusite znova. Po potrebi obnovite veljavno varnostno kopijo." },
+            { "sProgramsMenu_SaveConflict", "Meni se je med urejanjem spremenil. Nič ni bilo shranjeno. Zaprite urejevalnik, znova zaženite Plan-B Windows in odprite urejevalnik za ponoven poskus." },
             { "sProgramsMenu", "Programi" },
             { "sPlacesMenu", "Kraji" },
             { "sCairoMenu_AboutCairo", "O Plan-B Windows" },
@@ -4716,6 +4752,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> nb_NO = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "Menyen ble ikke lagret. Den forrige menyen er beholdt. Kontroller diskplass og profiltilgang, og prøv igjen. Gjenopprett en gyldig sikkerhetskopi om nødvendig." },
+            { "sProgramsMenu_SaveConflict", "Menyen ble endret under redigering. Ingenting ble lagret. Lukk redigereren, start Plan-B Windows på nytt og åpne redigereren for å prøve igjen." },
             { "sProgramsMenu", "Programmer" },
             { "sPlacesMenu", "Steder" },
             { "sCairoMenu_AboutCairo", "Om Plan-B Windows" },
@@ -5022,6 +5060,8 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> ja_JP = new Dictionary<string, string>
         {
+            { "sProgramsMenu_SaveFailed", "メニューを保存できませんでした。以前のメニューは変更されていません。ディスクの空き容量とプロファイルへのアクセスを確認し、再試行してください。必要に応じて有効なバックアップを復元してください。" },
+            { "sProgramsMenu_SaveConflict", "編集中にメニューが変更されたため、保存していません。エディターを閉じ、Plan-B Windows を再起動してからエディターを開き直し、再試行してください。" },
             { "sProgramsMenu", "プログラム" },
             { "sPlacesMenu", "ディレクトリ" },
             { "sCairoMenu_AboutCairo", "Plan-B Windows について..." },

@@ -3,15 +3,18 @@ using ManagedShell.WindowsTasks;
 
 namespace CairoDesktop.AppGrabber
 {
-    public class QuickLaunchManager
+    public class QuickLaunchManager : System.IDisposable
     {
         private readonly IAppGrabber _appGrabber;
+        private readonly Settings settings;
         
-        public QuickLaunchManager(IAppGrabber appGrabber)
+        public QuickLaunchManager(IAppGrabber appGrabber) : this(appGrabber, Settings.Instance) { }
+
+        public QuickLaunchManager(IAppGrabber appGrabber, Settings settings)
         {
             _appGrabber = appGrabber;
-
-            Settings.Instance.PropertyChanged += Settings_PropertyChanged;
+            this.settings = settings;
+            settings.PropertyChanged += Settings_PropertyChanged;
         }
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -76,17 +79,9 @@ namespace CairoDesktop.AppGrabber
 
         public void AddToQuickLaunch(ApplicationInfo app)
         {
-            if (_appGrabber.QuickLaunch.Contains(app))
-            {
-                return;
-            }
-
-            ApplicationInfo appClone = app.Clone();
-            appClone.Icon = null;
-
-            _appGrabber.QuickLaunch.Add(appClone);
-
-            _appGrabber.Save();
+            CatalogEditor.For(_appGrabber).Pin(app);
         }
+
+        public void Dispose() => settings.PropertyChanged -= Settings_PropertyChanged;
     }
 }
