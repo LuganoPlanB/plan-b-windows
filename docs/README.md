@@ -8,6 +8,7 @@
 
 ## Work on the project
 
+- [Edit and reload the desktop](desktop-development.md) maps the menu bar and taskbar code and explains how to preview changes.
 - [Architecture](ARCHITECTURE.md) traces a settings change and a folder refresh through the code.
 - [Tests and coverage](TESTING.md) covers regression tests, benchmarks and the limits of hosted desktop tests.
 - [Continuous integration](CI.md) explains what runs on a pull request and how version checks work.

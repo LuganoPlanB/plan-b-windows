@@ -69,6 +69,11 @@ jobs:
     - name: Verify production matrix, analyzers and all tests
       shell: pwsh
       run: ./build.ps1 -Target Verify
+    - name: Build the Debug preview and exercise reload without starting the desktop
+      shell: pwsh
+      run: |
+        ./scripts/Watch-Desktop.ps1 -BuildOnly
+        ./.github/scripts/Test-DesktopWatch.ps1
     - name: Test build failure contracts
       shell: pwsh
       run: ./.github/scripts/Test-Build.ps1
