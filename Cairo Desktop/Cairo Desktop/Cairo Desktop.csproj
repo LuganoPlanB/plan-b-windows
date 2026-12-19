@@ -112,9 +112,7 @@
     <Resource Include="Resources\cairoMenuDefault.png" />
     <Resource Include="Resources\desktopOverlayIcon.png" />
     <Resource Include="Resources\Welcome\cairoIcon.png" />
-    <Resource Include="Resources\Welcome\desktop.jpg" />
     <Resource Include="Resources\Welcome\menuBar.png" />
-    <Resource Include="Resources\Welcome\taskbar.png" />
     <Resource Include="Resources\volumeIconDefault.png" />
     <Resource Include="Resources\volumeIconBlack.png" />
     <Resource Include="Resources\volumeLowIconBlack.png" />
