@@ -120,6 +120,12 @@ namespace CairoDesktop
             LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
                 () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
 
+            // Finish optional configuration before logging, extensions or any
+            // hosted consumer can resolve the stable Settings object.
+            var settings = Settings.Instance;
+            if (Settings.StartupConfigurationDiagnostic is { } diagnostic)
+                LifecycleRecovery.Current.Record("configuration rejected", diagnostic.ToString());
+
             _host = new HostBuilder()
                 .ConfigureAppConfiguration((context, builder) =>
                 {
@@ -129,7 +135,7 @@ namespace CairoDesktop
                 {
                     services.Configure<CommandLineOptions>(context.Configuration);
 
-                    services.AddSingleton<Settings>(s => Settings.Instance);
+                    services.AddSingleton(settings);
                     services.AddSingleton<SettingsConfiguration>(s => s.GetRequiredService<Settings>().Configuration);
 
                     services.AddSingleton<IInitializationService, CairoApplicationInitializationService>();
@@ -214,7 +220,7 @@ namespace CairoDesktop
 
                     logging.AddManagedShellLogging(options =>
                     {
-                        var severity = Settings.Instance.LogSeverity;
+                        var severity = settings.LogSeverity;
                         options.LogLevel = severity.ToLogLevel();
                         options.LogsFolderPath = CairoApplication.LogsFolder;
                     });

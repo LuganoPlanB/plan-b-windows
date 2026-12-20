@@ -12,34 +12,22 @@ namespace CairoDesktop.Common
 {
     public class Settings : INotifyPropertyChanged
     {
-        private static Settings instance;
         private SettingsConfiguration _configuration;
         private bool _configurationWrite;
 
         [System.Text.Json.Serialization.JsonIgnore]
         public SettingsConfiguration Configuration => _configuration;
 
-        public static Settings Instance
-        {
-            get
-            {
-                if (instance == null)
-                {
-                    instance = _settingsFile.Settings;
-                    _ = new SettingsConfiguration(instance, _settingsFile.LoadedProperties,
-                        preferences => _settingsFile.Settings = preferences);
-                    _isInitializing = false;
-                }
-
-                return instance;
-            }
-        }
+        public static Settings Instance => _startup.Value;
+        public static ConfigurationDiagnostic StartupConfigurationDiagnostic => _startup.Diagnostic;
 
         private static string _settingsPath = ApplicationIdentity.Profile.SettingsFile;
-        private static bool _isInitializing = true;
         private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings(),
             value => value != null && SettingsValidation.RequiredFields(value.Theme,
                 value.DesktopOverlayHotKey, value.CairoMenuHotKey));
+        private static readonly SettingsStartup _startup = new(() => new SettingsConfiguration(
+            _settingsFile.Settings, _settingsFile.LoadedProperties, preferences => _settingsFile.Settings = preferences),
+            Path.Combine(ApplicationIdentity.Profile.RoamingDirectory, "config"));
 
         public static bool Flush(TimeSpan timeout) => _settingsFile.Flush(timeout);
         
@@ -58,7 +46,7 @@ namespace CairoDesktop.Common
                 _configuration.PreferenceChanged(e.PropertyName);
                 return;
             }
-            if (_isInitializing || !ReferenceEquals(this, instance))
+            if (!ReferenceEquals(this, _startup?.Published))
             {
                 return;
             }

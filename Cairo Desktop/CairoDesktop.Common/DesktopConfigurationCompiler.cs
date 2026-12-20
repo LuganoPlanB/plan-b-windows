@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Collections.Frozen;
+using System.Linq;
+using ManagedShell.AppBar;
+using ManagedShell.Common.Enums;
+using Tomlyn.Syntax;
+
+namespace CairoDesktop.Common
+{
+    internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
+        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null)
+    {
+        internal bool Success => Diagnostic == null;
+    }
+
+    internal static class DesktopConfigurationCompiler
+    {
+        // Registration is explicit. Future consumers must activate their section
+        // AND bind all its allowed fields here; reserved names accept no data.
+        private static readonly FrozenSet<string> ActiveSections = new[] { "menubar", "taskbar" }.ToFrozenSet(StringComparer.Ordinal);
+        private static readonly FrozenSet<string> ReservedSections = new[] { "clock", "aliases", "menus", "keybindings", "rules", "themes" }.ToFrozenSet(StringComparer.Ordinal);
+        private static readonly FrozenSet<string> Fields = new[] { "schema", "menubar.position", "menubar.autohide", "taskbar.position", "taskbar.autohide", "taskbar.labels", "taskbar.icon_size", "taskbar.grouping", "taskbar.thumbnails" }.ToFrozenSet(StringComparer.Ordinal);
+
+        internal static string KnownKey(string[] parts)
+        {
+            if (parts.Length == 1) return parts[0] == "schema" || ActiveSections.Contains(parts[0]) ? parts[0] : "$";
+            string key = string.Join(".", parts);
+            return parts.Length == 2 && ActiveSections.Contains(parts[0]) && Fields.Contains(key) ? key : "$";
+        }
+
+        internal static DesktopConfigurationCandidate Read(string root, SettingsConfiguration owner)
+        {
+            DesktopConfigurationFiles reader;
+            try { reader = new DesktopConfigurationFiles(root); }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException)
+            { return Failed("desktop.toml", default, "$", "configuration-root-invalid"); }
+            // Materialize every approved read before deciding or publishing.
+            var files = DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
+                .ToDictionary(n => n, reader.Read, StringComparer.Ordinal);
+            return Compile(files, owner);
+        }
+
+        internal static DesktopConfigurationCandidate Compile(IReadOnlyDictionary<string, TomlReadResult> files, SettingsConfiguration owner)
+        {
+            ArgumentNullException.ThrowIfNull(files);
+            ArgumentNullException.ThrowIfNull(owner);
+            foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!DesktopTomlReader.FileNames.Contains(file.Key)) return Failed("desktop.toml", default, "$", "file-not-approved");
+                if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
+            }
+            foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
+                if (!file.Value.Missing && file.Key != "desktop.toml") return Failed(file.Key, default, "$", "inactive-file");
+
+            var entries = new Dictionary<string, KeyValueSyntax>(StringComparer.Ordinal);
+            ConfigurationDiagnostic diagnostic = null;
+            bool Section(string[] parts, SourceSpan span)
+            {
+                if (parts.Length == 1 && ActiveSections.Contains(parts[0])) return true;
+                diagnostic = Failed("desktop.toml", span, "$", parts.Length == 1 && ReservedSections.Contains(parts[0]) ? "inactive-section" : "unknown-section").Diagnostic;
+                return false;
+            }
+            void Bind(string[] prefix, KeyValueSyntax item)
+            {
+                if (diagnostic != null) return;
+                var parts = prefix.Concat(DesktopTomlReader.KeyParts(item.Key)).ToArray();
+                if (item.Value is InlineTableSyntax inline)
+                {
+                    if (!Section(parts, item.Span)) return;
+                    foreach (var child in inline.Items) Bind(parts, child.KeyValue);
+                    return;
+                }
+                string key = string.Join(".", parts);
+                if (parts.Length == 1 && ActiveSections.Contains(key))
+                { diagnostic = Failed("desktop.toml", item.Span, key, "wrong-type").Diagnostic; return; }
+                if (!(parts.Length == 1 && parts[0] == "schema" || parts.Length == 2 && ActiveSections.Contains(parts[0])) || !Fields.Contains(key))
+                { diagnostic = Failed("desktop.toml", item.Span, "$", "unknown-key").Diagnostic; return; }
+                if (!entries.TryAdd(key, item))
+                    diagnostic = Failed("desktop.toml", item.Key.Span, key, "duplicate-key").Diagnostic;
+            }
+            if (files.TryGetValue("desktop.toml", out var desktop) && !desktop.Missing)
+            {
+                foreach (var item in desktop.Document.KeyValues) Bind(Array.Empty<string>(), item);
+                foreach (var table in desktop.Document.Tables)
+                {
+                    if (diagnostic != null) break;
+                    var parts = DesktopTomlReader.KeyParts(table.Name);
+                    if (!Section(parts, table.Span)) break;
+                    if (table is TableArraySyntax)
+                    { diagnostic = Failed("desktop.toml", table.Span, parts[0], "wrong-type").Diagnostic; break; }
+                    foreach (var item in table.Items) Bind(parts, item);
+                }
+            }
+            if (diagnostic != null) return new(Diagnostic: diagnostic);
+            OverrideValue<T>? Value<T>(string key, Func<ValueSyntax, T?> convert) where T : struct
+            {
+                if (!entries.TryGetValue(key, out var item)) return null;
+                var value = convert(item.Value);
+                if (value.HasValue) return new(value.Value, item.Key.Span.Start.Line + 1, item.Key.Span.Start.Column + 1);
+                diagnostic ??= Failed("desktop.toml", item.Value.Span, key, "invalid-value-or-type").Diagnostic;
+                return null;
+            }
+            static bool? Boolean(ValueSyntax node) => node is BooleanValueSyntax value ? value.Value : null;
+            static AppBarEdge? Edge(ValueSyntax node) => node is StringValueSyntax text ? text.Value switch { "top" => AppBarEdge.Top, "bottom" => AppBarEdge.Bottom, _ => null } : null;
+            var overrides = new DesktopOverrides(
+                MenuPosition: Value<AppBarEdge>("menubar.position", Edge), MenuAutoHide: Value<bool>("menubar.autohide", Boolean),
+                TaskbarPosition: Value<AppBarEdge>("taskbar.position", Edge), TaskbarAutoHide: Value<bool>("taskbar.autohide", Boolean),
+                Labels: Value<bool>("taskbar.labels", Boolean),
+                IconSize: Value<IconSize>("taskbar.icon_size", node => node is IntegerValueSyntax number ? number.Value switch { 16 => IconSize.Small, 24 => IconSize.Medium, 32 => IconSize.Large, _ => null } : null),
+                Grouping: Value<TaskGroupingMode>("taskbar.grouping", node => node is StringValueSyntax text ? text.Value switch { "category" => TaskGroupingMode.Programs, "application" => TaskGroupingMode.Application, "collapsed-application" => TaskGroupingMode.CollapsedApplication, _ => null } : null),
+                Thumbnails: Value<bool>("taskbar.thumbnails", Boolean));
+            if (diagnostic != null) return new(Diagnostic: diagnostic);
+            var validation = owner.Validate(overrides, out var snapshot);
+            if (!validation.Applied)
+            {
+                var span = validation.Key != null && entries.TryGetValue(validation.Key, out var item) ? item.Key.Span : default;
+                return Failed("desktop.toml", span, Fields.Contains(validation.Key ?? "") ? validation.Key : "$", "settings-" + validation.Status.ToString().ToLowerInvariant());
+            }
+            return new(overrides, snapshot);
+        }
+
+        private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>
+            new(Diagnostic: new(file, Math.Max(1, span.Start.Line + 1), Math.Max(1, span.Start.Column + 1), key, code));
+    }
+}

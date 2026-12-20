@@ -5,6 +5,10 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationCompiler.cs",
+    "Cairo Desktop/CairoDesktop.Common/SettingsStartup.cs",
+    "Cairo Desktop/CairoDesktop.Common/DesktopTomlReader.cs",
+    "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationFiles.cs",
     "Cairo Desktop/Cairo Desktop/SupportingClasses/SettingsControlOwnership.cs",
     "Cairo Desktop/CairoDesktop.Common/SettingsConfiguration.cs",
     "Cairo Desktop/CairoDesktop.Common/FeatureSettings.cs",

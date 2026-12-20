@@ -92,7 +92,8 @@
           "CairoDesktop.Interop": "[1.0.0, )",
           "ManagedShell": "[0.0.379, )",
           "Microsoft.Extensions.Logging": "[8.0.1, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )"
+          "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
+          "Tomlyn": "[2.11.6, )"
         }
       },
       "cairodesktop.interop": {
@@ -137,6 +138,12 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.0",
           "Microsoft.Extensions.Primitives": "8.0.0"
         }
+      },
+      "Tomlyn": {
+        "type": "CentralTransitive",
+        "requested": "[2.11.6, )",
+        "resolved": "2.11.6",
+        "contentHash": "WWnd+AHvYU/aK5TbzeQHU6BW8NrdKI7woVUIVBFZoD2Ril+2lpDBCzj8K98Xo8FcAhYKiFfJBaCanA1lzTb0cA=="
       }
     },
     "net10.0-windows7.0/win-x64": {
