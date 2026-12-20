@@ -75,6 +75,56 @@ namespace CairoDesktop.Tests
         }
 
         [Theory]
+        [InlineData("create")]
+        [InlineData("replace")]
+        [InlineData("export")]
+        public async Task ActualEditorCommitKeepsLeafAndAncestorPinsAndDeletesOnlyItsOwnGuard(string mode)
+        {
+            string parent = Path.Combine(root, "Parent"), config = Path.Combine(parent, "config"); Directory.CreateDirectory(config);
+            string primary = Path.Combine(config, "aliases.toml");
+            if (mode != "create") File.WriteAllText(primary, "schema=1\n[aliases.exe]\n'Code.exe'='Manual'");
+            string unowned = Path.Combine(config, ".aliases-" + Guid.NewGuid().ToString("N") + ".tmp"); File.WriteAllText(unowned, "unowned");
+            var store = new AliasEditorStore(config); var snapshot = await store.ReadAsync(); int commits = 0;
+            store.Phase = at =>
+            {
+                if (at != "before-commit") return;
+                commits++;
+                Assert.Throws<IOException>(() => Directory.Move(config, config + "-blocked"));
+                Assert.Throws<IOException>(() => Directory.Move(parent, parent + "-blocked"));
+            };
+            Assert.Equal(mode == "export" ? AliasEditStatus.Exported : AliasEditStatus.Saved, (await store.SaveAsync(snapshot, Plan(snapshot), mode == "export")).Status);
+            Assert.Equal(1, commits); Assert.Equal("unowned", File.ReadAllText(unowned));
+            Assert.Equal(new[] { unowned }, Directory.GetFiles(config, ".aliases-*.tmp"));
+            if (mode == "replace") Assert.Equal(snapshot.Bytes, File.ReadAllBytes(primary + ".bak"));
+            if (mode == "export") Assert.Equal(snapshot.Bytes, File.ReadAllBytes(primary));
+            DesktopConfigurationFilesTests.MoveFixture(config, config + "-released"); DesktopConfigurationFilesTests.MoveFixture(parent, parent + "-released");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ConcurrentStrictReaderRetriesOnlySharingAndRechecksRevisionBeforeCommit(bool externalEdit)
+        {
+            Directory.CreateDirectory(root);
+            var store = Store; var snapshot = await store.ReadAsync(); IDisposable blocker = null; int retries = 0;
+            store.Phase = at =>
+            {
+                if (at == "before-commit") blocker = new DesktopConfigurationFiles(root).PinRoot(false);
+                if (at != "commit-retry") return;
+                retries++; blocker.Dispose(); blocker = null;
+                if (externalEdit) Write("schema=1\n[aliases.exe]\n'Code.exe'='External'");
+            };
+            try
+            {
+                Assert.Equal(externalEdit ? AliasEditStatus.Conflict : AliasEditStatus.Saved, (await store.SaveAsync(snapshot, Plan(snapshot))).Status);
+                Assert.Equal(1, retries);
+                Assert.Equal(externalEdit ? "External" : "Editor", (await store.ReadAsync()).Aliases.Executables["Code.exe"]);
+                Assert.Empty(Directory.GetFiles(root, ".aliases-*.tmp"));
+            }
+            finally { blocker?.Dispose(); }
+        }
+
+        [Theory]
         [InlineData("before-write", false)]
         [InlineData("before-replace", false)]
         [InlineData("before-replace", true)]
@@ -191,16 +241,15 @@ namespace CairoDesktop.Tests
             };
             Assert.Equal(AliasEditStatus.Refused, (await store.SaveAsync(snapshot, Plan(snapshot))).Status);
             Assert.Equal("schema=1", File.ReadAllText(PathFor()));
-            using var cancel = new CancellationTokenSource();
-            store.Phase = at =>
+            foreach (string phase in new[] { "before-replace", "before-commit" })
             {
-                if (at == "before-replace")
-                    cancel.Cancel();
-            };
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync(snapshot, Plan(snapshot), token: cancel.Token));
-            Assert.Empty(Directory.GetFiles(root, ".aliases-*.tmp"));
-            Assert.Equal("schema=1", File.ReadAllText(PathFor()));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ReadAsync(cancel.Token));
+                using var cancel = new CancellationTokenSource();
+                store.Phase = at => { if (at == phase) cancel.Cancel(); };
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync(snapshot, Plan(snapshot), token: cancel.Token));
+                Assert.Empty(Directory.GetFiles(root, ".aliases-*.tmp"));
+                Assert.Equal("schema=1", File.ReadAllText(PathFor()));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ReadAsync(cancel.Token));
+            }
         }
 
         [Fact]

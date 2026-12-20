@@ -169,10 +169,22 @@ Check 'alias editor routing retains source pin and exclusive selection' {
 Check 'synthetic settings bootstrap supports current and historical binaries' {
     $bootstrap = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/SyntheticSettings.cs') -Raw
     if ($bootstrap -notmatch '"_startup"' -or $bootstrap -notmatch '"published"' -or $bootstrap -notmatch '"_isInitializing"' -or $bootstrap -notmatch '"instance"') { throw 'Missing bootstrap compatibility' }
-    foreach ($name in 'ComponentScenario','LauncherNamesScenario','ProgramsRecoveryScenario','SettingsUpdateScenario','TaskInteractionsScenario','TaskbarNamesScenario','TraySettingsNamesScenario') {
+    foreach ($name in 'ComponentScenario','LauncherNamesScenario','ProgramsRecoveryScenario','SettingsUpdateScenario','TaskInteractionsScenario','TaskbarNamesScenario','TraySettingsNamesScenario','MenuCompositionScenario') {
         $source = Get-Content -LiteralPath (Join-Path $repo "Cairo Desktop/Tests/CairoDesktop.ComponentHost/$name.cs") -Raw
         if ($source -notmatch 'SyntheticSettings.Publish' -or $source -match 'GetField\("instance"|GetField\("_isInitializing"') { throw 'Stale synthetic bootstrap' }
     }
+}
+Check 'menu composition cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -MenuComposition -OutputDirectory (Join-Path $workspace 'menus-must-not-exist')
+} -Reject
+Check 'menu composition rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'menus-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'menu composition routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"MenuComposition"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$MenuComposition' -or $wrapperSource -notmatch '\$AliasEditor,\$MenuComposition') { throw 'Missing menu composition guards' }
 }
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."

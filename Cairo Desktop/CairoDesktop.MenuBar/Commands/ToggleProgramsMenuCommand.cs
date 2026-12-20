@@ -6,6 +6,7 @@ using CairoDesktop.Infrastructure.ObjectModel;
 using CairoDesktop.MenuBar.Services;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CairoDesktop.Common.Helpers;
 
 namespace CairoDesktop.MenuBar.Commands
@@ -30,13 +31,15 @@ namespace CairoDesktop.MenuBar.Commands
 
             _settings = settings;
             _settings.PropertyChanged += Settings_PropertyChanged;
+            MenuConfigurationState.Changed += MenuChanged;
             SetAvailable();
         }
 
         private void SetAvailable()
         {
-            _info.IsAvailable = _settings.EnableProgramsMenu;
+            _info.IsAvailable = _settings.EnableProgramsMenu && MenuConfigurationState.Current.Roots.Any(root => root.Source == "programs");
         }
+        private void MenuChanged(object sender, EventArgs args) => SetAvailable();
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
@@ -57,8 +60,7 @@ namespace CairoDesktop.MenuBar.Commands
             {
                 if (!_settings.EnableMenuBarMultiMon || CursorHelper.IsCursorOnScreen(menuBar.Screen))
                 {
-                    menuBar.ToggleProgramsMenu();
-                    return true;
+                    return menuBar.ToggleProgramsMenu();
                 }
             }
 
@@ -68,10 +70,11 @@ namespace CairoDesktop.MenuBar.Commands
         public void Dispose()
         {
             _settings.PropertyChanged -= Settings_PropertyChanged;
+            MenuConfigurationState.Changed -= MenuChanged;
         }
     }
 
-    public class ToggleProgramsMenuCommandInfo : ICairoCommandInfo
+    public class ToggleProgramsMenuCommandInfo : ICairoCommandInfo, System.ComponentModel.INotifyPropertyChanged
     {
         public string Identifier => "ToggleProgramsMenu";
 
@@ -85,9 +88,12 @@ namespace CairoDesktop.MenuBar.Commands
             get => _isAvailable;
             internal set
             {
+                if (_isAvailable == value) return;
                 _isAvailable = value;
+                PropertyChanged?.Invoke(this, new(nameof(IsAvailable)));
             }
         }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
 
         public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }

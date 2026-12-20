@@ -90,11 +90,12 @@ namespace CairoDesktop.Common
                 return Failed(AliasEditStatus.Refused, "invalid-alias-edit");
             string temporary = null;
             bool created = false;
+            IDisposable pins = null;
             try
             {
                 token.ThrowIfCancellationRequested();
                 var reader = new DesktopConfigurationFiles(root);
-                using var pins = reader.PinRoot(true);
+                pins = reader.PinRoot(true);
                 var current = Read();
                 if (!SameRevision(expected, current))
                     return Failed(AliasEditStatus.Conflict, "alias-file-changed");
@@ -123,10 +124,29 @@ namespace CairoDesktop.Common
                     return Failed(AliasEditStatus.Conflict, "alias-file-changed");
                 if (!reader.TemporaryMatches(leaf, bytes))
                     return Failed(AliasEditStatus.Refused, "alias-save-refused");
-                if (export || expected.Bytes == null)
-                    File.Move(temporary, path);
-                else
-                    File.Replace(temporary, path, path + ".bak");
+                reader.AllowAliasChildWrites(pins);
+                Phase?.Invoke("before-commit");
+                for (int attempt = 0; ; attempt++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!SameRevision(expected, Read()))
+                        return Failed(AliasEditStatus.Conflict, "alias-file-changed");
+                    if (!reader.TemporaryMatches(leaf, bytes))
+                        return Failed(AliasEditStatus.Refused, "alias-save-refused");
+                    try
+                    {
+                        if (export || expected.Bytes == null) File.Move(temporary, path);
+                        else File.Replace(temporary, path, path + ".bak");
+                        break;
+                    }
+                    catch (IOException error) when ((error.HResult & 0xffff) == 32 && attempt < 3)
+                    {
+                        // A simultaneous approved reader briefly holds strict
+                        // sharing. Revalidate the whole revision before retry.
+                        Phase?.Invoke("commit-retry");
+                        Thread.Sleep(25 * (attempt + 1));
+                    }
+                }
                 temporary = null;
                 return new(export ? AliasEditStatus.Exported : AliasEditStatus.Saved, Revision: AliasEditorSnapshot.Identity(bytes));
             }
@@ -136,14 +156,14 @@ namespace CairoDesktop.Common
             }
             finally
             {
-                if (created && temporary != null)
-                    try
-                    {
-                        File.Delete(temporary);
-                    }
-                    catch
-                    {
-                    }
+                try
+                {
+                    // Retain every directory/guard lease through failure
+                    // cleanup too; never delete through a replaced path.
+                    if (created && temporary != null)
+                        try { File.Delete(temporary); } catch { }
+                }
+                finally { pins?.Dispose(); }
             }
         }
 

@@ -23,6 +23,9 @@ namespace CairoDesktop.MenuBar
     {
         public MenuBar MenuBar;
         public IAppGrabber AppGrabber { get; set; }
+        internal MenuItem OwnerMenuRoot { get; set; }
+        private bool menuLifetimeRevoked;
+        internal void SetMenuLifetime(bool active) { menuLifetimeRevoked = !active; IsEnabled = active; }
         private IAppGrabber Catalog => AppGrabber ?? MenuBar?._appGrabber;
         private AppGrabberService observedCatalog;
 
@@ -91,7 +94,7 @@ namespace CairoDesktop.MenuBar
                 return;
             }
             
-            MenuBar.ProgramsMenu.IsSubmenuOpen = false;
+            (OwnerMenuRoot ?? MenuBar.ProgramsMenu).IsSubmenuOpen = false;
 
             // Buttons capture the mouse; need to release so that mouse events go to the intended recipient after closing
             Mouse.Capture(null);
@@ -272,8 +275,8 @@ namespace CairoDesktop.MenuBar
             {
                 if (_searchResults.Count > 0)
                 {
-                    Catalog.LaunchProgram(_searchResults[0]);
-                    MenuBar.ProgramsMenu.IsSubmenuOpen = false;
+                    LaunchFromMenu(_searchResults[0]);
+                    (OwnerMenuRoot ?? MenuBar?.ProgramsMenu)?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, false);
                 }
 
                 e.Handled = true;
@@ -369,7 +372,14 @@ namespace CairoDesktop.MenuBar
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            Catalog.LaunchProgram(app);
+            LaunchFromMenu(app);
+        }
+
+        private void LaunchFromMenu(ApplicationInfo app)
+        {
+            if (menuLifetimeRevoked) return;
+            if (MenuBar != null) MenuBar.LaunchFromPrograms(Catalog, app);
+            else Catalog.LaunchProgram(app);
         }
 
         private void programsMenu_OpenAsAdmin(object sender, RoutedEventArgs e)

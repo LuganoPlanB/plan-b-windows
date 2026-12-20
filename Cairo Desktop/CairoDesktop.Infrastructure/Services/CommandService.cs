@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace CairoDesktop.Infrastructure.Services
 {
-    public class CommandService : ICommandService
+    public class CommandService : ICommandService, ICommandRegistryState
     {
         private readonly IHost _host;
         private readonly ILogger<CommandService> _logger;
@@ -21,6 +21,7 @@ namespace CairoDesktop.Infrastructure.Services
         public IReadOnlyCollection<ICairoCommandInfo> Commands => _registry?.Commands ?? Empty;
 
         internal bool IsActive => !_disposed && _registry != null;
+        public bool IsStarted => IsActive;
 
         internal bool TryGetRegistered(string identifier, out CommandRegistry.Entry entry)
         {

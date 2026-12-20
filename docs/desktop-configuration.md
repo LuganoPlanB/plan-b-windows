@@ -1,5 +1,135 @@
 # Desktop configuration
 
+The menu grammar is compiled in two phases. The shared TOML reader and Common
+compiler produce an immutable document before command startup; late binding checks
+the admitted configurable action descriptors and explicit catalog, category and
+local folder IDs before producing a renderable tree. Compilation never launches
+or probes availability. A temporarily unavailable action remains structurally valid.
+`menus.toml` is optional and active. Without it, the shipped Plan-B, Programs and
+Places controls keep their existing behavior. Startup holds the entire settings,
+aliases and menu candidate until the command registry is admitted. Failure keeps
+the complete lower-layer generation and reports a located configuration error.
+
+The version-one menu document uses ordered `[[menu]]` tables. Each requires a
+case-sensitive token `id` and exactly one of `source` or `items`. Optional `label`
+is explicit authored menu text, limited to 128 characters without control codes.
+Alternatively `label_key` selects a localized built-in heading (`sProgramsMenu` or
+`sPlacesMenu`). References to another definition make that definition a submenu;
+unreferenced definitions form the top-level order. The default tree preserves the
+Plan-B command order, Programs and Places, with a structural extension slot after
+Windows Settings. Skipping a missing command cannot move that slot.
+
+```toml
+schema = 1
+[[menu]]
+id = "tools"
+label = "Tools"
+items = ["command:shell.about", "separator", "submenu:settings", "extensions"]
+[[menu]]
+id = "settings"
+label = "Settings"
+items = ["command:shell.open-settings"]
+[[menu]]
+id = "applications"
+label_key = "sProgramsMenu"
+source = "programs"
+```
+
+Item kinds are `command:`, `app:`, `category:`, `folder:` and `submenu:`, plus
+the exact tokens `separator` and `extensions`. Command references use the existing
+configurable action allowlist and only schemas admitting omitted arguments. They
+cannot expose internal commands or bypass destructive-action confirmation. The
+default compatibility tree alone may invoke trusted legacy command IDs. App IDs
+are explicit `catalog.<digest>` references; category and local folder IDs come
+from trusted source bindings. Paths and executable strings are never accepted as
+references. Sources are `programs`, `places`, `categories`, `collections`,
+`bookmarks`, `running`, `recent` and `folder:<bound-id>`. Recent-source availability
+requires separate opt-in history controls; naming the source cannot enable history.
+
+Compilation rejects unknown fields, sections, references, duplicate IDs, repeated
+extension slots (including repeated submenu expansion), cycles, depth above eight,
+more than 64 definitions and more than 512 expanded nodes. Leading, trailing and
+adjacent separators collapse after availability filtering. An empty extension set
+has no effect. Every error contains an opaque located diagnostic, with no supplied
+label, path or reference in its message. Nothing is written during compilation.
+
+Dynamic menu sources read the live catalog and its original application objects.
+They never request App Grabber's discovery getters, clone its storage or edit a
+category. Programs/category rows preserve imported shortcut actions; their captions
+use the existing safe application naming policy. Equal live captions receive
+neutral ordinals. Running applications use current opaque window action contexts,
+bounded asynchronous metadata and the same exact dispatch revalidation as other
+configurable actions. A title never enters the naming inputs.
+
+Collections and bookmarks are explicit selections in the same document, rather
+than automatic copies of categories or lists of recently opened files:
+
+```toml
+[[folder]]
+id = "workspace"
+path = 'C:\Work'
+label = "Work files" # optional; otherwise the local directory caption is used
+[[bookmark]]
+id = "workspace"
+label = "Workspace"
+folder = "workspace"
+[[collection]]
+id = "editors"
+label = "Editors"
+apps = [] # explicit admitted catalog.<digest> application references, in order
+```
+
+Use the existing catalog reference inventory to choose collection app IDs. Empty
+selections remain empty. A collection cannot contain a path, shortcut string or
+unregistered target. Its references are checked against the admitted application
+inventory before rendering and rechecked at activation. Bookmarks reference an
+explicitly configured folder ID. Folder IDs beginning `place.` are reserved for
+built-in Places roots. Source definitions have a combined limit of 64; collections
+permit at most 128 distinct applications. Labels are authored menu labels, with the
+same bounds as menu captions. Source definitions do not activate any launch.
+
+Folder sources browse local directories one level at a time on at most two
+shared workers. UNC/mapped-network roots, environment-variable expansion, path
+traversal, reparse ancestors and junction cycles are refused. Each read examines
+at most 128 filesystem entries, including files that are filtered out, and reports
+truncation. It returns directory rows only. Each root or child includes an explicit
+Open action through the existing file browser; expanding a row never opens it.
+Folder identity includes volume and directory identities for the whole pinned
+ancestor chain. A replaced folder/ancestor, changed drive identity, revoked popup
+or unsafe redirect cannot reuse a captured action. The existing file browser still
+provides normal file browsing after an explicit Open. These app-menu sources do
+not change other file-content surfaces.
+
+The recent-applications source starts disabled. Its Enable action explicitly
+consents to session-local app-ID history, shared across every bar. Clear and
+Disable and clear affect all bars and revoke old/in-flight recordings. Naming a
+recent source or opening a menu cannot consent. At most 20 successful eligible
+application dispatches are retained for seven days within the current process;
+nothing is written to disk and restarting clears both history and consent.
+Only app IDs enter history. Documents, window captions, paths, arguments,
+ambiguous targets, elevation preferences and unreplayable shortcuts are excluded.
+Programs uses its compatible success-aware launch boundary; a legacy void-only
+catalog implementation cannot report successful history. Every later recent
+activation resolves the current admitted application again.
+
+Each opened source result owns its cancellation and captured actions. Closing a
+popup rejects late reads. WPF may dismiss it before delivering the selected row's
+Click: that input turn can admit one action, whose asynchronous folder pin remains
+held until the browser callback returns. Reopening revokes unselected old rows;
+window or configuration replacement cancels every retained action. Catalog and
+alias changes invalidate affected application results. Window changes affect only
+running rows, leaving unrelated folder and collection branches intact.
+
+File save, manual reload and alias-editor validation share the same compiler and
+late binding. All present files validate before any state changes. The coordinator
+waits until open submenus close, then replaces changed root branches and retains
+unchanged controls and focus. A failed view update compensates settings, aliases
+and menu controls together. Each repeated command occurrence is independent, with
+one shared live availability subscription; closing or replacing the bar releases
+it. Hotkeys resolve the current composed roots; omitting Programs also removes its
+hotkey target. Programs retains search, drag/drop and original imported actions.
+Places retains the complete existing shell-folder list and extension order.
+
 Open Applications in Settings and choose Discover applications to review current
 names and their sources. Discovery runs only when requested. It reads the existing
 catalog, registered packages and active identities without scanning directories or
@@ -26,6 +156,13 @@ replaces the primary file atomically and retains its exact prior bytes in
 files, nonlocal roots and redirected paths are protected. A no-op accept preserves
 the original bytes and timestamp. Temporary files that predate the operation are
 never overwritten or removed.
+
+The final editor commit permits child writes only in the pinned configuration
+directory; ancestors and ordinary readers retain strict sharing. An exclusively
+created guard stays open without delete sharing and is deleted on close. It keeps
+the directory nonempty while atomic rename/replacement and failure cleanup run.
+Directory rename protection overlaps the handoff. Brief sharing conflicts with a
+reader receive bounded retries, each with a fresh complete revision check.
 
 Some valid TOML structures cannot be safely patched without changing unrelated
 syntax. Export selected creates a separate `aliases.export.toml` containing the
@@ -163,11 +300,11 @@ line/column. Repeated invalid polling does not create repeated alerts. Shutdown
 invalidates pending reads and queued UI edits before preferences are flushed.
 
 Every document requires the case-sensitive root field `schema = 1`, with an
-integer value. `menus.toml`, `keybindings.toml`, `rules.toml` and
-`themes/` are reserved in this directory. Reserving a name does not activate its
-consumer. Includes, interpolation, scripts and network sources are unsupported.
+integer value. `desktop.toml`, `aliases.toml` and `menus.toml` have active typed
+consumers. `keybindings.toml`, `rules.toml` and `themes/` remain reserved in this
+directory. Includes, interpolation, scripts and network sources are unsupported.
 Every present approved file is read and validated before any override applies.
-For now, a present reserved TOML file is an inactive-file error, even if it
+For now, a present `keybindings.toml` or `rules.toml` is an inactive-file error, even if it
 contains only its schema. `themes/` is reserved and never scanned or loaded.
 The inactive `clock` section and future bar layout fields also fail validation.
 Future consumers must add explicit section registration and typed allowed-field

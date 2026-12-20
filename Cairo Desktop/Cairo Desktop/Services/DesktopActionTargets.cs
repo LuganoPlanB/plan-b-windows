@@ -54,7 +54,7 @@ namespace CairoDesktop.Services
 
     // This policy owns no process/window handles. The native source returns
     // current lifetimes; dispatch always resolves the reference a second time.
-    internal class DesktopActionTargets : IConfigurableActionTargets, IDisposable
+    internal class DesktopActionTargets : IConfigurableActionTargets, IWindowActionInventory, IDisposable
     {
         private readonly Func<IEnumerable<ApplicationInfo>> catalog;
         private readonly Func<IEnumerable<WindowActionCandidate>> windows;
@@ -167,6 +167,14 @@ namespace CairoDesktop.Services
             if (reference == null || !tokens.TryGetValue(reference, out var old)) return false;
             target = current.SingleOrDefault(item => ReferenceEquals(item.Identity, old.Identity) && item.Revision == old.Revision);
             return target != null && !disposed;
+        }
+
+        public IReadOnlyList<WindowActionReference> CaptureWindowReferences()
+        {
+            // Use the same token admission and revocation as activation. No
+            // caption or second independent window identity index is created.
+            _ = WindowReferences;
+            return tokens.Select(pair => new WindowActionReference(pair.Key, pair.Value.Identity)).ToArray();
         }
 
         public bool CanActivate(string reference)

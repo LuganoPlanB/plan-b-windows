@@ -146,6 +146,13 @@ implementation owns each process handle for the duration of one call. The native
 window adapter consumes the generation policy and owns its collection
 subscription until disposal. Existing command DI ownership remains unchanged.
 
+The target adapter also exposes `IWindowActionInventory` for menu sources. It
+returns the original admitted object/token relationships without titles or a
+second identity index. Menus capture this bounded inventory before and after
+asynchronous metadata, then dispatch through the existing configurable action
+service. Catalogue availability and native window identity are rechecked at the
+actual activation boundary. Opening or naming a source never executes an action.
+
 Focused regression command (Windows AMD64, repository root):
 
 ```powershell

@@ -391,9 +391,9 @@ namespace CairoDesktop.AppGrabber
                 if (plan.Bytes?.Length > 0)
                     files["aliases.toml"] = DesktopTomlReader.Parse("aliases.toml", plan.Bytes);
                 var candidate = DesktopConfigurationCompiler.Compile(files, settings);
-                if (!candidate.Success)
+                if (!candidate.Success || candidate.NeedsMenuBinding)
                 {
-                    Set(AliasEditorMessage.Invalid, candidate.Diagnostic);
+                    Set(AliasEditorMessage.Invalid, candidate.Diagnostic ?? new("menus.toml", 1, 1, "$", "menus-not-ready"));
                     return;
                 }
             }

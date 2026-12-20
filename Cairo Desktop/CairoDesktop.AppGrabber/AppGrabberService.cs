@@ -411,10 +411,21 @@ namespace CairoDesktop.AppGrabber
         }
 
         public void LaunchProgram(ApplicationInfo app)
+            => LaunchProgramWithOutcome(app);
+
+        // Optional success-aware consumer. Existing callers retain the same
+        // launch behavior; deferred elevation cannot report a synchronous win.
+        public bool LaunchProgramWithOutcome(ApplicationInfo app) => LaunchProgramWithOutcome(app,
+            (path, arguments, working) => ShellHelper.StartProcess(path, arguments, workingDirectory: working),
+            id => ShellHelper.ActivateApplication(id), () => CairoMessage.Show(DisplayString.sError_FileNotFoundInfo,
+                DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error), EnvironmentHelper.IsAppRunningAsShell);
+
+        internal bool LaunchProgramWithOutcome(ApplicationInfo app, Func<string, string, string, bool> start,
+            Func<string, bool> activate, Action unavailable, bool runningAsShell)
         {
             if (app == null)
             {
-                return;
+                return false;
             }
 
             // so that we only prompt to always run as admin if it's done consecutively
@@ -427,14 +438,14 @@ namespace CairoDesktop.AppGrabber
             if (app.AllowRunAsAdmin && app.AlwaysAdmin)
             {
                 LaunchProgramVerb(app, "runas");
+                return false;
             }
-            else if (EnvironmentHelper.IsAppRunningAsShell && app.Target.ToLower().EndsWith("explorer.exe"))
+            else if (runningAsShell && app.Target.ToLower().EndsWith("explorer.exe"))
             {
                 // special case: if we are shell and launching explorer, give it a parameter so that it doesn't do shell things.
-                if (!ShellHelper.StartProcess(app.Path, ShellFolderPath.ComputerFolder.Value))
-                {
-                    CairoMessage.Show(DisplayString.sError_FileNotFoundInfo, DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
-                }
+                bool launched = start(app.Path, ShellFolderPath.ComputerFolder.Value, null);
+                if (!launched) unavailable();
+                return launched;
             }
             else
             {
@@ -442,19 +453,19 @@ namespace CairoDesktop.AppGrabber
                 // Non-FullTrust apps will not launch without Explorer and will hang us, so don't use activation for them
                 if (app.IsStoreApp && app.AllowRunAsAdmin)
                 {
-                    if (!ShellHelper.ActivateApplication(app.Target))
-                    {
-                        CairoMessage.Show(DisplayString.sError_FileNotFoundInfo, DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
-                    }
+                    bool launched = activate(app.Target);
+                    if (!launched) unavailable();
+                    return launched;
                 }
-                else if (!ShellHelper.StartProcess(app.Path, workingDirectory: getAppParentDirectory(app)))
+                else if (!start(app.Path, null, getAppParentDirectory(app)))
                 {
                     // Retry with target if this is a shortcut
-                    if (!app.Path.EndsWith(".lnk") || string.IsNullOrEmpty(app.Target) || !ShellHelper.StartProcess(app.Target, workingDirectory: getAppParentDirectory(app)))
+                    if (!app.Path.EndsWith(".lnk") || string.IsNullOrEmpty(app.Target) || !start(app.Target, null, getAppParentDirectory(app)))
                     {
-                        CairoMessage.Show(DisplayString.sError_FileNotFoundInfo, DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
+                        unavailable(); return false;
                     }
                 }
+                return true;
             }
         }
 

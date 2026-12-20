@@ -801,5 +801,24 @@ namespace CairoDesktop.Common.Localization
         public static string sSettings_Aliases_Unresolved => getString();
         public static string sSettings_Aliases_Failed => getString();
         public static string sSettings_Aliases_Truncated => getString();
+        public static string sMenus_RecentEnable => getString();
+        public static string sMenus_RecentClear => getString();
+        public static string sMenus_RecentDisable => getString();
+        public static string sMenus_Home => getString();
+        public static string sMenus_Documents => getString();
+        public static string sMenus_Music => getString();
+        public static string sMenus_Pictures => getString();
+        public static string sMenus_Videos => getString();
+        public static string sMenus_Menu => getString();
+        public static string sMenus_Loading => getString();
+        public static string sMenus_Empty => getString();
+        public static string sMenus_Unavailable => getString();
+        public static string sMenus_Categories => getString();
+        public static string sMenus_Running => getString();
+        public static string sMenus_Recent => getString();
+        public static string sMenus_Collections => getString();
+        public static string sMenus_Bookmarks => getString();
+        public static string sMenus_Folder => getString();
+        public static string sMenus_Limited => getString();
     }
 }

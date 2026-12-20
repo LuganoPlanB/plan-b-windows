@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace CairoDesktop.Infrastructure.Services
 {
-    public sealed class ConfigurableActionService : IConfigurableActionService
+    public sealed class ConfigurableActionService : IConfigurableActionService, IConfigurableActionPresentation
     {
         private readonly CommandService commands;
         private readonly IConfigurableActionTargets targets;
@@ -51,6 +51,9 @@ namespace CairoDesktop.Infrastructure.Services
         }
 
         public bool Validate(ActionRequest request) => Prepare(request, out _, out _);
+
+        public ICairoCommandInfo GetCommandInfo(string actionId) => actionId != null && bindings.TryGetValue(actionId, out var binding) &&
+            Accepted(binding, out var entry) ? entry.Info : null;
 
         private bool Prepare(ActionRequest request, out CommandRegistry.Entry entry,
             out (string name, object value)[] parameters)

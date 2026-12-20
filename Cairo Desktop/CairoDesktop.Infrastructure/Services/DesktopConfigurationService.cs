@@ -72,6 +72,17 @@ namespace CairoDesktop.Infrastructure.Services
 
         public Task ReloadAsync() => disposed || watch == null ? Task.CompletedTask : watch.ReloadAsync();
 
+        public void CompleteStartupMenuConfiguration()
+        {
+            dispatcher.VerifyAccess();
+            var error = owner.CompleteStartupCandidate();
+            if (error != null) LifecycleRecovery.Current?.Record("configuration rejected", error.ToString());
+            status.ReportFile(error);
+            // Invalidate a watcher lease that extensions may have queued while
+            // pumping the dispatcher during the pending startup generation.
+            _ = watch?.ReloadAsync();
+        }
+
         private bool Ready()
         {
             dispatcher.VerifyAccess();
@@ -98,6 +109,12 @@ namespace CairoDesktop.Infrastructure.Services
                     if (disposed) return;
                     current = lease.TryPublish(() =>
                     {
+                        if (owner.PendingStartupCandidate != null || owner.CompletingStartup)
+                        {
+                            waiting = true;
+                            status.SetPending(true);
+                            return new("menus.toml", 1, 1, "$", "configuration-deferred");
+                        }
                         if (!Ready())
                         {
                             waiting = true;
@@ -114,9 +131,13 @@ namespace CairoDesktop.Infrastructure.Services
                         }
                         var candidate = DesktopConfigurationCompiler.Compile(set.Files, owner);
                         if (!candidate.Success) return candidate.Diagnostic;
+                        if (candidate.NeedsMenuBinding)
+                        {
+                            waiting = true;
+                            return new("menus.toml", 1, 1, "$", "configuration-deferred");
+                        }
                         applicationFailure = null;
-                        var result = owner.Apply(candidate.Overrides);
-                        if (result.Applied) ApplicationAliases.Publish(candidate.Aliases);
+                        var result = candidate.Apply(owner);
                         return result.Applied ? null : SettingsConfiguration.LocateApplyFailure(candidate.Overrides, applicationFailure);
                     }, out failure);
                 }, DispatcherPriority.Background);

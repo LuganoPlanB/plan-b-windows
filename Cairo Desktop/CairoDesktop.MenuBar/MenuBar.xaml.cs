@@ -31,6 +31,7 @@ namespace CairoDesktop.MenuBar
         internal readonly ICommandService _commandService;
         internal readonly IHost _host;
         private readonly Settings _settings;
+        private readonly ShellManager _menuShell;
         private readonly AppBarEventService _appBarEventService;
         private readonly Dictionary<UserControlMenuBarExtension, UserControl> _loadedMenuExtras = new Dictionary<UserControlMenuBarExtension, UserControl>();
 
@@ -45,6 +46,7 @@ namespace CairoDesktop.MenuBar
             _commandService = commandService;
             _host = host;
             _settings = settings;
+            _menuShell = shellManager;
 
             object menuBarWindowAllowsTransparencyResource = TryFindResource("MenuBarWindowAllowsTransparency");
             if (menuBarWindowAllowsTransparencyResource is bool resourceValue)
@@ -56,6 +58,7 @@ namespace CairoDesktop.MenuBar
             RequiresScreenEdge = true;
 
             setupChildren();
+            InitializeMenuComposition();
 
             _settings.PropertyChanged += Settings_PropertyChanged;
 
@@ -75,6 +78,7 @@ namespace CairoDesktop.MenuBar
         private void setupPlacesMenu()
         {
             PlacesMenu.Visibility = _settings.EnablePlacesMenu ? Visibility.Visible : Visibility.Collapsed;
+            _menuRenderer?.SourceVisibility("places", _settings.EnablePlacesMenu);
         }
 
         private void SetupMenuBarExtensions()
@@ -140,32 +144,38 @@ namespace CairoDesktop.MenuBar
         private void setupProgramsMenu()
         {
             ProgramsMenu.Visibility = _settings.EnableProgramsMenu ? Visibility.Visible : Visibility.Collapsed;
+            _menuRenderer?.SourceVisibility("programs", _settings.EnableProgramsMenu);
         }
 
         internal void OpenProgramsMenu()
         {
-            if (ProgramsMenu.IsSubmenuOpen || !_settings.EnableProgramsMenu) { return; }
+            var root = _menuRenderer?.FindSource("programs");
+            if (root == null || root.IsSubmenuOpen || !_settings.EnableProgramsMenu) { return; }
 
             NativeMethods.SetForegroundWindow(Handle);
-            UnAutoHideBeforeAction(() => ProgramsMenu.IsSubmenuOpen = true);
+            UnAutoHideBeforeAction(() => _menuRenderer?.FindSource("programs")?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, true));
         }
 
-        internal void ToggleProgramsMenu()
+        internal bool ToggleProgramsMenu()
         {
-            if (!ProgramsMenu.IsSubmenuOpen)
+            var root = _menuRenderer?.FindSource("programs");
+            if (root == null || !_settings.EnableProgramsMenu) return false;
+            if (!root.IsSubmenuOpen)
             {
                 OpenProgramsMenu();
             }
             else
             {
-                ProgramsMenu.IsSubmenuOpen = false;
+                root.IsSubmenuOpen = false;
             }
+            return true;
         }
 
         private void ProgramsMenu_SubmenuOpened(object sender, RoutedEventArgs e)
         {
-            programsMenuControl.ResetSearch();
-            programsMenuControl.FocusSearchBox();
+            if (!ReferenceEquals(sender, e.Source) || sender is not MenuItem root || !_programControls.TryGetValue(root, out var control)) return;
+            control.ResetSearch();
+            control.FocusSearchBox();
         }
 
         private void ProgramsMenu_DragOver(object sender, DragEventArgs e)
@@ -266,17 +276,20 @@ namespace CairoDesktop.MenuBar
             }
         }
 
-        internal void ToggleCairoMenu()
+        internal bool ToggleCairoMenu()
         {
-            if (!CairoMenu.IsSubmenuOpen)
+            var root = _menuRenderer?.MainRoot;
+            if (root == null) return false;
+            if (!root.IsSubmenuOpen)
             {
                 NativeMethods.SetForegroundWindow(Handle);
-                UnAutoHideBeforeAction(() => CairoMenu.IsSubmenuOpen = true);
+                UnAutoHideBeforeAction(() => _menuRenderer?.MainRoot?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, true));
             }
             else
             {
-                CairoMenu.IsSubmenuOpen = false;
+                root.IsSubmenuOpen = false;
             }
+            return true;
         }
 
         private void keyboardListener_OnKeyPressed(object sender, Common.KeyEventArgs e)
