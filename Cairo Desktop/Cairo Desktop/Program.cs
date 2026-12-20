@@ -4,6 +4,7 @@ using CairoDesktop.Common.Logging;
 using CairoDesktop.Common;
 using CairoDesktop.Infrastructure.DependencyInjection;
 using CairoDesktop.Infrastructure.Options;
+using DesktopConfigurationService = CairoDesktop.Infrastructure.Services.DesktopConfigurationService;
 using CairoDesktop.MenuBarExtensions;
 using CairoDesktop.Services;
 using Microsoft.Extensions.Configuration;
@@ -137,6 +138,8 @@ namespace CairoDesktop
 
                     services.AddSingleton(settings);
                     services.AddSingleton<SettingsConfiguration>(s => s.GetRequiredService<Settings>().Configuration);
+                    services.AddSingleton<DesktopConfigurationService>();
+                    services.AddHostedService(s => s.GetRequiredService<DesktopConfigurationService>());
 
                     services.AddSingleton<IInitializationService, CairoApplicationInitializationService>();
 

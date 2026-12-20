@@ -24,10 +24,17 @@ namespace CairoDesktop.Common
 
     public enum SettingsOrigin { BuiltIn, SettingsJson, TomlOverride, Derived }
     public sealed record SettingsProvenance(SettingsOrigin Origin, string Key, int? Line = null, int? Column = null);
-    public enum SettingsChangeStatus { Applied, Owned, Conflict, Invalid, Busy, Disposed }
+    public enum SettingsChangeStatus { Applied, Owned, Conflict, Invalid, Busy, Disposed, Failed }
     public readonly record struct SettingsChangeResult(SettingsChangeStatus Status, string Key = null)
     {
         public bool Applied => Status == SettingsChangeStatus.Applied;
+    }
+
+    public sealed class PreferenceEditEventArgs(string property, SettingsChangeResult result, IEnumerable<string> affected = null) : EventArgs
+    {
+        public string Property { get; } = property;
+        public SettingsChangeResult Result { get; } = result;
+        public IReadOnlyList<string> Properties { get; } = Array.AsReadOnly((affected ?? Array.Empty<string>()).Append(property).Distinct(StringComparer.Ordinal).ToArray());
     }
 
     // One application-lifetime owner for the stable Settings object used by WPF
@@ -44,11 +51,16 @@ namespace CairoDesktop.Common
         private Dictionary<string, SettingsProvenance> provenance = new(StringComparer.Ordinal);
         private bool applying;
         private bool disposed;
+        internal SettingsTransition Transition { get; set; }
+        internal bool IsApplying => applying;
+        internal DesktopOverrides CurrentOverrides { get; private set; } = new();
 
         public Settings Effective => effective;
         public FeatureSettings Snapshot => FeatureSettings.Capture(effective);
         public SettingsChangeResult LastEdit { get; private set; }
         public event EventHandler OwnershipChanged;
+        // Presentation refresh is independent of native PropertyChanged participants.
+        public event EventHandler<PreferenceEditEventArgs> PreferenceEditCompleted;
 
         public SettingsConfiguration(Settings settings, IEnumerable<string> loadedProperties, Action<Settings> savePreferences)
         {
@@ -78,8 +90,14 @@ namespace CairoDesktop.Common
             var next = CreateValues(input);
             var result = Compile(preferences, next, out var candidate);
             if (!result.Applied) return result;
+            var prior = overrides;
             overrides = next;
-            Publish(candidate);
+            if (!Publish(candidate))
+            {
+                overrides = prior;
+                return new(Transition?.Deferred == true ? SettingsChangeStatus.Busy : SettingsChangeStatus.Failed);
+            }
+            CurrentOverrides = input ?? new();
             return new(SettingsChangeStatus.Applied);
         }
 
@@ -168,8 +186,15 @@ namespace CairoDesktop.Common
         internal bool RouteEdit(string propertyName, object value)
         {
             if (applying) { LastEdit = new(SettingsChangeStatus.Busy, propertyName); return true; }
-            if (overrides.Count == 0) return false; // original synchronous setter/notification path
+            if (overrides.Count == 0 && Transition == null) return false; // original path without a live coordinator
             if (IsOwned(propertyName)) return Reject(SettingsChangeStatus.Owned, propertyName);
+            if (Transition?.DeferEdit != null && !Transition.Ready())
+            {
+                Transition.DeferEdit(propertyName, value is Array array ? array.Clone() : value);
+                LastEdit = new(SettingsChangeStatus.Busy, propertyName);
+                return true;
+            }
+            Transition?.CancelDeferredEdit?.Invoke(propertyName);
             var property = Property(propertyName);
             // Refuse related changes that would evict an explicit or derived
             // value via a legacy setter side effect (for example an edge edit).
@@ -185,24 +210,50 @@ namespace CairoDesktop.Common
             if (!result.Applied || !Same(property.GetValue(candidate), property.GetValue(requested)))
                 return Reject(SettingsChangeStatus.Conflict, propertyName);
             if (Same(property.GetValue(preferences), property.GetValue(next)))
-            { LastEdit = new(SettingsChangeStatus.Applied); return true; }
+            { CompleteEdit(SettingsChangeStatus.Applied, propertyName); return true; }
+            var priorPreferences = preferences;
+            var priorKeys = new HashSet<string>(preferenceKeys, StringComparer.Ordinal);
             foreach (var p in Properties.Where(p => !Same(p.GetValue(preferences), p.GetValue(next)))) preferenceKeys.Add(p.Name);
             preferences = next;
-            Publish(candidate);
+            if (!Publish(candidate))
+            {
+                preferences = priorPreferences;
+                preferenceKeys.Clear();
+                preferenceKeys.UnionWith(priorKeys);
+                CompleteEdit(Transition?.Deferred == true ? SettingsChangeStatus.Busy : SettingsChangeStatus.Failed, propertyName,
+                    Properties.Where(p => !Same(p.GetValue(effective), p.GetValue(candidate))).Select(p => p.Name));
+                return true;
+            }
             save(Clone(preferences));
-            LastEdit = new(SettingsChangeStatus.Applied);
+            CompleteEdit(SettingsChangeStatus.Applied, propertyName);
             return true;
         }
 
         private bool Reject(SettingsChangeStatus status, string propertyName)
         {
-            LastEdit = new(status, propertyName);
-            // WPF source updates need a notification to restore the actual value
-            // after a refused edit. Never enqueue a save for that notification.
-            applying = true;
-            try { effective.NotifyConfigurationRejected(propertyName); }
-            finally { applying = false; }
+            CompleteEdit(status, propertyName);
             return true;
+        }
+
+        private void CompleteEdit(SettingsChangeStatus status, string propertyName, IEnumerable<string> affected = null)
+        {
+            LastEdit = new(status, propertyName);
+            var edit = new PreferenceEditEventArgs(propertyName, LastEdit, affected);
+            // The restored preference/provenance snapshot is already visible.
+            // A presentation/reporting exception cannot undo a native commit or
+            // prevent another view from refreshing. No native listeners run here.
+            foreach (EventHandler<PreferenceEditEventArgs> handler in PreferenceEditCompleted?.GetInvocationList() ?? Array.Empty<Delegate>())
+                try { handler(this, edit); } catch { }
+        }
+
+        internal static ConfigurationDiagnostic LocateApplyFailure(DesktopOverrides input, SettingsTransitionFailure failure)
+        {
+            var values = CreateValues(input);
+            // Only a known failed participant and a present override establish
+            // a source location. Removal/preflight failures have no file to edit.
+            var source = failure?.Property != null && values.TryGetValue(failure.Property, out var item) ? item.Source : null;
+            return new(source == null ? null : "desktop.toml", source?.Line ?? 0, source?.Column ?? 0,
+                source?.Key ?? "$", failure?.Code ?? "configuration-apply-failed");
         }
 
         internal void PreferenceChanged(string propertyName)
@@ -217,23 +268,35 @@ namespace CairoDesktop.Common
             LastEdit = new(SettingsChangeStatus.Applied);
         }
 
-        private void Publish(Settings candidate)
+        private bool Publish(Settings candidate)
         {
+            var previous = Clone(effective);
+            var previousProvenance = provenance;
             applying = true;
             try
             {
-                // Bar fields need a canonical transition as well as a canonical
-                // final state. Temporarily disable menu auto-hide before edges.
-                if (effective.EnableMenuBarAutoHide && (effective.MenuBarEdge != candidate.MenuBarEdge || effective.TaskbarEdge != candidate.TaskbarEdge))
-                    effective.ApplyConfigurationValue(nameof(Settings.EnableMenuBarAutoHide), false);
-                foreach (var property in Properties.Where(p => p.Name != nameof(Settings.EnableMenuBarAutoHide)))
-                    if (!Same(property.GetValue(effective), property.GetValue(candidate)))
-                        effective.ApplyConfigurationValue(property.Name, property.GetValue(candidate));
-                effective.ApplyConfigurationValue(nameof(Settings.EnableMenuBarAutoHide), candidate.EnableMenuBarAutoHide);
-                RebuildProvenance(candidate);
+                if (Transition != null && !Transition.Execute(effective, candidate, () => ApplyValues(candidate), () =>
+                    { ApplyValues(previous); provenance = previousProvenance; },
+                    (OwnershipChanged?.GetInvocationList() ?? Array.Empty<Delegate>()).Select(handler =>
+                        new SettingsNotification("$ownership", (_, _) => ((EventHandler)handler)(this, EventArgs.Empty))))) return false;
+                if (Transition == null) ApplyValues(candidate);
             }
             finally { applying = false; }
-            OwnershipChanged?.Invoke(this, EventArgs.Empty);
+            if (Transition == null) OwnershipChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+
+            void ApplyValues(Settings values)
+            {
+                // Bar fields need a canonical transition as well as a canonical
+                // final state. Temporarily disable menu auto-hide before edges.
+                if (effective.EnableMenuBarAutoHide && (effective.MenuBarEdge != values.MenuBarEdge || effective.TaskbarEdge != values.TaskbarEdge))
+                    effective.ApplyConfigurationValue(nameof(Settings.EnableMenuBarAutoHide), false);
+                foreach (var property in Properties.Where(p => p.Name != nameof(Settings.EnableMenuBarAutoHide)))
+                    if (!Same(property.GetValue(effective), property.GetValue(values)))
+                        effective.ApplyConfigurationValue(property.Name, property.GetValue(values));
+                effective.ApplyConfigurationValue(nameof(Settings.EnableMenuBarAutoHide), values.EnableMenuBarAutoHide);
+                if (ReferenceEquals(values, candidate)) RebuildProvenance(values);
+            }
         }
 
         private void RebuildProvenance(Settings candidate)
@@ -270,6 +333,7 @@ namespace CairoDesktop.Common
             effective.AttachConfiguration(null);
             disposed = true;
             OwnershipChanged = null;
+            PreferenceEditCompleted = null;
         }
     }
 }

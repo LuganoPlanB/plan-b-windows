@@ -66,6 +66,7 @@ namespace CairoDesktop.Taskbar
                 OnPropertyChanged("AllowAutoHide");
             }
         }
+        public override bool IsConfigurationPopupOpen => IsPopupOpen || base.IsConfigurationPopupOpen;
         #endregion
 
         public Taskbar(ICairoApplication cairoApplication, 

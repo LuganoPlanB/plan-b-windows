@@ -65,9 +65,8 @@ namespace CairoDesktop.Testing
             bool success = false;
             try
             {
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
                 var settings = new Settings();
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
+                SyntheticSettings.Publish(settings);
                 settings.Language = "en_US"; settings.EnableTaskbarThumbnails = false; settings.ShowTaskbarLabels = true; settings.TaskbarGroupingStyle = 1;
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });

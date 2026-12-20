@@ -17,6 +17,7 @@ namespace CairoDesktop.Common
         public int Id { get; set; }
 
         private bool _registered;
+        public bool IsRegistered => _registered;
 
         public HotKey(Key k, HotKeyModifier keyModifiers, Action<HotKey> action, bool register = true)
         {
@@ -32,10 +33,11 @@ namespace CairoDesktop.Common
 
         public bool Register()
         {
-            // TODO: Should we check the HotKey _registered value here?
+            if (_registered) return true;
 
             int virtualKeyCode = KeyInterop.VirtualKeyFromKey(Key);
             Id = virtualKeyCode + ((int)KeyModifiers * 0x10000);
+            if (HotKeyManager.HotKeys.ContainsKey(Id)) return false;
 
             _registered = RegisterHotKey(IntPtr.Zero, Id, (uint)KeyModifiers, (uint)virtualKeyCode);
             if (_registered)
@@ -50,9 +52,9 @@ namespace CairoDesktop.Common
         {
             if (_registered)
             {
-                if (HotKeyManager.HotKeys.TryGetValue(Id, out HotKey hotKey))
+                if (HotKeyManager.HotKeys.TryGetValue(Id, out HotKey hotKey) && ReferenceEquals(hotKey, this))
                 {
-                    UnregisterHotKey(IntPtr.Zero, Id);
+                    if (!UnregisterHotKey(IntPtr.Zero, Id)) throw new InvalidOperationException("Hotkey removal failed.");
                     HotKeyManager.HotKeys.Remove(hotKey.Id);
                     _registered = false;
                 }
@@ -61,7 +63,10 @@ namespace CairoDesktop.Common
 
         protected override void DisposeOfUnManagedResources()
         {
-            Unregister();
+            // Owners explicitly call Unregister to observe failure. The base
+            // class can also reach this path from finalization on another thread.
+            try { Unregister(); }
+            catch { /* Finalization must never terminate the process. */ }
         }
     }
 }

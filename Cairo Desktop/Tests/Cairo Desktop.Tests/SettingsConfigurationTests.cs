@@ -96,7 +96,9 @@ namespace CairoDesktop.Tests
             using var configuration = new SettingsConfiguration(settings, null, _ => saves++);
             Assert.True(configuration.Apply(new(MenuPosition: new(AppBarEdge.Bottom), MenuAutoHide: new(true))).Applied);
             var events = new List<string>();
-            settings.PropertyChanged += (_, e) => events.Add(e.PropertyName);
+            configuration.PreferenceEditCompleted += (_, e) => events.Add(e.Property);
+            int nativeCalls = 0;
+            settings.PropertyChanged += (_, _) => nativeCalls++;
             settings.EnableMenuBarAutoHide = false;
             Assert.Equal(SettingsChangeStatus.Owned, configuration.LastEdit.Status);
             Assert.True(settings.EnableMenuBarAutoHide);
@@ -104,6 +106,7 @@ namespace CairoDesktop.Tests
             Assert.Equal(SettingsChangeStatus.Conflict, configuration.LastEdit.Status);
             Assert.Equal(0, settings.TaskbarMode);
             Assert.Equal(new[] { "EnableMenuBarAutoHide", "TaskbarMode" }, events);
+            Assert.Equal(0, nativeCalls);
             Assert.Equal(0, saves);
         }
 

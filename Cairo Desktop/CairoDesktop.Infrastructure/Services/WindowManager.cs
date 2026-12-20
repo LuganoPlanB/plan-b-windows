@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Threading;
 using CairoDesktop.Application.Interfaces;
+using CairoDesktop.Common;
 using CairoDesktop.Infrastructure.ObjectModel;
 using ManagedShell.AppBar;
 using ManagedShell.Interop;
@@ -13,6 +14,124 @@ namespace CairoDesktop.Infrastructure.Services
 {
     public sealed class WindowManager : IWindowManager, IDisposable
     {
+        private bool configurationApplying;
+        private bool taskbarCreatedPending;
+        private readonly HashSet<WindowManagerEventReason> configurationReasons = new();
+        public IReadOnlyList<CairoAppBarWindow> ConfigurationWindows => _windowServices.SelectMany(s => s.Windows).ToArray();
+
+        internal ISettingsTransitionBoundary BeginConfigurationChange(FeatureSettings before, FeatureSettings after)
+        {
+            dispatcher.VerifyAccess();
+            if (configurationApplying || IsSettingDisplays) throw new InvalidOperationException("Display transition busy.");
+            var boundary = new ConfigurationBoundary(this,
+                before.Bars != after.Bars || before.Tasks != after.Tasks || before.Appearance != after.Appearance);
+            configurationApplying = true;
+            try
+            {
+                if (before.Bars.MenuAutoHide && (before.Bars.MenuEdge != after.Bars.MenuEdge || before.Bars.TaskbarEdge != after.Bars.TaskbarEdge))
+                    foreach (var window in ConfigurationWindows.Where(w => w.IsConfigurationMenuBar)) window.AppBarMode = AppBarMode.Normal;
+                return boundary;
+            }
+            catch
+            {
+                try { boundary.Dispose(); }
+                catch { throw new SettingsRollbackException(); }
+                throw;
+            }
+        }
+
+        private sealed class ConfigurationBoundary : ISettingsTransitionBoundary
+        {
+            private WindowManager owner;
+            private readonly (CairoAppBarWindow Window, AppBarEdge Edge, AppBarMode Mode)[] native;
+            private readonly CairoAppBarWindow[] normalOrder;
+            private readonly bool restoreGeometry;
+            private bool committed;
+            internal ConfigurationBoundary(WindowManager owner, bool restoreGeometry)
+            {
+                this.owner = owner;
+                this.restoreGeometry = restoreGeometry;
+                var windows = owner.ConfigurationWindows;
+                // AppBars contains Normal registrations only. AutoHide and None
+                // use separate registrations and must be captured before preflight
+                // disables a menu, even if staging later fails before listeners.
+                native = windows.Select(w => (w, w.AppBarEdge, w.AppBarMode)).ToArray();
+                normalOrder = owner._appBarManager.AppBars.OfType<CairoAppBarWindow>().Where(w => windows.Contains(w)).ToArray();
+            }
+            public void Commit() => committed = true;
+            private static bool MembershipMatches(WindowManager target, CairoAppBarWindow window, AppBarMode mode) =>
+                target._appBarManager.AppBars.Count(w => ReferenceEquals(w, window)) == (mode == AppBarMode.Normal ? 1 : 0) &&
+                target._appBarManager.AutoHideBars.Count(w => ReferenceEquals(w, window)) == (mode == AppBarMode.AutoHide ? 1 : 0) &&
+                target._appBarManager.OverlappingBars.Count(w => ReferenceEquals(w, window)) == (mode == AppBarMode.None ? 1 : 0);
+            public void Dispose()
+            {
+                var target = owner;
+                if (target == null) return;
+                owner = null;
+                bool failed = false;
+                if (!committed && restoreGeometry)
+                {
+                    // Listener compensation often restored the native mode/edge
+                    // already. Do not gratuitously tear those registrations down.
+                    foreach (var state in native.Reverse())
+                    {
+                        try
+                        {
+                            if (state.Window.Handle == IntPtr.Zero) { failed = true; continue; }
+                            if (state.Window.AppBarEdge != state.Edge || state.Window.AppBarMode != state.Mode || !MembershipMatches(target, state.Window, state.Mode))
+                            {
+                                state.Window.AppBarMode = state.Window.AppBarMode == AppBarMode.None ? AppBarMode.Normal : AppBarMode.None;
+                                state.Window.AppBarEdge = state.Edge;
+                                state.Window.AppBarMode = state.Mode;
+                            }
+                            state.Window.UpdatePosition();
+                            if (!MembershipMatches(target, state.Window, state.Mode)) failed = true;
+                        }
+                        catch { failed = true; }
+                    }
+                    var currentOrder = target._appBarManager.AppBars.OfType<CairoAppBarWindow>()
+                        .Where(w => native.Any(s => ReferenceEquals(s.Window, w))).ToArray();
+                    if (!normalOrder.SequenceEqual(currentOrder))
+                    {
+                        foreach (var window in normalOrder.Reverse())
+                            try { if (window.Handle != IntPtr.Zero) window.AppBarMode = AppBarMode.None; }
+                            catch { failed = true; }
+                        foreach (var window in normalOrder)
+                            try { if (window.Handle != IntPtr.Zero) { window.AppBarMode = AppBarMode.Normal; window.UpdatePosition(); } }
+                            catch { failed = true; }
+                    }
+                    if (native.Any(s => s.Window.Handle == IntPtr.Zero || !MembershipMatches(target, s.Window, s.Mode))) failed = true;
+                }
+                target.configurationApplying = false;
+                var reasons = target.configurationReasons.ToArray();
+                target.configurationReasons.Clear();
+                foreach (var reason in reasons)
+                    try { target.NotifyDisplayChange(reason); }
+                    catch { target.requiresReconciliation = true; }
+                if (target.taskbarCreatedPending)
+                {
+                    target.taskbarCreatedPending = false;
+                    try { target.PublishTaskbarCreated(target); }
+                    catch { target.requiresReconciliation = true; }
+                }
+                if (failed) throw new SettingsRollbackException();
+            }
+        }
+
+        private void PublishTaskbarCreated(object sender)
+        {
+            if (configurationApplying) { taskbarCreatedPending = true; return; }
+            foreach (var callback in TaskbarCreated?.GetInvocationList() ?? Array.Empty<Delegate>())
+            {
+                try { ((EventHandler)callback)(sender, EventArgs.Empty); }
+                catch (Exception error)
+                {
+                    requiresReconciliation = true;
+                    try { _logger.LogWarning(error, "Explorer notification failed; the next display notification will reconcile windows"); }
+                    catch { /* Diagnostics cannot invalidate an already committed generation. */ }
+                }
+            }
+        }
         private bool _isSettingDisplays;
         private bool hasCompletedInitialDisplaySetup;
         private readonly DisplayChangeState displayChanges = new DisplayChangeState();
@@ -87,6 +206,7 @@ namespace CairoDesktop.Infrastructure.Services
                 return;
             }
 
+            if (configurationApplying) { configurationReasons.Add(reason); return; }
             try
             {
                 displayChanges.Request(reason, value => IsSettingDisplays = value, ProcessDisplayChanges);
@@ -339,7 +459,7 @@ namespace CairoDesktop.Infrastructure.Services
                         try
                         {
                             _windowManagerRef._logger.LogDebug("TaskbarCreated message received, informing handlers");
-                            _windowManagerRef.TaskbarCreated?.Invoke(this, new EventArgs());
+                            _windowManagerRef.PublishTaskbarCreated(this);
                         }
                         catch (Exception ex)
                         {

@@ -65,9 +65,8 @@ namespace CairoDesktop.Testing
             GetCursorPos(out var cursor);
             try
             {
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
                 var settings = new Settings { Language = "en_US", EnableTaskbarThumbnails = false, TaskbarMiddleClick = 0 };
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
+                SyntheticSettings.Publish(settings);
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
                 Directory.CreateDirectory(scratch);
                 stage = "synthetic-catalog";

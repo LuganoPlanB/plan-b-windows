@@ -4,6 +4,7 @@ using ManagedShell.Common.Enums;
 using ManagedShell.WindowsTray;
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -14,6 +15,7 @@ namespace CairoDesktop.Common
     {
         private SettingsConfiguration _configuration;
         private bool _configurationWrite;
+        private List<SettingsNotification> _configurationNotifications;
 
         [System.Text.Json.Serialization.JsonIgnore]
         public SettingsConfiguration Configuration => _configuration;
@@ -56,7 +58,22 @@ namespace CairoDesktop.Common
 
         private void OnPropertyChanged([CallerMemberName] string propertyName = "")
         {
+            if (_configurationNotifications != null)
+            {
+                foreach (var handler in PropertyChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
+                    _configurationNotifications.Add(new(propertyName, (PropertyChangedEventHandler)handler));
+                return;
+            }
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        internal IReadOnlyList<SettingsNotification> CaptureConfigurationNotifications(Action change)
+        {
+            if (_configurationNotifications != null) throw new InvalidOperationException("Nested configuration staging.");
+            var notifications = new List<SettingsNotification>();
+            _configurationNotifications = notifications;
+            try { change(); return notifications; }
+            finally { _configurationNotifications = null; }
         }
 
         protected void Set<T>(ref T field, T value, [CallerMemberName] string propertyName = "")
@@ -76,15 +93,11 @@ namespace CairoDesktop.Common
 
         protected void SetEnum<T>(ref T field, T value, [CallerMemberName] string propertyName = "") where T : Enum
         {
+            if (!Enum.IsDefined(typeof(T), value)) return;
+            // Equal selections also cancel/replace a deferred edit of this key.
+            if (RouteConfigurationEdit(propertyName, value)) return;
             if (!field.Equals(value))
             {
-                if (!Enum.IsDefined(typeof(T), value))
-                {
-                    return;
-                }
-
-                if (RouteConfigurationEdit(propertyName, value)) return;
-
                 field = value;
                 OnPropertyChanged(propertyName);
             }
@@ -110,8 +123,6 @@ namespace CairoDesktop.Common
             finally { _configurationWrite = false; }
         }
 
-        internal void NotifyConfigurationRejected(string propertyName) => OnPropertyChanged(propertyName);
-
         internal Settings CopyPreferences()
         {
             // Copy stored fields without replaying interdependent setters or
@@ -119,6 +130,7 @@ namespace CairoDesktop.Common
             var copy = (Settings)MemberwiseClone();
             copy._configuration = null;
             copy._configurationWrite = false;
+            copy._configurationNotifications = null;
             copy.PropertyChanged = null;
             copy.PropertyChanged += copy.Settings_PropertyChanged;
             copy._desktopOverlayHotKey = (string[])_desktopOverlayHotKey?.Clone();

@@ -17,7 +17,7 @@ namespace CairoDesktop.Common
     }
 
     internal sealed record TomlReadResult(DocumentSyntax Document = null,
-        ConfigurationDiagnostic Diagnostic = null, bool Missing = false)
+        ConfigurationDiagnostic Diagnostic = null, bool Missing = false, string ContentIdentity = null)
     {
         public bool Success => Diagnostic == null;
     }

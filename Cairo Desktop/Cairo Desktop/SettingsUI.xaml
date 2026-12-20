@@ -279,6 +279,16 @@
         </Style>
     </Window.Resources>
     <Grid Background="#ff2e3034">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <DockPanel x:Name="configurationStatus" Grid.Row="1" Margin="12,6,12,10">
+            <Button x:Name="btnReloadConfiguration" DockPanel.Dock="Right" Margin="10,0,0,0" Padding="8,4"
+                    Content="{Binding Path=(l10n:DisplayString.sSettings_ConfigurationReload)}" Click="ReloadConfiguration_Click" />
+            <TextBlock x:Name="txtConfigurationStatus" Text="{Binding StatusText}" Foreground="White" TextWrapping="Wrap"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
         <TabControl TabStripPlacement="Left"
                     Style="{StaticResource SettingsTabControl}">
             <TabControl.Resources>
@@ -327,7 +337,7 @@
                 </StackPanel>
             </TabItem>
 
-            <TabItem Header="{Binding Path=(l10n:DisplayString.sSettings_MenuBar)}">
+            <TabItem Name="TabMenuBar" Header="{Binding Path=(l10n:DisplayString.sSettings_MenuBar)}">
                 <StackPanel Orientation="Vertical">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_MenuBar_DefaultProgramsCategory)}"
@@ -700,7 +710,7 @@
                 </StackPanel>
             </TabItem>
 
-            <TabItem Header="{Binding Path=(l10n:DisplayString.sSettings_Taskbar)}">
+            <TabItem x:Name="TabTaskbar" Header="{Binding Path=(l10n:DisplayString.sSettings_Taskbar)}">
                 <StackPanel Orientation="Vertical">
                     <CheckBox IsChecked="{Binding Path=EnableTaskbar, UpdateSourceTrigger=PropertyChanged}"
                               Name="chkEnableTaskbar">

@@ -21,6 +21,7 @@ namespace CairoDesktop.Taskbar.Services
         private readonly ICommandService _commandService;
 
         private bool tasksInitialized;
+        private readonly bool initializeTaskInventory;
         private readonly WindowMetadataService _metadata;
         private TaskDisplayNames _names;
         private DispatcherTimer _identityTimer;
@@ -35,13 +36,14 @@ namespace CairoDesktop.Taskbar.Services
             IAppGrabber appGrabber,
             ICommandService commandService,
             Settings settings,
-            WindowMetadataService metadata)
+            WindowMetadataService metadata, bool initializeTaskInventory = true)
             : base(cairoApplication, appBarEventService, shellManagerService, windowManager, settings)
         {
             _appGrabber = appGrabber;
             _desktopManager = desktopManager;
             _commandService = commandService;
             _metadata = metadata;
+            this.initializeTaskInventory = initializeTaskInventory;
             _appGrabber.CategoryList.CategoryChanged += CategoriesChanged;
             RefreshCategories();
 
@@ -157,7 +159,9 @@ namespace CairoDesktop.Taskbar.Services
         {
             if (!tasksInitialized)
             {
-                _shellManager.Tasks.Initialize(getTaskCategoryProvider(), true);
+                // Guarded component hosts provide an empty synthetic inventory;
+                // bar creation, native appbar lifetime and settings stay real.
+                if (initializeTaskInventory) _shellManager.Tasks.Initialize(getTaskCategoryProvider(), true);
                 tasksInitialized = true;
             }
             if (_names != null) return;
