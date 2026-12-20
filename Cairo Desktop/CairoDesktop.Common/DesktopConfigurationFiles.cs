@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 
 namespace CairoDesktop.Common
@@ -44,7 +45,8 @@ namespace CairoDesktop.Common
                 var buffer = new byte[DesktopTomlReader.MaximumBytes + 1];
                 int count = 0, read;
                 while (count < buffer.Length && (read = stream.Read(buffer, count, buffer.Length - count)) != 0) count += read;
-                return DesktopTomlReader.Parse(file, buffer.AsSpan(0, count));
+                var bytes = buffer.AsSpan(0, count);
+                return DesktopTomlReader.Parse(file, bytes) with { ContentIdentity = Convert.ToHexString(SHA256.HashData(bytes)) };
             }
             catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3) { return new(Missing: true); }
             catch (Win32Exception) { return DesktopTomlReader.Error(file, "file-unreadable"); }
@@ -54,6 +56,43 @@ namespace CairoDesktop.Common
         }
 
         internal static bool IsLocalDrive(DriveType type) => type is DriveType.Fixed or DriveType.Removable or DriveType.Ram;
+
+        internal DesktopConfigurationSet ReadSet() => new(DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
+            .ToDictionary(n => n, Read, StringComparer.Ordinal));
+
+        // Pin the path while the OS opens the notification handle too. A later
+        // rename cannot redirect that already-open handle to another directory.
+        internal FileSystemWatcher Watch(Action<string, string> changed, Action overflow)
+        {
+            var handles = new List<SafeFileHandle>();
+            FileSystemWatcher watcher = null;
+            try
+            {
+                string path = Path.GetPathRoot(root);
+                if (!IsLocalDrive(new DriveInfo(path).DriveType)) throw new IOException("Non-local configuration root.");
+                handles.Add(Open(path, directory: true));
+                foreach (string part in root.Substring(path.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    path = Path.Combine(path, part);
+                    handles.Add(Open(path, directory: true));
+                }
+                watcher = new FileSystemWatcher(root) { IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                watcher.Filters.Clear();
+                foreach (string file in DesktopTomlReader.FileNames) watcher.Filters.Add(file);
+                // Watch rename away as well as rename into an approved name.
+                // The callback discards every unapproved leaf before reloading.
+                watcher.Changed += (_, e) => changed(e.Name, null);
+                watcher.Created += (_, e) => changed(e.Name, null);
+                watcher.Deleted += (_, e) => changed(e.Name, null);
+                watcher.Renamed += (_, e) => changed(e.Name, e.OldName);
+                watcher.Error += (_, _) => overflow();
+                watcher.EnableRaisingEvents = true;
+                return watcher;
+            }
+            catch { watcher?.Dispose(); throw; }
+            finally { foreach (var handle in handles.AsEnumerable().Reverse()) handle.Dispose(); }
+        }
 
         private static SafeFileHandle Open(string path, bool directory)
         {

@@ -33,8 +33,7 @@ namespace CairoDesktop.Testing
             {
                 // No Settings.Instance load or persistence: use defaults in memory.
                 var settings = new Settings();
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
+                SyntheticSettings.Publish(settings);
                 settings.EnableSysTray = false;
                 var updater = new CountingUpdater();
                 shell = new ShellManagerService(settings); // both service AutoStart flags are false

@@ -5,6 +5,10 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationStatus.cs",
+    "Cairo Desktop/CairoDesktop.Common/SettingsTransition.cs",
+    "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationReload.cs",
+    "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationWatch.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationCompiler.cs",
     "Cairo Desktop/CairoDesktop.Common/SettingsStartup.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopTomlReader.cs",

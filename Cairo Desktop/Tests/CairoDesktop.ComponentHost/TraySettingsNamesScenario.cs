@@ -45,9 +45,8 @@ namespace CairoDesktop.Testing
             bool ran = false;
             try
             {
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
                 var settings = new Settings { Language = "en_US", EnableSysTray = true };
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
+                SyntheticSettings.Publish(settings);
                 shell = new ShellManagerService(settings); // AutoStart flags remain false.
                 var area = shell.ShellManager.NotificationArea;
                 Require(area != null && area.Handle == IntPtr.Zero, "no-managed-tray-service-registration");

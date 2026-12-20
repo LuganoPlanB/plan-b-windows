@@ -17,6 +17,11 @@ namespace CairoDesktop.Common.Localization
             { "sCairoMenu_AboutCairo", "About Plan-B Windows" },
             { "sCairoMenu_CheckForUpdates", "Check for updates" },
             { "sSettings_UpdatesUnavailable", "Updates are unavailable in this development build." },
+            { "sSettings_ConfigurationRejected", "Configuration was not applied. Correct the indicated file and reload." },
+            { "sSettings_ConfigurationPending", "Configuration will apply after the open menu closes." },
+            { "sSettings_PreferenceRejected", "The preference was not changed. Try a different selection." },
+            { "sSettings_ConfigurationApplyFailed", "Configuration could not be applied. Resolve the conflict and reload." },
+            { "sSettings_ConfigurationReload", "Reload configuration" },
             { "sCairoMenu_CairoSettings", "Plan-B Windows Settings" },
             { "sCairoMenu_WindowsControlPanel", "Windows Control Panel" },
             { "sCairoMenu_WindowsSettings", "Windows Settings" },
@@ -817,6 +822,11 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> fr_FR = new Dictionary<string, string>
         {
+            { "sSettings_ConfigurationRejected", "La configuration n’a pas été appliquée. Corrigez le fichier indiqué puis rechargez." },
+            { "sSettings_ConfigurationPending", "La configuration sera appliquée après la fermeture du menu." },
+            { "sSettings_PreferenceRejected", "La préférence n’a pas été modifiée. Essayez une autre sélection." },
+            { "sSettings_ConfigurationApplyFailed", "La configuration n’a pas pu être appliquée. Résolvez le conflit puis rechargez." },
+            { "sSettings_ConfigurationReload", "Recharger la configuration" },
             { "sProgramsMenu_SaveFailed", "Le menu n’a pas été enregistré. Le menu précédent est conservé. Vérifiez l’espace disque et l’accès au profil, puis réessayez. Restaurez une sauvegarde valide si nécessaire." },
             { "sProgramsMenu_SaveConflict", "Le menu a changé pendant la modification. Rien n’a été enregistré. Fermez l’éditeur, redémarrez Plan-B Windows, puis rouvrez l’éditeur et réessayez." },
             { "sProgramsMenu", "Applications" },
@@ -2167,6 +2177,11 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> de_DE = new Dictionary<string, string>
         {
+            { "sSettings_ConfigurationRejected", "Die Konfiguration wurde nicht angewendet. Korrigieren Sie die angegebene Datei und laden Sie erneut." },
+            { "sSettings_ConfigurationPending", "Die Konfiguration wird nach dem Schließen des Menüs angewendet." },
+            { "sSettings_PreferenceRejected", "Die Einstellung wurde nicht geändert. Versuchen Sie eine andere Auswahl." },
+            { "sSettings_ConfigurationApplyFailed", "Die Konfiguration konnte nicht angewendet werden. Beheben Sie den Konflikt und laden Sie erneut." },
+            { "sSettings_ConfigurationReload", "Konfiguration neu laden" },
             { "sProgramsMenu_SaveFailed", "Das Menü wurde nicht gespeichert. Das bisherige Menü bleibt erhalten. Prüfen Sie Speicherplatz und Profilzugriff und versuchen Sie es erneut. Stellen Sie bei Bedarf eine gültige Sicherung wieder her." },
             { "sProgramsMenu_SaveConflict", "Das Menü wurde während der Bearbeitung geändert. Es wurde nichts gespeichert. Schließen Sie den Editor, starten Sie Plan-B Windows neu und öffnen Sie den Editor erneut." },
             { "sProgramsMenu", "Programme" },
@@ -4444,6 +4459,11 @@ namespace CairoDesktop.Common.Localization
 		
 		public static Dictionary<string, string> sl_SI = new Dictionary<string, string>
         {
+            { "sSettings_ConfigurationRejected", "Nastavitve niso bile uporabljene. Popravite navedeno datoteko in jo znova naložite." },
+            { "sSettings_ConfigurationPending", "Nastavitve bodo uporabljene, ko zaprete odprti meni." },
+            { "sSettings_PreferenceRejected", "Nastavitev ni bila spremenjena. Poskusite drugo izbiro." },
+            { "sSettings_ConfigurationApplyFailed", "Nastavitev ni bilo mogoče uporabiti. Odpravite spor in jih znova naložite." },
+            { "sSettings_ConfigurationReload", "Znova naloži nastavitve" },
             { "sProgramsMenu_SaveFailed", "Meni ni bil shranjen. Prejšnji meni je ohranjen. Preverite prostor na disku in dostop do profila ter poskusite znova. Po potrebi obnovite veljavno varnostno kopijo." },
             { "sProgramsMenu_SaveConflict", "Meni se je med urejanjem spremenil. Nič ni bilo shranjeno. Zaprite urejevalnik, znova zaženite Plan-B Windows in odprite urejevalnik za ponoven poskus." },
             { "sProgramsMenu", "Programi" },
@@ -4752,6 +4772,11 @@ namespace CairoDesktop.Common.Localization
 
         public static Dictionary<string, string> nb_NO = new Dictionary<string, string>
         {
+            { "sSettings_ConfigurationRejected", "Konfigurasjonen ble ikke brukt. Rett den angitte filen og last inn på nytt." },
+            { "sSettings_ConfigurationPending", "Konfigurasjonen brukes når den åpne menyen lukkes." },
+            { "sSettings_PreferenceRejected", "Innstillingen ble ikke endret. Prøv et annet valg." },
+            { "sSettings_ConfigurationApplyFailed", "Konfigurasjonen kunne ikke brukes. Løs konflikten og last inn på nytt." },
+            { "sSettings_ConfigurationReload", "Last inn konfigurasjonen på nytt" },
             { "sProgramsMenu_SaveFailed", "Menyen ble ikke lagret. Den forrige menyen er beholdt. Kontroller diskplass og profiltilgang, og prøv igjen. Gjenopprett en gyldig sikkerhetskopi om nødvendig." },
             { "sProgramsMenu_SaveConflict", "Menyen ble endret under redigering. Ingenting ble lagret. Lukk redigereren, start Plan-B Windows på nytt og åpne redigereren for å prøve igjen." },
             { "sProgramsMenu", "Programmer" },

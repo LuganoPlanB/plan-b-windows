@@ -24,6 +24,7 @@ namespace CairoDesktop.MenuBar
 {
     public partial class MenuBar : CairoAppBarWindow, IMenuBar
     {
+        public override bool IsConfigurationMenuBar => true;
         internal readonly IAppGrabber _appGrabber;
         private readonly IApplicationUpdateService _applicationUpdateService;
         private readonly ISettingsUIService _settingsUiService;

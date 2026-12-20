@@ -16,6 +16,7 @@
     <Reference Include="$(CairoComponentBin)/CairoDesktop.MenuBar.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.MenuBarExtensions.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/ManagedShell.AppBar.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.WindowsTray.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.Application.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/CairoDesktop.Infrastructure.dll" Private="false" />
@@ -23,6 +24,7 @@
     <Reference Include="$(CairoComponentBin)/ManagedShell.WindowsTasks.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.Interop.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.Hosting.Abstractions.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.ShellFolders.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.Common.dll" Private="false" />
     <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />

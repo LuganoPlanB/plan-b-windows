@@ -37,7 +37,11 @@ namespace CairoDesktop.Common
         }
 
         public static HotKey RegisterHotKey(IList<string> keys, Action<HotKey> action)
+            => CreateHotKey(keys, action, true);
+
+        internal static HotKey CreateHotKey(IList<string> keys, Action<HotKey> action, bool register)
         {
+            if (keys == null || keys.Count < 2 || keys.Count > 3) return null;
             Key key = Key.None;
 
             Enum.TryParse(keys[0], out HotKeyModifier mod1);
@@ -56,14 +60,44 @@ namespace CairoDesktop.Common
             HotKey hotkey = null;
             if (mod1 != HotKeyModifier.None && mod2 != HotKeyModifier.None && key != Key.None)
             {
-                hotkey = new HotKey(key, mod2 | mod1, action);
+                hotkey = new HotKey(key, mod2 | mod1, action, register);
             }
             else if (mod1 != HotKeyModifier.None && key != Key.None)
             {
-                hotkey = new HotKey(key, mod1, action);
+                hotkey = new HotKey(key, mod1, action, register);
             }
 
             return hotkey;
+        }
+
+        // Acquire a different chord before releasing the known-good one. Keep
+        // the original object/native registration intact when acquisition fails.
+        public static HotKey Replace(HotKey current, IList<string> keys, Action<HotKey> action, bool enabled)
+        {
+            if (!enabled) { current?.Unregister(); current?.Dispose(); return null; }
+            var candidate = CreateHotKey(keys, action, false) ?? throw new InvalidOperationException("Invalid hotkey setting.");
+            return Replace(current, candidate, true);
+        }
+
+        public static HotKey Replace(HotKey current, HotKey candidate, bool enabled)
+        {
+            if (!enabled) { candidate?.Dispose(); current?.Unregister(); current?.Dispose(); return null; }
+            ArgumentNullException.ThrowIfNull(candidate);
+            if (current?.IsRegistered == true && current.Key == candidate.Key && current.KeyModifiers == candidate.KeyModifiers)
+            { candidate.Dispose(); return current; }
+            try
+            {
+                if (!candidate.Register()) throw new InvalidOperationException("Hotkey is unavailable.");
+                current?.Unregister();
+                current?.Dispose();
+                return candidate;
+            }
+            catch
+            {
+                try { candidate.Unregister(); candidate.Dispose(); }
+                catch { throw new SettingsRollbackException(); }
+                throw;
+            }
         }
 
         public static void UnregisterHotKey(HotKey hotKey)

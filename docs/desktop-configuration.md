@@ -2,8 +2,9 @@
 
 Optional configuration lives in `%APPDATA%/PlanB.Windows/config/desktop.toml`.
 Missing files use existing preferences. Reading never creates, rewrites or repairs
-a file. Syntax errors preserve the original bytes. Configuration is read once
-at startup; restart the application after editing it.
+a file. Syntax errors preserve the original bytes. Saving an approved file
+reloads it after edits settle. **Reload configuration** in Settings retries the
+same read and validation path without restarting the shell.
 
 Built-in defaults, existing `settings.json` preferences and explicit TOML fields
 apply in that order. The minimal default-preserving file is `schema = 1`.
@@ -37,7 +38,39 @@ whole candidate. Explicit auto-hidden bars cannot both occupy the same edge.
 When only one dependent value is explicit, the existing bar policy derives
 the other value and reports its ownership. Settings controls for explicit or
 derived values remain disabled; unrelated edits persist only base preferences.
-Removing a field and restarting restores its prior preference.
+Removing a field restores its prior preference after the edit settles.
+
+A reload reads a stable complete set on a worker. Invalid edits keep the last
+valid configuration. Editor replacement gaps receive a quiet interval and a
+second matching probe before removal restores lower layers. Sharing failures
+retry within a bound; a later save or manual reload can retry again. Missing
+configuration directories are discovered without monitoring other profile data.
+
+Application runs on the UI dispatcher. Only changed settings notify their
+existing consumers. Native bar handles, unchanged controls and the process stay
+alive. Open bar menus defer unsafe changes; the latest file generation wins.
+Settings edits made while a popup is open are queued and rechecked against current
+ownership after it closes. A failed participant restores the prior complete
+settings/provenance before compensating attempted listeners in reverse, including
+the listener that threw. Display, DPI, work-area and Explorer notifications wait
+until the transition ends. Unchanged hotkeys are not re-registered.
+Rejected preference edits refresh the actual Settings controls after restoration
+without replaying unattempted native listeners or saving the refused value.
+Their localized status asks for another selection, and remains until that same
+preference is successfully edited. File diagnostics have an independent lifetime:
+an unchanged poll cannot erase a preference error, and fixing a preference cannot
+erase an invalid file. Apply failures use the failed key's actual safe TOML
+location when present; removal or preflight failures show a general reload action.
+Settings-triggered menu, extra and desktop hotkey changes run synchronously;
+a replacement chord must register before the old chord is released. Native
+refusal keeps the existing registration and restores the preference. Startup
+registration failures remain nonfatal diagnostics.
+
+The Settings footer reports located errors without opening a modal dialog or
+stealing focus. Correct the indicated file and use **Reload configuration**, or
+save it again. Owned controls identify `desktop.toml`, the key and its source
+line/column. Repeated invalid polling does not create repeated alerts. Shutdown
+invalidates pending reads and queued UI edits before preferences are flushed.
 
 Every document requires the case-sensitive root field `schema = 1`, with an
 integer value. `aliases.toml`, `menus.toml`, `keybindings.toml`, `rules.toml` and

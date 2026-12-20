@@ -46,9 +46,8 @@ namespace CairoDesktop.Testing
             AppGrabberService service = null;
             try
             {
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
                 var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "Imported", EnableTaskbarThumbnails = false };
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
+                SyntheticSettings.Publish(settings);
                 Directory.CreateDirectory(root);
                 string roaming = Path.Combine(root, "roaming");
                 Directory.CreateDirectory(roaming);

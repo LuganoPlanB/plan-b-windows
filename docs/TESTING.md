@@ -482,6 +482,53 @@ fixture; do not install virtual display devices or claim simulated transitions.
 RDP support and testing remain deferred. A `passed-with-unavailable-scenarios`
 receipt covers only its listed live DPI and Explorer scenarios.
 
+## Settings live reload
+
+Run the guarded component procedure with `-SettingsLiveReload`, candidate
+`-ComponentHost`, `-AfterBin`, `-ReviewedSourceTree` and the explicit approved
+draft PR, branch and pinned head arguments. Use fresh hosted Windows AMD64
+Low/Create and High/Verify jobs. This mode retains TaskInteractions' source pin,
+exclusive selection, output, display and marker guards. Never run it on an
+operator desktop.
+
+The host runs production MenuBar/Taskbar window services, native appbar manager,
+Settings controls and configuration coordinator. Catalog data and task inventory
+are synthetic; task/tray ingestion, extensions, updater and system commands stay
+disabled. Both profile directories must be absent before the fixture creates its
+owned synthetic files. It checks all supported desktop keys, actual open-popup
+deferral, latest-generation selection, failing-listener rollback, queued DPI/work
+area notifications, native registrations/bounds, unchanged process/controls/focus
+and exact profile/file bytes. It closes owned bars, restores Explorer/work areas
+and requires zero native registrations before capturing the Settings crop.
+The real menu shortcut combo selects an occupied synthetic chord, verifies that
+the rejected choice refreshes to the retained registration, then successfully
+selects another chord through the same control. Preference errors must survive
+an unrelated no-op reload, coexist with an invalid file, and recover independently
+from that file. No synthetic preference rejection writes the owned profile.
+
+Retain `components/cold-after-SettingsLiveReload/SettingsLiveReload-after-cold-<resolution>.json`,
+`settings-live-reload-{Low,High}.png` and matching `.uia.json`. Inspect source
+ownership, disabled controls, located non-modal errors, keyboard focus, recovery
+action and clipping at both scales. The receipt records bar bounds and actual
+registration counts before cleanup; the capture contains Settings only.
+
+Receipts also retain numeric `nativeStates` for startup, the pre-fault state after
+auto-hide/layout/reservations settle, immediate compensation, settled compensation,
+read-lock release and cleanup. Each snapshot contains work area, bar modes/edges,
+rectangles/handles and normal, auto-hide and overlap registration membership.
+Rollback requires exact stable equality with the measured known-good area.
+The synthetic TOML is held exclusively during compensation observation to prevent
+periodic reapplication from masking failure, then coherence is asserted again
+after release. Fault attempts are counted. Separate prelistener faults cover an
+initially auto-hidden menu and an overlapping taskbar using actual native calls;
+all memberships and visible-generation counts are asserted independently.
+
+Focused deterministic coverage adds `SettingsTransitionTests` to the L10.1
+settings/reader/watcher filters. The full `./build.ps1 -Target Verify` remains
+required, along with hosted guard fixtures. Historical component comparisons use
+the shared synthetic bootstrap, selecting current SettingsStartup publication or
+the reviewed historical singleton fields without loading a real profile.
+
 ## Historical measured baseline
 
 Local Release measurements on 2026-12-16, SDK 10.0.401, preserve 10 folder

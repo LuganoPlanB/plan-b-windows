@@ -40,9 +40,7 @@ namespace CairoDesktop.Testing
             AppGrabberUI grabber = null;
             try
             {
-                typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
-                typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null,
-                    new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableTaskbarThumbnails = false });
+                SyntheticSettings.Publish(new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableTaskbarThumbnails = false });
                 Directory.CreateDirectory(root);
                 string firstShortcut = Path.Combine(root, "Budget-private-2026.xlsx.lnk");
                 string secondShortcut = Path.Combine(root, "Editor version 17.4.2.lnk");
