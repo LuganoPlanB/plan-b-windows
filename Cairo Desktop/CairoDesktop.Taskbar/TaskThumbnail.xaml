@@ -68,10 +68,9 @@
                 <TextBlock Style="{StaticResource TaskThumbTitleStyle}"
                            Text="{Binding ElementName=TaskThumbnailControl, Path=(presentation:TaskNameBinding.DisplayName)}"
                            Width="138" />
-                <Button	Name="closeButton" 
+                <presentation:TaskActionButton x:Name="closeButton"
                         Style="{StaticResource TaskThumbCloseButton}"
-                        Visibility="Hidden"
-                        Click="Button_Click">
+                        Visibility="Hidden">
                     <AutomationProperties.Name>
                         <MultiBinding StringFormat="{}{0} · {1}">
                             <Binding Path="(l10n:DisplayString.sTaskbar_Close)" />
@@ -82,7 +81,7 @@
                           Stroke="{Binding Path=Foreground,	RelativeSource={RelativeSource AncestorType={x:Type Button}}}"		
                           StrokeThickness="1"
                           Stretch="Fill" />
-                </Button>
+                </presentation:TaskActionButton>
             </StackPanel>
             <local:DwmThumbnail x:Name="dwmThumbnail"
                                 AutomationProperties.Name="{Binding ElementName=TaskThumbnailControl, Path=(presentation:TaskNameBinding.AccessibleName)}"

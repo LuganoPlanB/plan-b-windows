@@ -261,6 +261,45 @@ rules; callers must use the current window lifetime, never its displayed label.
 Validated identity revisions invalidate imagery independently of label changes.
 Unknown identity, missing composition and groups larger than five use captions.
 
+## Task and shortcut interactions
+
+Use the same guarded candidate host procedure with `-TaskInteractions`,
+`-ReviewedSourceTree`, `-AfterBin` and the explicit approved PR, head and branch
+arguments. This mode requires cold components and refuses reference binaries or
+another scenario. Run Low/Create then High/Verify on separate fresh hosted AMD64
+Windows guests. The existing display, text, marker, source pin, output and cleanup
+guards apply. Do not execute this visible fixture on an operator desktop.
+
+Build the candidate with `./build.ps1 -Target Build -Profile x64`, then build the
+component host with the `CairoComponentBin` argument in the component procedure.
+Invoke the existing `scripts/HostedDesktop.ps1` command there with
+`-TaskInteractions -ReviewedSourceTree <reviewed-delivery-tree>` and candidate
+`-ComponentHost` and `-AfterBin` only. Keep the independently reviewed verification
+workflow `.github/workflows/taskbar-names-verify.yml` outside the delivery tree.
+
+Under `components/cold-after-TaskInteractions/`, retain
+`TaskInteractions-after-cold-<resolution>.json`, `task-interactions-{Low,High}.png`
+and matching `.uia.json`. The receipt lists assertion IDs, per-action counts,
+profile byte preservation and a bounded failed-check ID. Inspect both captures
+for visible controls, clipping, localized headings, focus and disabled shortcuts.
+
+The fixture uses real handlers, native owned synthetic HWNDs, real dispatcher
+timers and real UI Automation providers. It checks group navigation and caption
+focus, single versus group close, launch target references, cancel, unmatched
+releases, rebind, delayed hover and drag, failed dispatch recovery, unloaded work
+and queued UIA cancellation. Final launch/close/pin callbacks are replaced with
+counted collaborators. An isolated catalog proxy blocks all modal or mutating
+calls. This proves adapter decisions without claiming native launch or close
+coverage. Deliberate WPF/UIA canaries must first be detected, then removed before
+the safe final capture. No appbar, shell inventory, updater or profile is started.
+
+Focused deterministic coverage includes `TaskInputPolicyTests`,
+`TaskInputSessionTests`, `BarBehaviorTests`, `TaskNameBindingTests`,
+`TaskPreviewSessionTests`, `TaskGroupStateTests`, `CatalogApplicationNamesTests`
+and `ConfigurableActionTests`. Use the same locked restore, x64 net10.0-windows,
+TRX and coverage arguments as the focused procedure, selecting these classes.
+The full `./build.ps1 -Target Verify` remains required for L7 acceptance.
+
 ## Programs menu save recovery
 
 Use the guarded component procedure above with `-ProgramsRecovery`, a candidate

@@ -105,6 +105,7 @@ namespace CairoDesktop.Testing
                 source.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ApplicationWindow.Category)));
                 var popupSource = new ListCollectionView(members);
                 popupSource.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ApplicationWindow.Category)));
+                stage = "task-lists";
                 var bar = new TaskWindowList { Settings = settings, Names = names, Categories = categories, ItemsSource = source, ButtonWidth = 105, Height = 55, Margin = new Thickness(12, 0, 12, 0) };
                 AutomationProperties.SetAutomationId(bar, "taskbar-names-bar");
                 var menu = new TaskWindowList { Settings = settings, Names = names, Categories = categories, ItemsSource = popupSource, PopupMode = true, Width = 460 };
@@ -114,6 +115,7 @@ namespace CairoDesktop.Testing
                 root.Children.Add(new TextBlock { Text = "Running applications", Foreground = Brushes.White, Margin = new Thickness(3) });
                 root.Children.Add(bar);
                 var thumbnails = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 360, 0, 0) };
+                stage = "task-thumbnails";
                 foreach (var fixture in new[] { fixtures[0], fixtures[2], fixtures[4] })
                 {
                     var thumbnail = new TaskThumbnail { DataContext = fixture.Window, Margin = new Thickness(8) };
@@ -347,7 +349,7 @@ namespace CairoDesktop.Testing
                         Require(errors.IsEmpty, "No asynchronous WPF faults");
                         report["status"] = "passed"; success = true;
                     }
-                    catch (Exception error) { report["failure"] = new { stage, type = error.GetType().FullName, hresult = error.HResult, checkId = FailureCheckId(error) }; }
+                    catch (Exception error) { report["failure"] = new { stage, type = error.GetType().FullName, hresult = error.HResult, checkId = FailureCheckId(error), diagnostic = ComponentFailure.Describe(error) }; }
                     finally
                     {
                         popup.IsOpen = false;
@@ -358,9 +360,9 @@ namespace CairoDesktop.Testing
                         host.Close(); app.Shutdown();
                     }
                 };
-                host.Show(); app.Run();
+                stage = "host-show"; host.Show(); app.Run();
             }
-            catch (Exception error) { report["failure"] = new { stage, type = error.GetType().FullName, hresult = error.HResult, checkId = FailureCheckId(error) }; }
+            catch (Exception error) { report["failure"] = new { stage, type = error.GetType().FullName, hresult = error.HResult, checkId = FailureCheckId(error), diagnostic = ComponentFailure.Describe(error) }; }
             finally
             {
                 names?.Dispose(); metadata?.Dispose(); publications?.Dispose();
@@ -930,7 +932,7 @@ namespace CairoDesktop.Testing
             while (!ready()) { if (clock.Elapsed.TotalSeconds > seconds) throw new SurfaceWaitFailure(checkId); await Task.Delay(20); }
         }
         private static Task Idle(object owner) => (Task)owner.GetType().GetProperty("WhenIdle", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(owner);
-        private static ApplicationWindow ManagedWindow(IntPtr handle, string title, string category)
+        internal static ApplicationWindow ManagedWindow(IntPtr handle, string title, string category)
         {
             var window = new ApplicationWindow(null, handle) { Category = category };
             void Set(string name, object value) => typeof(ApplicationWindow).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(window, value);

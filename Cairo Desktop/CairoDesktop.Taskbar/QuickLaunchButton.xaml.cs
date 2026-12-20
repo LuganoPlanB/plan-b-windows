@@ -6,12 +6,29 @@ using System.Windows.Input;
 using CairoDesktop.AppGrabber;
 using CairoDesktop.Common;
 using ManagedShell.Common.Helpers;
+using CairoDesktop.Taskbar.SupportingClasses;
+using System.Linq;
+using System.Collections.Specialized;
 
 namespace CairoDesktop.Taskbar
 {
 	public partial class QuickLaunchButton
 	{
-        public static DependencyProperty ParentTaskbarProperty = DependencyProperty.Register("ParentTaskbar", typeof(Taskbar), typeof(QuickLaunchButton));
+        public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(nameof(Settings), typeof(Settings), typeof(QuickLaunchButton), new PropertyMetadata(null, InputSettingsChanged));
+        public Settings Settings { get => (Settings)GetValue(SettingsProperty); set => SetValue(SettingsProperty, value); }
+        private Settings _settings;
+        private bool _attached, _releaseAfterDrag;
+        private TaskInputSession _input;
+        private TaskInputSession.Ticket _pressTicket;
+        private TaskInputSession.Ticket _menuTicket, _dropTicket;
+        private ApplicationInfo _item;
+        private Category _category;
+        internal IAppGrabber InputCatalog;
+        internal Action<TaskInputAction, object> InputActionOverride;
+        private IAppGrabber Catalog => ParentTaskbar?._appGrabber ?? InputCatalog;
+        private static void InputSettingsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+        { if (sender is QuickLaunchButton button && button.IsLoaded) { button.DetachInput(); button.AttachInput(); } }
+        public static DependencyProperty ParentTaskbarProperty = DependencyProperty.Register("ParentTaskbar", typeof(Taskbar), typeof(QuickLaunchButton), new PropertyMetadata(null, InputSettingsChanged));
         public Taskbar ParentTaskbar
         {
             get { return (Taskbar)GetValue(ParentTaskbarProperty); }
@@ -21,11 +38,66 @@ namespace CairoDesktop.Taskbar
         public QuickLaunchButton()
 		{
 			InitializeComponent();
+            Loaded += (_, _) => AttachInput();
+            DataContextChanged += (_, _) => { _input?.Invalidate(); if (_attached) BindItem(); };
+            IsEnabledChanged += (_, _) => _input?.Invalidate();
+            btn.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key == Key.Enter || args.Key == Key.Space)
+                { args.Handled = true; if (args.IsRepeat) return; _pressTicket = null; _releaseAfterDrag = false; DispatchInput(TaskGesture.KeyboardActivate); }
+                else if (args.Key == Key.Escape) { _releaseAfterDrag = true; _input?.Invalidate(); }
+            };
+            btn.LostMouseCapture += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed) { _releaseAfterDrag = true; _input?.Invalidate(); } };
+            btn.DragLeave += (_, _) => _dropTicket = null;
+            btn.MouseLeave += (_, _) => { if (!btn.IsMouseCaptured) _pressTicket = null; };
+        }
 
+        private void AttachInput()
+        {
+            if (_attached) return;
+            _settings = Settings ?? ParentTaskbar?.TaskbarSettings;
+            if (_settings == null) return;
+            _attached = true;
+            _settings.PropertyChanged += Instance_PropertyChanged;
             setIconSize();
-
-            // register for settings changes
-            Settings.Instance.PropertyChanged += Instance_PropertyChanged;
+            BindItem();
+            _category = Catalog?.QuickLaunch;
+            if (_category != null) _category.CollectionChanged += InputMembershipChanged;
+            _input = new TaskInputSession(() => DataContext is ApplicationInfo app && Catalog?.QuickLaunch.Any(item => ReferenceEquals(item, app)) == true
+                ? new[] { new TaskInputTarget(app, 0, true, Route: app.Path + "\0" + app.Target) } : Array.Empty<TaskInputTarget>(),
+                () => _attached && IsLoaded && IsEnabled,
+                (action, target) => { if (InputActionOverride != null) InputActionOverride(action, target); else Catalog?.LaunchProgram((ApplicationInfo)target); }, _ => { });
+            btn.CaptureInputInvocation = () =>
+            {
+                var session = _input; var ticket = session?.Capture();
+                return ticket == null ? null : () => { if (ReferenceEquals(session, _input)) DispatchInput(TaskGesture.KeyboardActivate, ticket); };
+            };
+        }
+        private void DetachInput()
+        {
+            _attached = false; _input?.Dispose(); _input = null; _pressTicket = _menuTicket = _dropTicket = null;
+            btn.CaptureInputInvocation = null;
+            if (_item != null) _item.PropertyChanged -= InputItemChanged;
+            _item = null;
+            if (_category != null) _category.CollectionChanged -= InputMembershipChanged;
+            _category = null;
+            if (_settings != null) _settings.PropertyChanged -= Instance_PropertyChanged;
+            _settings = null; startPoint = null; inDrag = false; _releaseAfterDrag = false;
+        }
+        private void BindItem()
+        {
+            if (_item != null) _item.PropertyChanged -= InputItemChanged;
+            _item = DataContext as ApplicationInfo;
+            if (_item != null) _item.PropertyChanged += InputItemChanged;
+        }
+        private void InputItemChanged(object sender, PropertyChangedEventArgs args)
+        { if (args.PropertyName == nameof(ApplicationInfo.Path) || args.PropertyName == nameof(ApplicationInfo.Target)) _input?.Invalidate(); }
+        private void InputMembershipChanged(object sender, NotifyCollectionChangedEventArgs args) => _input?.MembershipChanged();
+        internal bool DispatchInput(TaskGesture gesture, TaskInputSession.Ticket ticket = null)
+        {
+            Dispatcher.VerifyAccess();
+            return _input?.Dispatch(new TaskInputState { Surface = TaskInputSurface.Shortcut, Gesture = gesture,
+                HasShortcut = DataContext is ApplicationInfo, Available = _attached && IsEnabled, ReleaseAfterDrag = _releaseAfterDrag }, ticket) == true;
         }
 
         private void Instance_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -43,64 +115,53 @@ namespace CairoDesktop.Taskbar
 
         private void setIconSize()
         {
-            imgIcon.Width = IconHelper.GetSize(Settings.Instance.TaskbarIconSize);
-            imgIcon.Height = IconHelper.GetSize(Settings.Instance.TaskbarIconSize);
+            if (_settings == null) return;
+            imgIcon.Width = IconHelper.GetSize(_settings.TaskbarIconSize);
+            imgIcon.Height = IconHelper.GetSize(_settings.TaskbarIconSize);
         }
 
         private void LaunchProgram(object sender, RoutedEventArgs e)
         {
-            Button item = (Button)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.LaunchProgram(app);
+            var ticket = _pressTicket; _pressTicket = null;
+            DispatchInput(TaskGesture.Activate, ticket);
         }
 
         private void programsMenu_Open(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.LaunchProgram(app);
+            if (_menuTicket != null) DispatchInput(TaskGesture.KeyboardActivate, _menuTicket);
         }
 
         private void programsMenu_OpenAsAdmin(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.LaunchProgramAdmin(app);
+            if (TryMenuTarget(out var app) && app.AllowRunAsAdmin) Catalog.LaunchProgramAdmin(app);
         }
 
         private void programsMenu_OpenRunAs(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.LaunchProgramVerb(app, "runasuser");
+            if (TryMenuTarget(out var app) && !app.IsStoreApp) Catalog.LaunchProgramVerb(app, "runasuser");
         }
 
         private void programsMenu_Remove(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.RemoveAppConfirm(app, null);
+            if (TryMenuTarget(out var app)) Catalog.RemoveAppConfirm(app, null);
         }
 
         private void programsMenu_Rename(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.RenameAppDialog(app, null);
+            if (TryMenuTarget(out var app)) Catalog.RenameAppDialog(app, null);
         }
 
         private void programsMenu_Properties(object sender, RoutedEventArgs e)
         {
-            MenuItem item = (MenuItem)sender;
-            ApplicationInfo app = item.DataContext as ApplicationInfo;
-
-            ParentTaskbar._appGrabber.ShowAppProperties(app);
+            if (TryMenuTarget(out var app)) Catalog.ShowAppProperties(app);
+        }
+        private bool TryMenuTarget(out ApplicationInfo app)
+        {
+            app = null;
+            if (_input?.IsCurrent(_menuTicket) != true) return false;
+            app = _menuTicket.Targets.FirstOrDefault()?.Value as ApplicationInfo;
+            _menuTicket.Used = true;
+            return app != null;
         }
 
         #region Drag and drop reordering
@@ -111,6 +172,7 @@ namespace CairoDesktop.Taskbar
         // receive drop functions
         private void btn_DragOver(object sender, DragEventArgs e)
         {
+            _dropTicket ??= _input?.Capture();
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Link;
@@ -125,21 +187,22 @@ namespace CairoDesktop.Taskbar
 
         private void btn_Drop(object sender, DragEventArgs e)
         {
-            Button dropContainer = sender as Button;
-            ApplicationInfo replacedApp = dropContainer.DataContext as ApplicationInfo;
+            var ticket = _dropTicket; _dropTicket = null;
+            if (_input?.IsCurrent(ticket) != true || ticket.Targets.FirstOrDefault()?.Value is not ApplicationInfo replacedApp) { e.Handled = true; return; }
+            ticket.Used = true;
 
             string[] fileNames = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (fileNames != null)
             {
-                int dropIndex = CatalogEditor.IndexOfEntry(ParentTaskbar._appGrabber.QuickLaunch, replacedApp);
-                ParentTaskbar._appGrabber.InsertByPath(fileNames, dropIndex, AppCategoryType.QuickLaunch);
+                int dropIndex = CatalogEditor.IndexOfEntry(Catalog.QuickLaunch, replacedApp);
+                Catalog.InsertByPath(fileNames, dropIndex, AppCategoryType.QuickLaunch);
             }
             else if (e.Data.GetDataPresent(typeof(ApplicationInfo)))
             {
                 ApplicationInfo dropData = e.Data.GetData(typeof(ApplicationInfo)) as ApplicationInfo;
 
-                int dropIndex = CatalogEditor.IndexOfEntry(ParentTaskbar._appGrabber.QuickLaunch, replacedApp);
-                CatalogEditor.For(ParentTaskbar._appGrabber).ReorderPin(dropData, dropIndex);
+                int dropIndex = CatalogEditor.IndexOfEntry(Catalog.QuickLaunch, replacedApp);
+                CatalogEditor.For(Catalog).ReorderPin(dropData, dropIndex);
             }
 
             e.Handled = true;
@@ -150,6 +213,7 @@ namespace CairoDesktop.Taskbar
         {
             // Store the mouse position
             startPoint = e.GetPosition(this);
+            _releaseAfterDrag = false; _pressTicket = _input?.Capture();
         }
 
         private void btn_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -161,13 +225,16 @@ namespace CairoDesktop.Taskbar
                 Point mousePos = e.GetPosition(this);
                 Vector diff = (Point)startPoint - mousePos;
 
-                if (mousePos.Y <= this.ActualHeight && ((Point)startPoint).Y <= this.ActualHeight && e.LeftButton == MouseButtonState.Pressed && (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance || Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance))
+                if (TaskInputPolicy.BeginShortcutDrag(false, true, e.LeftButton == MouseButtonState.Pressed,
+                    ((Point)startPoint).Y, mousePos.Y, ActualHeight, diff.X, diff.Y, SystemParameters.MinimumHorizontalDragDistance, SystemParameters.MinimumVerticalDragDistance))
                 {
                     Button button = sender as Button;
-                    ApplicationInfo selectedApp = button.DataContext as ApplicationInfo;
+                    if (_input?.IsCurrent(_pressTicket) != true || _pressTicket.Targets.FirstOrDefault()?.Value is not ApplicationInfo selectedApp)
+                    { startPoint = null; _releaseAfterDrag = true; inDrag = false; return; }
 
                     try
                     {
+                        _releaseAfterDrag = true; _input?.Invalidate();
                         DragDrop.DoDragDrop(button, selectedApp, DragDropEffects.Move);
                     }
                     catch { }
@@ -191,19 +258,20 @@ namespace CairoDesktop.Taskbar
 
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)
         {
+            _menuTicket = _input?.Capture();
             ContextMenu menu = sender as ContextMenu;
 
             foreach (Control item in menu.Items)
             {
-                ApplicationInfo app = item.DataContext as ApplicationInfo;
+                ApplicationInfo app = _menuTicket?.Targets.FirstOrDefault()?.Value as ApplicationInfo;
 
                 switch (item.Name)
                 {
                     case "miProgramsItemAdmin":
-                        item.Visibility = app.AllowRunAsAdmin ? Visibility.Visible : Visibility.Collapsed;
+                        item.Visibility = app?.AllowRunAsAdmin == true ? Visibility.Visible : Visibility.Collapsed;
                         break;
                     case "miProgramsItemRunAs":
-                        item.Visibility = KeyboardUtilities.IsKeyDown(System.Windows.Forms.Keys.ShiftKey) && !app.IsStoreApp ? Visibility.Visible : Visibility.Collapsed;
+                        item.Visibility = app != null && KeyboardUtilities.IsKeyDown(System.Windows.Forms.Keys.ShiftKey) && !app.IsStoreApp ? Visibility.Visible : Visibility.Collapsed;
                         break;
                     default:
                         break;
@@ -213,7 +281,7 @@ namespace CairoDesktop.Taskbar
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
-            Settings.Instance.PropertyChanged -= Instance_PropertyChanged;
+            DetachInput();
         }
     }
 }

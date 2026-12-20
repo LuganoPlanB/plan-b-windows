@@ -23,6 +23,7 @@ param(
     [switch]$ProgramsRecovery,
     [switch]$LauncherNames,
     [switch]$TraySettingsNames,
+    [switch]$TaskInteractions,
     [string]$ReviewedSourceTree,
     [string]$Installer
 )
@@ -50,9 +51,9 @@ $context = @{
     ToolsReady = $true
 }
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
-if ($TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames) {
+if ($TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames -or $TaskInteractions) {
     if ($ReviewedSourceTree -cnotmatch '^[a-f0-9]{40}$') { throw 'Task names mode requires an independently reviewed source tree.' }
-    if ((@($TaskbarNames,$ProgramsRecovery,$LauncherNames,$TraySettingsNames).Where({ $_ }).Count -ne 1) -or $Installer -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
+    if ((@($TaskbarNames,$ProgramsRecovery,$LauncherNames,$TraySettingsNames,$TaskInteractions).Where({ $_ }).Count -ne 1) -or $Installer -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
         -not $ComponentHost -or -not $AfterBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $AfterBin 'CairoDesktop.dll') -PathType Leaf)) { throw 'Task names mode requires a compiled host and reviewed candidate binaries only.' }
 } elseif ($Installer) {
@@ -226,18 +227,18 @@ try {
     if ($ComponentHost) {
         $stage = 'components'
         $report.components = @()
-        $selectedScenarios = if ($SettingsUpdates -or $TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames) { @(@{variant='after';mode='cold'}) } else { $componentScenarios }
+        $selectedScenarios = if ($SettingsUpdates -or $TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames -or $TaskInteractions) { @(@{variant='after';mode='cold'}) } else { $componentScenarios }
         foreach ($scenario in $selectedScenarios) {
             $variant = $scenario.variant; $mode = $scenario.mode
             $binaries = if ($variant -eq 'before') { $BeforeBin } else { $AfterBin }
-            $selectedComponents = if ($TraySettingsNames) { @('TraySettingsNames') } elseif ($LauncherNames) { @('LauncherNames') } elseif ($ProgramsRecovery) { @('ProgramsRecovery') } elseif ($TaskbarNames) { @('TaskbarNames') } elseif ($SettingsUpdates) { @('SettingsUpdates') } else { @('DesktopIcons','StacksScroller') }
+            $selectedComponents = if ($TaskInteractions) { @('TaskInteractions') } elseif ($TraySettingsNames) { @('TraySettingsNames') } elseif ($LauncherNames) { @('LauncherNames') } elseif ($ProgramsRecovery) { @('ProgramsRecovery') } elseif ($TaskbarNames) { @('TaskbarNames') } elseif ($SettingsUpdates) { @('SettingsUpdates') } else { @('DesktopIcons','StacksScroller') }
             foreach ($component in $selectedComponents) {
                 $componentOutput = Join-Path $OutputDirectory "components/$mode-$variant-$component"
                 $arguments = @($ComponentHost,'--reviewed','--trusted-repository',$TrustedRepository,'--reviewed-head',$ReviewedHeadSha,
                     '--approved-pr',"$ApprovedPullRequest",'--approved-head-ref',$ApprovedHeadRef,'--approved-base-ref',$ApprovedBaseRef,
                     '--component',$component,'--variant',$variant,'--binary-directory',$binaries,'--output-directory',$componentOutput,
                     '--expected-dpi',"$dpi",'--resolution',"$width`x$height",'--load-mode',$mode)
-                if ($TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames) { $arguments += @('--reviewed-source-tree', $ReviewedSourceTree) }
+                if ($TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames -or $TaskInteractions) { $arguments += @('--reviewed-source-tree', $ReviewedSourceTree) }
                 & dotnet @arguments
                 $componentExit = $LASTEXITCODE
                 if ($TraySettingsNames) {
@@ -261,7 +262,7 @@ try {
             }
         }
     }
-    if (-not $TaskbarNames -and -not $ProgramsRecovery -and -not $LauncherNames -and -not $TraySettingsNames) {
+    if (-not $TaskbarNames -and -not $ProgramsRecovery -and -not $LauncherNames -and -not $TraySettingsNames -and -not $TaskInteractions) {
     $stage = 'clean-appearance'
     Start-Sleep -Seconds 2
     $stage = 'capture'
