@@ -12,7 +12,9 @@ namespace CairoDesktop.Application.Interfaces
         IReadOnlyCollection<ICairoCommandInfo> Commands { get; }
 
         /// <summary>
-        /// Retrieves and registers all commands so that they are available.
+        /// Resolves commands after host/extension registration and publishes one
+        /// immutable ordered snapshot. Repeated calls and calls after Dispose
+        /// do nothing. Command instances remain owned by their DI provider.
         /// </summary>
         void Start();
 

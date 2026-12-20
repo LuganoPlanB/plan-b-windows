@@ -205,6 +205,7 @@ namespace CairoDesktop
                     services.AddSingleton<ICairoCommand, ToggleProgramsMenuCommand>();
                     services.AddSingleton<ICairoCommand, ToggleCalendarCommand>();
                     services.AddSingleton<ICairoCommand, ToggleSearchCommand>();
+                    services.AddDesktopActions();
                 })
                 .ConfigureLogging((context, logging) =>
                 {
