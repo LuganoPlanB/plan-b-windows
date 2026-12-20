@@ -54,6 +54,7 @@ namespace CairoDesktop.AppGrabber
             {
                 name = value;
                 OnPropertyChanged();
+                NotifyDisplayChanged();
             }
         }
 
@@ -68,6 +69,8 @@ namespace CairoDesktop.AppGrabber
             {
                 path = value;
                 OnPropertyChanged();
+                CatalogApplicationNames.For(this).Invalidate();
+                NotifyDisplayChanged();
             }
         }
 
@@ -102,6 +105,8 @@ namespace CairoDesktop.AppGrabber
             {
                 target = value;
                 OnPropertyChanged();
+                CatalogApplicationNames.For(this).Invalidate();
+                NotifyDisplayChanged();
             }
         }
 
@@ -200,7 +205,7 @@ namespace CairoDesktop.AppGrabber
         {
             get
             {
-                return path.StartsWith("appx:");
+                return path?.StartsWith("appx:", StringComparison.OrdinalIgnoreCase) == true;
             }
         }
 
@@ -216,13 +221,49 @@ namespace CairoDesktop.AppGrabber
             {
                 category = value;
                 OnPropertyChanged();
+                NotifyDisplayChanged();
             }
         }
         #endregion
 
+        // Never serialized: CategoryPersistence explicitly writes the original fields.
+        public string DisplayName => CatalogApplicationNames.For(this).Name;
+        public string AccessibleName => CatalogApplicationNames.AccessibleName(this);
+        public string SecondaryText => AccessibleName == DisplayName ? "" : AccessibleName;
+        [NonSerialized] internal CatalogNamePeers NamePeers;
+        internal void NotifyPeerChanged()
+        {
+            OnPropertyChanged(nameof(AccessibleName));
+            OnPropertyChanged(nameof(SecondaryText));
+        }
+        private static readonly SemaphoreSlim displayReaders = new(8);
+        internal static async Task<AppNameInput> ReadDisplayMetadata(ApplicationInfo app, AppNameInput identity)
+        {
+            if (identity.ExactAumid == null && identity.ExecutableLeaf == null) return identity;
+            string target = app.Target;
+            await displayReaders.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (identity.ExactAumid != null)
+                    return await new CairoDesktop.Infrastructure.Services.WindowIdentityLookup().ReadPackageAsync(identity.ExactAumid).ConfigureAwait(false);
+                var image = await new CairoDesktop.Infrastructure.Services.FileMetadataLookup().ReadAsync(target).ConfigureAwait(false);
+                if (image != null) return image.ApplyTo(identity);
+                return identity;
+            }
+            finally { displayReaders.Release(); }
+        }
+        internal void NotifyDisplayChanged()
+        {
+            CatalogApplicationNames.InvalidatePins(this);
+            NamePeers?.Invalidate();
+            OnPropertyChanged(nameof(DisplayName));
+            OnPropertyChanged(nameof(AccessibleName));
+            OnPropertyChanged(nameof(SecondaryText));
+        }
+
         public override string ToString()
         {
-            return $"Name={Name} Path={Path}";
+            return DisplayName;
         }
 
         public static bool operator ==(ApplicationInfo x, ApplicationInfo y)

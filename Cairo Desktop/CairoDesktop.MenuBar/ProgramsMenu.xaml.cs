@@ -5,6 +5,7 @@ using ManagedShell.Common.Logging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -27,6 +28,7 @@ namespace CairoDesktop.MenuBar
 
         private void Catalog_EditCompleted(object sender, CatalogSaveResult result)
         {
+            CatalogApplicationNames.Prepare(SearchApplications());
             _searchResults.Clear();
             if (categorizedProgramsList.SelectedIndex < 0)
                 categorizedProgramsList.SelectedItem = Catalog.CategoryList.GetCategory(Settings.Instance.DefaultProgramsCategory) ?? Catalog.CategoryList.FirstOrDefault(c => c.ShowInMenu);
@@ -37,6 +39,7 @@ namespace CairoDesktop.MenuBar
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
+            CatalogApplicationNames.Changed -= ApplicationNamesChanged;
             if (observedCatalog != null) observedCatalog.EditCompleted -= Catalog_EditCompleted;
             observedCatalog = null;
         }
@@ -56,6 +59,8 @@ namespace CairoDesktop.MenuBar
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            CatalogApplicationNames.Changed -= ApplicationNamesChanged;
+            CatalogApplicationNames.Changed += ApplicationNamesChanged;
             if (Catalog == null) return;
             if (observedCatalog == null && Catalog is AppGrabberService service)
             {
@@ -159,6 +164,8 @@ namespace CairoDesktop.MenuBar
                 }
 
                 _searchAppsCache = t.Result;
+                if (Catalog == null) return;
+                CatalogApplicationNames.Prepare(SearchApplications());
 
                 if (!string.IsNullOrEmpty(txtProgramsSearch.Text))
                 {
@@ -176,20 +183,34 @@ namespace CairoDesktop.MenuBar
                 return;
             }
 
-            IEnumerable<ApplicationInfo> pinned = Catalog.CategoryList.FlatList;
-
-            List<ApplicationInfo> matches = pinned.Concat(_searchAppsCache ?? Enumerable.Empty<ApplicationInfo>())
-                .Distinct()
-                .Where(app => !string.IsNullOrEmpty(app.Name) && app.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                .OrderByDescending(app => app.Category != null)
-                .ThenBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(MAX_SEARCH_RESULTS)
-                .ToList();
+            var matches = CatalogApplicationNames.Search(SearchApplications(), query, MAX_SEARCH_RESULTS);
 
             foreach (ApplicationInfo app in matches)
             {
                 _searchResults.Add(app);
             }
+        }
+
+        private IEnumerable<ApplicationInfo> SearchApplications() => Catalog.CategoryList.Where(category => category.Type == AppCategoryType.QuickLaunch)
+            .SelectMany(category => category).Concat(Catalog.CategoryList.FlatList)
+            .Concat(_searchAppsCache ?? Enumerable.Empty<ApplicationInfo>());
+
+        private bool namesRefreshQueued;
+        private void ApplicationNamesChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            lock (_searchResults)
+            {
+                if (namesRefreshQueued) return;
+                namesRefreshQueued = true;
+            }
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                lock (_searchResults) namesRefreshQueued = false;
+                if (!IsLoaded || Catalog == null) return;
+                if (!string.IsNullOrEmpty(txtProgramsSearch.Text)) RunSearch(txtProgramsSearch.Text);
+                else CatalogApplicationNames.Prepare(SearchApplications());
+            }));
         }
 
         private void txtProgramsSearch_TextChanged(object sender, TextChangedEventArgs e)
@@ -564,6 +585,91 @@ namespace CairoDesktop.MenuBar
                     }
                 }
                 return children;
+            }
+        }
+    }
+
+    // ItemsControl's data-item peer does not expose a MenuItem nested in a
+    // ContentPresenter. Publish the actual realized controls and their bindings.
+    public sealed class ProgramsApplicationList : ItemsControl
+    {
+        private bool automationRefreshQueued;
+        private readonly HashSet<MenuItem> observedRows = new();
+        public ProgramsApplicationList()
+        {
+            ItemContainerGenerator.StatusChanged += (_, __) => RefreshAutomationChildren();
+            Loaded += (_, __) => RefreshAutomationChildren();
+            IsVisibleChanged += (_, __) => RefreshAutomationChildren();
+            Unloaded += (_, __) => { ObserveRows(Array.Empty<MenuItem>()); RefreshAutomationChildren(); };
+        }
+        protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
+        {
+            base.OnItemsChanged(e);
+            RefreshAutomationChildren();
+        }
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            RefreshAutomationChildren();
+        }
+        private void RowLoaded(object sender, RoutedEventArgs e) => RefreshAutomationChildren();
+        private void RowChanged(object sender, DependencyPropertyChangedEventArgs e) => RefreshAutomationChildren();
+        private void ObserveRows(IEnumerable<MenuItem> rows)
+        {
+            var current = rows.ToHashSet();
+            foreach (var row in observedRows.Except(current).ToArray())
+            {
+                row.Loaded -= RowLoaded; row.Unloaded -= RowLoaded;
+                row.IsVisibleChanged -= RowChanged; row.DataContextChanged -= RowChanged;
+                observedRows.Remove(row);
+            }
+            foreach (var row in current.Except(observedRows))
+            {
+                row.Loaded += RowLoaded; row.Unloaded += RowLoaded;
+                row.IsVisibleChanged += RowChanged; row.DataContextChanged += RowChanged;
+                observedRows.Add(row);
+            }
+        }
+        private void RefreshAutomationChildren()
+        {
+            if (automationRefreshQueued || Dispatcher.HasShutdownStarted) return;
+            automationRefreshQueued = true;
+            Dispatcher.BeginInvoke(new Action(() => {
+                automationRefreshQueued = false;
+                if (Dispatcher.HasShutdownStarted) return;
+                ObserveRows(IsLoaded ? Rows() : Array.Empty<MenuItem>());
+                if (UIElementAutomationPeer.FromElement(this) is AutomationPeer peer)
+                {
+                    peer.ResetChildrenCache();
+                    peer.InvalidatePeer();
+                }
+            }), DispatcherPriority.Loaded);
+        }
+        private IEnumerable<MenuItem> Rows()
+        {
+            for (int i = 0; i < Items.Count; i++)
+                if (ItemContainerGenerator.ContainerFromIndex(i) is DependencyObject container)
+                    foreach (var row in Descendants(container)) yield return row;
+            static IEnumerable<MenuItem> Descendants(DependencyObject node)
+            {
+                if (node is MenuItem row) { yield return row; yield break; }
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    foreach (var child in Descendants(System.Windows.Media.VisualTreeHelper.GetChild(node, i))) yield return child;
+            }
+        }
+        protected override AutomationPeer OnCreateAutomationPeer() => new ProgramsApplicationListPeer(this);
+        private sealed class ProgramsApplicationListPeer : FrameworkElementAutomationPeer
+        {
+            internal ProgramsApplicationListPeer(ProgramsApplicationList owner) : base(owner) { }
+            protected override string GetClassNameCore() => nameof(ProgramsApplicationList);
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.List;
+            protected override List<AutomationPeer> GetChildrenCore()
+            {
+                var result = new List<AutomationPeer>();
+                var list = (ProgramsApplicationList)Owner;
+                foreach (var item in list.Rows())
+                    if (item.IsVisible && UIElementAutomationPeer.CreatePeerForElement(item) is AutomationPeer peer) result.Add(peer);
+                return result;
             }
         }
     }

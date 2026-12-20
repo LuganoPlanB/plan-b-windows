@@ -14,11 +14,12 @@ namespace CairoDesktop.Services
         private readonly IThemeService _themeService;
         private readonly IApplicationUpdateService _updateService;
         private readonly Settings _settings;
+        private readonly WindowMetadataService _metadata;
 
         internal SettingsUI SettingsUi;
         
         public SettingsUIService(ICairoApplication cairoApplication, IAppGrabber appGrabber, IApplicationUpdateService updateService,
-            ShellManagerService shellManager, IThemeService themeService, ICommandService commandService, Settings settings)
+            ShellManagerService shellManager, IThemeService themeService, ICommandService commandService, Settings settings, WindowMetadataService metadata = null)
         {
             _appGrabber = appGrabber;
             _cairoApplication = cairoApplication;
@@ -27,6 +28,7 @@ namespace CairoDesktop.Services
             _themeService = themeService;
             _updateService = updateService;
             _settings = settings;
+            _metadata = metadata;
         }
         
         public void Show()
@@ -34,6 +36,7 @@ namespace CairoDesktop.Services
             if (SettingsUi == null)
             {
                 SettingsUi = new SettingsUI(_cairoApplication, this, _shellManager, _updateService, _appGrabber, _themeService, _commandService, _settings);
+                CairoDesktop.MenuBarExtensions.TrayApplicationName.SetMetadata(SettingsUi, _metadata);
             }
             
             SettingsUi.Show();

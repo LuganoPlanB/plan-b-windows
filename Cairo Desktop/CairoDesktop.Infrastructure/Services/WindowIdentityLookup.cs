@@ -62,6 +62,17 @@ namespace CairoDesktop.Infrastructure.Services
         public Task<WindowIdentitySnapshot> ReadAsync(IntPtr window, CancellationToken cancellationToken = default) =>
             Task.Run(() => { cancellationToken.ThrowIfCancellationRequested(); return Read(window); }, cancellationToken);
 
+        // Installed applications have an exact registration key but no HWND.
+        // Reuse the same verified package adapter and revision checks as windows.
+        public Task<AppNameInput> ReadPackageAsync(string exactAumid, CancellationToken cancellationToken = default) =>
+            Task.Run(() => {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!IsPackageAumid(exactAumid)) return new AppNameInput(ExactAumid: exactAumid);
+                string revision = Optional(() => source.GetPackageRevision(exactAumid));
+                return ReadMetadata(new WindowMetadataKey(exactAumid, null, null, revision, null), cancellationToken)
+                    ?? new AppNameInput(ExactAumid: exactAumid);
+            }, cancellationToken);
+
         internal WindowIdentitySnapshot Read(IntPtr window)
         {
             var pid = Optional(() => source.GetProcessId(window));

@@ -53,6 +53,12 @@ public static class HostedDesktopNative
         if (!SystemParametersInfo(0x30, 0, out rect, 0)) throw new InvalidOperationException("Work area observation failed.");
         return new int[] { rect.left, rect.top, rect.right, rect.bottom };
     }
+    public static int[] WindowBounds(IntPtr window)
+    {
+        Rect rect;
+        if (!GetWindowRect(window, out rect)) throw new InvalidOperationException("Window geometry unavailable.");
+        return new int[] { rect.left, rect.top, rect.right, rect.bottom };
+    }
     public static bool OwnsPoint(IntPtr window, int x, int y)
     {
         Point point = new Point(); point.x = x; point.y = y;

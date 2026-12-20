@@ -1055,7 +1055,7 @@ namespace CairoDesktop.Testing
         }
         [DllImport("shell32.dll", PreserveSig = false)] private static extern void SHGetPropertyStoreForWindow(IntPtr window, [In, MarshalAs(UnmanagedType.LPStruct)] Guid iid, out PropertyStore store);
         [DllImport("ole32.dll")] private static extern int PropVariantClear(ref Variant value);
-        private static void SetId(IntPtr window, string id)
+        internal static void SetId(IntPtr window, string id)
         {
             SHGetPropertyStoreForWindow(window, typeof(PropertyStore).GUID, out var store);
             var key = new Key { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };

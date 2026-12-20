@@ -93,7 +93,7 @@ namespace CairoDesktop.Testing
             return (string)report["status"] == "passed" ? 0 : 1;
         }
 
-        private sealed class CountingUpdater : IApplicationUpdateService
+        internal sealed class CountingUpdater : IApplicationUpdateService
         {
             public int Requests { get; private set; }
             public bool IsAvailable => false;
@@ -106,7 +106,7 @@ namespace CairoDesktop.Testing
             protected override object Invoke(MethodInfo method, object[] args) => method.Name == "get_CategoryList" ? new CategoryList() : throw new InvalidOperationException("AppGrabber operation refused");
         }
 
-        private sealed class Theme : IThemeService
+        internal sealed class Theme : IThemeService
         {
             public List<string> GetThemes() => new List<string> { "Default" };
             public void SetTheme(string theme) => throw new InvalidOperationException("Theme mutation refused");

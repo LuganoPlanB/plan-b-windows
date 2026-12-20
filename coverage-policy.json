@@ -5,6 +5,8 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/TrayOwnerName.cs",
+    "Cairo Desktop/CairoDesktop.AppGrabber/CatalogApplicationNames.cs",
     "Cairo Desktop/CairoDesktop.AppGrabber/CatalogEditor.cs",
     "Cairo Desktop/CairoDesktop.AppGrabber/CatalogPersistence.cs",
     "Cairo Desktop/CairoDesktop.AppGrabber/LegacyCatalogMetadata.cs",

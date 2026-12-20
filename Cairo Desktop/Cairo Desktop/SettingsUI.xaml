@@ -6,6 +6,7 @@
         xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common"
         xmlns:helpers="clr-namespace:ManagedShell.Common.Helpers;assembly=ManagedShell.Common"
         xmlns:supportingClasses="clr-namespace:CairoDesktop.SupportingClasses"
+        xmlns:tray="clr-namespace:CairoDesktop.MenuBarExtensions;assembly=CairoDesktop.MenuBarExtensions"
         Title="{Binding Path=(l10n:DisplayString.sCairoMenu_CairoSettings)}"
         SizeToContent="WidthAndHeight"
         MaxHeight="600"
@@ -87,7 +88,7 @@
                                     Background="#ff191a1e">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Padding="16,8">
-                                    <ContentPresenter ContentSource="SelectedContent" />
+                                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
                                 </ScrollViewer>
                             </Border>
                         </Grid>
@@ -257,18 +258,21 @@
             <Setter Property="ItemTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <Border Background="Transparent"
-                                ToolTip="{Binding Path=Title}"
+                        <tray:TrayApplicationIcon Background="Transparent"
+                                AutomationProperties.Name="{Binding Path=(tray:TrayApplicationName.Name), RelativeSource={RelativeSource Self}}"
+                                AutomationProperties.HelpText="{Binding Path=(tray:TrayApplicationName.Name), RelativeSource={RelativeSource Self}}"
+                                ToolTip="{Binding Path=(tray:TrayApplicationName.Name), RelativeSource={RelativeSource Self}}"
                                 ToolTipService.Placement="Bottom"
                                 DragOver="icon_DragOver"
                                 Drop="icon_Drop"
                                 PreviewMouseLeftButtonDown="icon_PreviewMouseLeftButtonDown"
                                 PreviewMouseMove="icon_PreviewMouseMove">
                             <Image Source="{Binding Path=Icon, Mode=OneWay}"
+                                   AutomationProperties.Name="{Binding Path=(tray:TrayApplicationName.Name), RelativeSource={RelativeSource AncestorType={x:Type tray:TrayApplicationIcon}}}"
                                    Width="16"
                                    Height="16"
                                    Margin="5" />
-                        </Border>
+                        </tray:TrayApplicationIcon>
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
@@ -497,11 +501,11 @@
                         <StackPanel Orientation="Horizontal">
                             <StackPanel Orientation="Vertical">
                                 <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_MenuBar_CollapsibleIcons)}" />
-                                <ItemsControl x:Name="UnpinnedIcons" DragOver="UnpinnedIcons_DragOver" Drop="UnpinnedIcons_Drop" />
+                                <tray:TrayIconList x:Name="UnpinnedIcons" Style="{StaticResource {x:Type ItemsControl}}" DragOver="UnpinnedIcons_DragOver" Drop="UnpinnedIcons_Drop" />
                             </StackPanel>
                             <StackPanel Orientation="Vertical" Margin="16,0,0,0">
                                 <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_MenuBar_PinnedIcons)}" />
-                                <ItemsControl x:Name="PinnedIcons" DragOver="PinnedIcons_DragOver" Drop="PinnedIcons_Drop" />
+                                <tray:TrayIconList x:Name="PinnedIcons" Style="{StaticResource {x:Type ItemsControl}}" DragOver="PinnedIcons_DragOver" Drop="PinnedIcons_Drop" />
                             </StackPanel>
                         </StackPanel>
                         <TextBlock Width="300"

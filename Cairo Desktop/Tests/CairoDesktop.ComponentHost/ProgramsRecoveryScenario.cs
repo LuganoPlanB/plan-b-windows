@@ -196,7 +196,7 @@ namespace CairoDesktop.Testing
             return (string)report["status"] == "passed" ? 0 : 1;
         }
 
-        private sealed record UiaValue(string Name, string Help, string Id, string Type, bool Enabled, bool Offscreen, bool Focused);
+        internal sealed record UiaValue(string Name, string Help, string Id, string Type, bool Enabled, bool Offscreen, bool Focused);
         private static object Summarize(List<UiaValue> values) => new {
             count = values.Count,
             focused = values.Count(v => v.Focused),
@@ -211,12 +211,21 @@ namespace CairoDesktop.Testing
                 disabled = group.Count(v => !v.Enabled), visible = group.Count(v => !v.Offscreen)
             }).ToArray()
         };
-        private static async Task<List<UiaValue>> Uia(Window host)
+        internal static async Task<List<UiaValue>> Uia(Window host, string automationId = null, bool missingScopeIsEmpty = false)
         {
             IntPtr handle = new WindowInteropHelper(host).Handle;
             return await Task.Run(() => {
                 var result = new List<UiaValue>();
                 var root = AutomationElement.FromHandle(handle);
+                if (automationId != null)
+                {
+                    root = root.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+                    if (root == null)
+                    {
+                        if (missingScopeIsEmpty) return result;
+                        throw new InvalidOperationException("Missing scoped production UIA element");
+                    }
+                }
                 foreach (AutomationElement element in root.FindAll(TreeScope.Subtree, System.Windows.Automation.Condition.TrueCondition))
                 {
                     var value = element.Current;
@@ -227,27 +236,51 @@ namespace CairoDesktop.Testing
             }).WaitAsync(TimeSpan.FromSeconds(15));
         }
 
-        private static object Capture(Window host, FrameworkElement surface, string output, string name, Dictionary<string, string> options)
+        internal static object Capture(Window host, FrameworkElement surface, string output, string name, Dictionary<string, string> options)
         {
             IntPtr handle = new WindowInteropHelper(host).Handle;
             int dpi = (int)HostedDesktopNative.GetDpiForWindow(handle);
             var mode = HostedDesktopNative.Current();
-            Require(dpi == int.Parse(options["expected-dpi"]) && mode.w + "x" + mode.h == options["resolution"], "actual-resolution-and-dpi");
-            Require(HostedDesktopNative.WindowUnoccluded(handle) && HostedDesktopNative.TaskbarUnoccluded(), "unobstructed-synthetic-window");
+            var bounds = HostedDesktopNative.WindowBounds(handle);
+            var work = HostedDesktopNative.WorkArea();
+            bool windowClear = HostedDesktopNative.WindowUnoccluded(handle), taskbarClear = HostedDesktopNative.TaskbarUnoccluded();
+            var metrics = new Dictionary<string, object> { ["dpi"] = dpi, ["expectedDpi"] = int.Parse(options["expected-dpi"]),
+                ["screenWidth"] = mode.w, ["screenHeight"] = mode.h, ["windowBounds"] = bounds, ["workArea"] = work,
+                ["windowUnoccluded"] = windowClear, ["taskbarUnoccluded"] = taskbarClear };
+            Check(dpi == int.Parse(options["expected-dpi"]) && mode.w + "x" + mode.h == options["resolution"], "actual-resolution-and-dpi");
+            Check(windowClear && taskbarClear, "unobstructed-synthetic-window");
             IntPtr awareness = HostedDesktopNative.SetThreadDpiAwarenessContext(new IntPtr(-4));
-            Require(awareness != IntPtr.Zero, "capture-awareness");
+            Check(awareness != IntPtr.Zero, "capture-awareness");
             try
             {
                 Point a = surface.PointToScreen(new Point());
                 Point b = surface.PointToScreen(new Point(surface.ActualWidth, surface.ActualHeight));
                 var region = System.Drawing.Rectangle.FromLTRB((int)Math.Ceiling(a.X), (int)Math.Ceiling(a.Y), (int)Math.Floor(b.X), (int)Math.Floor(b.Y));
-                Require(region.Width > 0 && region.Height > 0 && region.Left >= 0 && region.Top >= 0 && region.Right <= mode.w && region.Bottom <= mode.h, "contained-synthetic-crop");
+                metrics["cropBounds"] = new[] { region.Left, region.Top, region.Right, region.Bottom };
+                Check(region.Width > 0 && region.Height > 0 && region.Left >= 0 && region.Top >= 0 && region.Right <= mode.w && region.Bottom <= mode.h, "contained-synthetic-crop");
                 using var bitmap = new System.Drawing.Bitmap(region.Width, region.Height);
                 using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) graphics.CopyFromScreen(region.Left, region.Top, 0, 0, region.Size);
                 bitmap.Save(Path.Combine(output, name), System.Drawing.Imaging.ImageFormat.Png);
-                return new { path = name, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(output, name)))), dpi, region.X, region.Y, region.Width, region.Height, source = "Direct physical crop of contained unobstructed synthetic Programs menu" };
+                return new { path = name, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(output, name)))), dpi, region.X, region.Y, region.Width, region.Height, source = "Direct physical crop of contained unobstructed synthetic component" };
+            }
+            catch (CaptureFailure) { throw; }
+            catch (Exception error)
+            {
+                metrics["causeType"] = error.GetType().FullName; metrics["causeHresult"] = error.HResult;
+                throw new CaptureFailure("physical-capture", metrics);
             }
             finally { HostedDesktopNative.SetThreadDpiAwarenessContext(awareness); }
+            void Check(bool value, string id)
+            {
+                try { Require(value, id); }
+                catch (InvalidOperationException) { throw new CaptureFailure(id, metrics); }
+            }
+        }
+        internal sealed class CaptureFailure : InvalidOperationException
+        {
+            internal string CheckId { get; }
+            internal Dictionary<string, object> Metrics { get; }
+            internal CaptureFailure(string checkId, Dictionary<string, object> metrics) { CheckId = checkId; Metrics = metrics; }
         }
     }
 }

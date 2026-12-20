@@ -48,11 +48,12 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && options["component"] != "TaskbarNames" && options["component"] != "ProgramsRecovery") || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || (options["component"] == "TaskbarNames" || options["component"] == "ProgramsRecovery")) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
+            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames";
+            if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && !names) || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || names) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
             if (options["component"] == "SettingsUpdates" && options["load-mode"] != "cold") throw new InvalidOperationException("Settings load mode");
-            if ((options["component"] == "TaskbarNames" || options["component"] == "ProgramsRecovery") && options["load-mode"] != "cold") throw new InvalidOperationException("Task names load mode");
+            if (names && options["load-mode"] != "cold") throw new InvalidOperationException("Task names load mode");
             if (!Regex.IsMatch(head, "^[a-fA-F0-9]{40}$") || repo != Env("GITHUB_REPOSITORY")) throw new InvalidOperationException("Reviewed head");
             using var payload = JsonDocument.Parse(File.ReadAllText(Env("GITHUB_EVENT_PATH")));
             var pr = payload.RootElement.GetProperty("pull_request");
@@ -65,7 +66,7 @@ namespace CairoDesktop.Testing
             string actual = git.StandardOutput.ReadToEnd().Trim();
             git.WaitForExit();
             if (git.ExitCode != 0 || actual != head) throw new InvalidOperationException("Pinned checkout");
-            if (options["component"] == "TaskbarNames" || options["component"] == "ProgramsRecovery") VerifyTaskSource(options["reviewed-source-tree"]);
+            if (names) VerifyTaskSource(options["reviewed-source-tree"]);
             string output = Path.GetFullPath(options["output-directory"]);
             string allowed = Path.Combine(Path.GetFullPath(Env("GITHUB_WORKSPACE")), "artifacts", "hosted-desktop") + Path.DirectorySeparatorChar;
             if (!output.StartsWith(allowed, StringComparison.OrdinalIgnoreCase) || Directory.Exists(output) || File.Exists(output)) throw new InvalidOperationException("Fresh output");
@@ -111,7 +112,9 @@ namespace CairoDesktop.Testing
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
             return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) :
                 options["component"] == "TaskbarNames" ? TaskbarNamesScenario.Run(options) :
-                options["component"] == "ProgramsRecovery" ? ProgramsRecoveryScenario.Run(options) : ComponentScenario.Run(options);
+                options["component"] == "ProgramsRecovery" ? ProgramsRecoveryScenario.Run(options) :
+                options["component"] == "LauncherNames" ? LauncherNamesScenario.Run(options) :
+                options["component"] == "TraySettingsNames" ? TraySettingsNamesScenario.Run(options) : ComponentScenario.Run(options);
         }
 
         // Historical comparison binaries predate the development identity.

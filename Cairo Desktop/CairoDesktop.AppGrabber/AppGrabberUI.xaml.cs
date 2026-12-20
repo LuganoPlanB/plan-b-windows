@@ -223,6 +223,7 @@ namespace CairoDesktop.AppGrabber
             }
             AppViewSorter.Sort(installedAppsCollection, "Name");
             AppViewSorter.Sort(programsMenuAppsCollection, "Name");
+            CatalogApplicationNames.Prepare(programsMenuAppsCollection.Concat(installedAppsCollection));
 
             // show content
             bdrLoad.Visibility = Visibility.Collapsed;

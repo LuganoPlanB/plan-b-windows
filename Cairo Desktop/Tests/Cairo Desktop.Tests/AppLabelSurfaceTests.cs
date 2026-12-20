@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.IO;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using CairoDesktop.MenuBarExtensions;
+using ManagedShell.WindowsTray;
+using Xunit;
+
+namespace CairoDesktop.Tests
+{
+    public class AppLabelSurfaceTests
+    {
+        private static bool Unsafe(string text) => Regex.IsMatch(text,
+            @"(?:ToolTip|AutomationProperties\.(?:Name|HelpText))\s*=\s*""\{Binding\s+(?:Path=)?(?:Title|Path|Identifier)(?:\}|[ ,])") ||
+            text.Contains("balloon.NotifyIcon.Title", StringComparison.Ordinal);
+        [Fact]
+        public void GuardRejectsDeliberatelyUnsafeStatusPathAndHelpBindings()
+        {
+            foreach (string value in new[] { "ToolTip=\"{Binding Path=Title}\"", "AutomationProperties.Name=\"{Binding Identifier}\"", "AutomationProperties.HelpText=\"{Binding Path=Path}\"", "balloon.NotifyIcon.Title" }) Assert.True(Unsafe(value));
+            Assert.False(Unsafe("ToolTip=\"{Binding Path=(tray:TrayApplicationName.Name), RelativeSource={RelativeSource Self}}\""));
+        }
+        [Theory]
+        [InlineData("Cairo Desktop/CairoDesktop.MenuBarExtensions/SystemTrayIcon.xaml")]
+        [InlineData("Cairo Desktop/Cairo Desktop/SettingsUI.xaml")]
+        [InlineData("Cairo Desktop/CairoDesktop.MenuBarExtensions/NotificationBalloonTitleConverter.cs")]
+        public void ProductionTraySettingsAndEmptyNotificationHaveNoRawFallback(string path) => Assert.False(Unsafe(Read(path)));
+        [Theory]
+        [InlineData("Cairo.xaml")] [InlineData("White.xaml")] [InlineData("Flat.xaml")]
+        [InlineData("Flat Accent.xaml")] [InlineData("Fade.xaml")] [InlineData("MiniMeow.xaml")]
+        public void BuiltInAlternateTemplatesHaveNoRawApplicationNameBindings(string theme)
+        {
+            string text = Read("Cairo Desktop/Cairo Desktop/Themes/" + theme);
+            Assert.False(Unsafe(text));
+            Assert.DoesNotContain("{Binding Path=Title}", text);
+        }
+        [Fact]
+        public void LauncherPackagedDisplayUsesVerifiedL2EntryPoint()
+        {
+            string text = Read("Cairo Desktop/CairoDesktop.AppGrabber/ApplicationInfo.cs");
+            int start = text.IndexOf("internal static async Task<AppNameInput> ReadDisplayMetadata", StringComparison.Ordinal);
+            int end = text.IndexOf("internal void NotifyDisplayChanged", start, StringComparison.Ordinal);
+            string body = text.Substring(start, end - start);
+            Assert.DoesNotContain("StoreAppHelper", body); Assert.Contains("ReadPackageAsync", body);
+        }
+        [Fact]
+        public void EmptyNotificationIsNeutralAndActualNotificationContentRemainsContent()
+        {
+            var converter = new NotificationBalloonTitleConverter();
+            var balloon = new NotificationBalloon();
+            Assert.Equal("Application", converter.Convert(balloon, typeof(string), null, CultureInfo.InvariantCulture));
+            typeof(NotificationBalloon).GetProperty("Title").SetValue(balloon, "Actual notification\ntitle");
+            Assert.Equal("Actual notification title", converter.Convert(balloon, typeof(string), null, CultureInfo.InvariantCulture));
+            typeof(NotificationBalloon).GetProperty("Info").SetValue(balloon, "Actual notification\rbody");
+            Assert.Equal("Actual notification body", converter.Convert(balloon, typeof(string), null, CultureInfo.InvariantCulture));
+            Assert.Equal("", converter.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
+            Assert.Same(System.Windows.Data.Binding.DoNothing, converter.ConvertBack(null, typeof(object), null, CultureInfo.InvariantCulture));
+        }
+        private static string Read(string relative)
+        {
+            for (var dir = new DirectoryInfo(Environment.CurrentDirectory); dir != null; dir = dir.Parent)
+            {
+                string path = Path.Combine(dir.FullName, relative);
+                if (File.Exists(path)) return File.ReadAllText(path);
+            }
+            throw new FileNotFoundException("Repository source required by app-label regression guard.");
+        }
+    }
+}
