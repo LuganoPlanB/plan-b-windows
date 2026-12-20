@@ -1,5 +1,95 @@
 # Desktop configuration
 
+Open Applications in Settings and choose Discover applications to review current
+names and their sources. Discovery runs only when requested. It reads the existing
+catalog, registered packages and active identities without scanning directories or
+executing applications. Repeating discovery writes no files. The panel reports
+unresolved applications, unavailable sources and inventories that reached the limit.
+It shows neutral numbered captions for duplicate names and the target count for a
+shared key. Private paths, shortcut names, window titles and alias keys stay out of
+the panel and accessibility captions.
+
+Select individual rows, edit proposed names and review the preview. Confirm the
+selected changes before applying them. Shared or ambiguous names require a second
+acknowledgement because an executable basename can affect several applications,
+including packaged applications with different identities. An edit, selection
+change or reset clears the confirmations. Existing manual aliases are proposed
+unchanged. Unselected drafts remain in memory after a successful selected save.
+Undo discards pending edits. Reset selected removes the user override and previews
+the automatic name, including the shipped Code name for Code.exe.
+
+Apply selected preserves supported table syntax, comments, unrelated entries,
+UTF-8 BOM and line endings. It checks the complete configuration and the original
+file revision, writes a flushed temporary file, checks revisions again, then
+replaces the primary file atomically and retains its exact prior bytes in
+`aliases.toml.bak`. Conflicting saves, malformed originals or backups, read-only
+files, nonlocal roots and redirected paths are protected. A no-op accept preserves
+the original bytes and timestamp. Temporary files that predate the operation are
+never overwritten or removed.
+
+Some valid TOML structures cannot be safely patched without changing unrelated
+syntax. Export selected creates a separate `aliases.export.toml` containing the
+merged alias map for manual review and merge. It preserves the original and never
+clobbers an existing export. Exported, saved, applied and reload-rejected states
+have distinct messages. Saved means the disk write completed. Applied additionally
+requires the requested alias snapshot and the same disk revision after reload.
+Another save during reload prevents an Applied acknowledgement. Export does not
+apply names. The transport-neutral editor, discovery inputs and export path are
+shared boundaries for a later CLI consumer.
+
+The optional `aliases.toml` file sits beside `desktop.toml`. The following example changes two names.
+
+```toml
+schema = 1
+[aliases.exe]
+"Code.exe" = "Editor"
+[aliases.aumid]
+"Example.Suite_abc123!Draw" = "Draw"
+```
+
+Quote every application key, including executable dots. Executable leaves match
+without regard to case. Exact AUMIDs remain opaque and case-sensitive. Paths,
+wildcards, empty names, unsafe labels and duplicate normalized keys reject the
+whole candidate with an opaque located diagnostic. Multiple identities may share
+a label. Their grouping and launch targets stay independent of that text.
+User AUMID aliases precede user executable aliases, then shipped aliases and safe
+application metadata. Generic shared hosts never supply executable aliases for
+their child applications. The shipped defaults have one source in the naming policy.
+
+Startup validates aliases with the other configuration files. Reload replaces one
+immutable alias snapshot only after the complete candidate applies successfully.
+Running tasks, Programs, Quick Launch, tray and Settings rows re-resolve cached
+metadata in-process without changing catalog bytes or starting metadata reads.
+Removing a key or the file restores the next eligible naming source. Invalid files
+keep the last good aliases and are never repaired automatically. Discovery and an
+alias editor are separate features. This file does not scan or launch applications.
+
+On-demand application discovery reads existing catalog targets, locally registered
+package identities and the shell's current task identities. It does not enumerate
+folders, start task ingestion, launch applications or change any configuration or
+catalog file. Missing metadata still uses the normal automatic naming policy on
+desktop surfaces without requiring an alias file.
+
+The reusable discovery service returns safe proposed labels, their naming and
+inventory sources, opaque identity tokens, typed alias keys and numeric counts.
+Only the proposed label is presentation text. Identity tokens and alias keys never
+serve as app captions, tooltips or automation names. The pass uses an explicitly
+empty user-alias layer. Existing user and shipped alias keys are skipped after
+combining duplicate identity evidence from all sources.
+Headless callers can supply inventory snapshot callbacks and an explicit known
+alias snapshot to `ApplicationDiscoveryService` without starting desktop DI or
+loading Settings. Omitting that snapshot uses the current application alias layer
+only to identify existing keys. The snapshot never supplies a proposed label.
+
+Different image targets with one executable basename remain separate candidates
+with an explicit shared-key target count. Equal labels and contradictory metadata
+also require selection. A basename alias affects every matching executable and is
+a display hint rather than a unique application identity. Discovery never adopts
+any suggestion automatically. Unresolved identities, failed inventory sources and
+sources truncated at 2,048 entries are reported separately without paths or raw
+exception text. Reads are bounded to eight concurrent metadata requests per call.
+Cancellation rejects late results and waits for admitted reads to settle.
+
 Optional configuration lives in `%APPDATA%/PlanB.Windows/config/desktop.toml`.
 Missing files use existing preferences. Reading never creates, rewrites or repairs
 a file. Syntax errors preserve the original bytes. Saving an approved file
@@ -73,7 +163,7 @@ line/column. Repeated invalid polling does not create repeated alerts. Shutdown
 invalidates pending reads and queued UI edits before preferences are flushed.
 
 Every document requires the case-sensitive root field `schema = 1`, with an
-integer value. `aliases.toml`, `menus.toml`, `keybindings.toml`, `rules.toml` and
+integer value. `menus.toml`, `keybindings.toml`, `rules.toml` and
 `themes/` are reserved in this directory. Reserving a name does not activate its
 consumer. Includes, interpolation, scripts and network sources are unsupported.
 Every present approved file is read and validated before any override applies.

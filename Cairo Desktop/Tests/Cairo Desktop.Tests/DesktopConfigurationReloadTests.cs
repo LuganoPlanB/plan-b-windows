@@ -74,6 +74,36 @@ namespace CairoDesktop.Tests
         }
 
         [Fact]
+        public async Task CompletedReloadStillNeedsQueuedDiagnosticDeliveryAndRecoveryRejectsOldReports()
+        {
+            var clock = new Clock();
+            var invalid = Set("schema=1\ntaskbar.labels=[", "invalid");
+            var current = invalid;
+            var reports = new Queue<Action>();
+            ConfigurationDiagnostic observed = null;
+            using var reload = new DesktopConfigurationReload(_ => Task.FromResult(current), (_, lease) =>
+            {
+                lease.TryPublish(() => null, out var diagnostic);
+                return Task.FromResult(diagnostic);
+            }, (diagnostic, lease) => reports.Enqueue(() => lease.TryPublish(() => { observed = diagnostic; return null; }, out _)), clock.Delay);
+            var work = reload.ReloadAsync();
+            try
+            {
+                await clock.Tick(); await clock.Tick(); await work.WaitAsync(Timeout);
+                Assert.Null(observed); Assert.Single(reports);
+                var invalidReport = reports.Dequeue(); invalidReport();
+                Assert.Equal(invalid.Diagnostic, observed);
+                current = Set(); work = reload.ReloadAsync();
+                invalidReport(); // the superseded report cannot update this generation
+                await clock.Tick(); await clock.Tick(); await work.WaitAsync(Timeout);
+                Assert.Equal(invalid.Diagnostic, observed); Assert.Single(reports);
+                reports.Dequeue()(); Assert.Null(observed);
+                invalidReport(); Assert.Null(observed);
+            }
+            finally { reload.Dispose(); await work.WaitAsync(Timeout); }
+        }
+
+        [Fact]
         public async Task BurstCoalescesBeforeReadingAndNoOpDoesNotRepublish()
         {
             using var rig = new Rig();

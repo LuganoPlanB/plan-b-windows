@@ -116,6 +116,7 @@ namespace CairoDesktop.Infrastructure.Services
                         if (!candidate.Success) return candidate.Diagnostic;
                         applicationFailure = null;
                         var result = owner.Apply(candidate.Overrides);
+                        if (result.Applied) ApplicationAliases.Publish(candidate.Aliases);
                         return result.Applied ? null : SettingsConfiguration.LocateApplyFailure(candidate.Overrides, applicationFailure);
                     }, out failure);
                 }, DispatcherPriority.Background);

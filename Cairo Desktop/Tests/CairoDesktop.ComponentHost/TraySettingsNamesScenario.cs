@@ -337,7 +337,7 @@ namespace CairoDesktop.Testing
             rows = rows.Where(row => row.Type == "ControlType.Custom" || row.Type == "ControlType.List").Take(16)
                 .Select(row => new { safeName = AllowedName(row.Name), row.Type, row.Enabled, row.Offscreen, row.Focused }).ToArray()
         };
-        private static async Task<object> FitSettingsWindow(Window window)
+        internal static async Task<object> FitSettingsWindow(Window window)
         {
             // A tab changes SizeToContent after the original centering. Freeze the
             // measured layout and center the real HWND within physical work bounds.

@@ -95,16 +95,20 @@ namespace CairoDesktop.Common
         private readonly AppNameAliases userAliases;
         private readonly AppNameAliases shippedAliases;
         private readonly string genericLabel;
+        private readonly bool liveAliases;
+        internal long AliasRevision => liveAliases ? ApplicationAliases.Revision : 0;
 
         private static readonly HashSet<string> SharedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "ApplicationFrameHost.exe", "RuntimeBroker.exe", "rundll32.exe", "dllhost.exe", "svchost.exe",
             "wwahost.exe", "msedgewebview2.exe", "dotnet.exe", "java.exe", "javaw.exe", "wscript.exe", "cscript.exe"
         };
+        internal static bool IsSharedHost(string executable) => executable != null && SharedHosts.Contains(executable);
 
         public AppNameResolver(AppNameAliases userAliases = null, string genericLabel = "Application")
             : this(userAliases, ShippedAliases, genericLabel)
         {
+            liveAliases = userAliases == null;
         }
 
         // Explicit immutable tables keep the policy independent of platform/configuration discovery.
@@ -118,6 +122,7 @@ namespace CairoDesktop.Common
         public AppNameResult Resolve(AppNameInput input)
         {
             ArgumentNullException.ThrowIfNull(input);
+            var userAliases = liveAliases ? ApplicationAliases.Current : this.userAliases;
             AppNameText.TryKey(input.ExactAumid, false, out var aumid);
             AppNameText.TryKey(input.ExecutableLeaf, true, out var executable);
             bool host = executable != null && SharedHosts.Contains(executable);

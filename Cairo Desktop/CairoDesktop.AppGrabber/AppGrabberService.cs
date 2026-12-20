@@ -198,6 +198,25 @@ namespace CairoDesktop.AppGrabber
             return storeApps;
         }
 
+        internal static IReadOnlyList<string> RegisteredApplicationIds()
+        {
+            if (!EnvironmentHelper.IsWindows8OrBetter || EnvironmentHelper.IsServerCore) return Array.Empty<string>();
+            lock (storeAppFetchLock)
+            {
+                ManagedShell.UWPInterop.StoreAppHelper.AppList.FetchApps();
+                // Only exact registration identity leaves this adapter. DisplayName,
+                // entry-point text and shortcut discovery never enter suggestions.
+                var ids = new List<string>();
+                foreach (ManagedShell.UWPInterop.StoreApp app in ManagedShell.UWPInterop.StoreAppHelper.AppList)
+                {
+                    if (ids.Count > ApplicationDiscovery.MaximumSourceItems) break;
+                    try { ids.Add(app.AppUserModelId); }
+                    catch { ids.Add(null); } // one stale registration cannot hide other applications
+                }
+                return ids;
+            }
+        }
+
         private List<ApplicationInfo> generateAppList(string directory)
         {
             List<ApplicationInfo> rval = new List<ApplicationInfo>();

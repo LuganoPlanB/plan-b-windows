@@ -48,7 +48,7 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload";
+            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload" or "AliasRefresh" or "AliasEditor";
             if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && !names) || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || names) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
@@ -77,6 +77,7 @@ namespace CairoDesktop.Testing
             foreach (string path in new[] { output, binaries })
                 for (string ancestor = path; !string.IsNullOrEmpty(ancestor); ancestor = Path.GetDirectoryName(ancestor))
                     if ((Directory.Exists(ancestor) || File.Exists(ancestor)) && (File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("Linked path");
+            AliasEditorScenario.GuardRestart(options);
         }
 
         private static void VerifyTaskSource(string expected)
@@ -111,6 +112,8 @@ namespace CairoDesktop.Testing
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
             return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) :
+                options["component"] == "AliasEditor" ? AliasEditorScenario.Run(options) :
+                options["component"] == "AliasRefresh" ? AliasRefreshScenario.Run(options) :
                 options["component"] == "SettingsLiveReload" ? SettingsLiveReloadScenario.Run(options) :
                 options["component"] == "TaskInteractions" ? TaskInteractionsScenario.Run(options) :
                 options["component"] == "TaskbarNames" ? TaskbarNamesScenario.Run(options) :

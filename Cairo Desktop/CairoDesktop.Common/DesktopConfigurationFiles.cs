@@ -57,6 +57,62 @@ namespace CairoDesktop.Common
 
         internal static bool IsLocalDrive(DriveType type) => type is DriveType.Fixed or DriveType.Removable or DriveType.Ram;
 
+        // Explicit editor writes reuse the reader's redirect/local-drive boundary.
+        // Parent handles remain pinned through temporary creation and replacement.
+        internal IDisposable PinRoot(bool create)
+        {
+            var pins = new DirectoryPins();
+            try
+            {
+                string path = Path.GetPathRoot(root);
+                if (!IsLocalDrive(new DriveInfo(path).DriveType)) throw new IOException("Non-local configuration root.");
+                pins.Handles.Add(Open(path, true));
+                foreach (string part in root.Substring(path.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    path = Path.Combine(path, part);
+                    try { pins.Handles.Add(Open(path, true)); }
+                    catch (Win32Exception error) when (create && error.NativeErrorCode is 2 or 3)
+                    { Directory.CreateDirectory(path); pins.Handles.Add(Open(path, true)); }
+                }
+                return pins;
+            }
+            catch { pins.Dispose(); throw; }
+        }
+        internal byte[] ReadAliasBytes(bool backup = false)
+        {
+            try
+            {
+                using var pins = PinRoot(false);
+                using var handle = Open(Path.Combine(root, backup ? "aliases.toml.bak" : "aliases.toml"), false);
+                using var stream = new FileStream(handle, FileAccess.Read);
+                if (stream.Length > DesktopTomlReader.MaximumBytes) throw new IOException("Alias file limit.");
+                var bytes = new byte[DesktopTomlReader.MaximumBytes + 1];
+                int count = 0, read;
+                while (count < bytes.Length && (read = stream.Read(bytes, count, bytes.Length - count)) != 0) count += read;
+                if (count > DesktopTomlReader.MaximumBytes) throw new IOException("Alias file limit.");
+                return bytes.AsSpan(0, count).ToArray();
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3) { return null; }
+        }
+        internal static bool IsAliasTemporaryLeaf(string leaf) => leaf != null && leaf.Length == 45 &&
+            leaf.StartsWith(".aliases-",StringComparison.Ordinal) && leaf.EndsWith(".tmp",StringComparison.Ordinal) && Guid.TryParseExact(leaf.Substring(9,32),"N",out _);
+        internal bool TemporaryMatches(string leaf, byte[] expected)
+        {
+            if (!IsAliasTemporaryLeaf(leaf)) return false;
+            using var pins = PinRoot(false);
+            using var handle = Open(Path.Combine(root,leaf),false);
+            using var stream = new FileStream(handle,FileAccess.Read);
+            if (stream.Length != expected.Length) return false;
+            var actual = new byte[expected.Length];
+            stream.ReadExactly(actual);
+            return actual.AsSpan().SequenceEqual(expected);
+        }
+        private sealed class DirectoryPins : IDisposable
+        {
+            internal readonly List<SafeFileHandle> Handles = new();
+            public void Dispose() { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); Handles.Clear(); }
+        }
+
         internal DesktopConfigurationSet ReadSet() => new(DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
             .ToDictionary(n => n, Read, StringComparer.Ordinal));
 

@@ -34,6 +34,45 @@ namespace CairoDesktop.Common.Localization
         }
 
         public static string sSettings_UpdatesUnavailable => getString();
+        public static string sSettings_Aliases_Tab => getString();
+        public static string sSettings_Aliases_Heading => getString();
+        public static string sSettings_Aliases_Intro => getString();
+        public static string sSettings_Aliases_Discover => getString();
+        public static string sSettings_Aliases_Current => getString();
+        public static string sSettings_Aliases_Proposed => getString();
+        public static string sSettings_Aliases_Preview => getString();
+        public static string sSettings_Aliases_Apply => getString();
+        public static string sSettings_Aliases_Export => getString();
+        public static string sSettings_Aliases_Reset => getString();
+        public static string sSettings_Aliases_Undo => getString();
+        public static string sSettings_Aliases_Confirmation => getString();
+        public static string sSettings_Aliases_SharedConfirmation => getString();
+        public static string sSettings_Aliases_SharedHelp => getString();
+        public static string sSettings_Aliases_ResetHelp => getString();
+        public static string sSettings_Aliases_Ready => getString();
+        public static string sSettings_Aliases_Loading => getString();
+        public static string sSettings_Aliases_Review => getString();
+        public static string sSettings_Aliases_Invalid => getString();
+        public static string sSettings_Aliases_Confirm => getString();
+        public static string sSettings_Aliases_SharedConfirm => getString();
+        public static string sSettings_Aliases_Unsaved => getString();
+        public static string sSettings_Aliases_Protected => getString();
+        public static string sSettings_Aliases_Conflict => getString();
+        public static string sSettings_Aliases_Refused => getString();
+        public static string sSettings_Aliases_ExportRequired => getString();
+        public static string sSettings_Aliases_Exported => getString();
+        public static string sSettings_Aliases_Unchanged => getString();
+        public static string sSettings_Aliases_Saved => getString();
+        public static string sSettings_Aliases_SavedChanged => getString();
+        public static string sSettings_Aliases_Applied => getString();
+        public static string sSettings_Aliases_ReloadRejected => getString();
+        public static string sSettings_Aliases_SourceGeneric => getString();
+        public static string sSettings_Aliases_SourceUser => getString();
+        public static string sSettings_Aliases_SourceBuiltIn => getString();
+        public static string sSettings_Aliases_SourcePackage => getString();
+        public static string sSettings_Aliases_SourceProduct => getString();
+        public static string sSettings_Aliases_SourceMetadata => getString();
+        public static string sSettings_Aliases_SourceExecutable => getString();
         public static string sSettings_ConfigurationRejected => getString();
         public static string sSettings_ConfigurationPending => getString();
         public static string sSettings_PreferenceRejected => getString();
@@ -759,5 +798,8 @@ namespace CairoDesktop.Common.Localization
         public static string sCommand_ToggleCalendar => getString();
 
         public static string sCommand_ToggleSearch => getString();
+        public static string sSettings_Aliases_Unresolved => getString();
+        public static string sSettings_Aliases_Failed => getString();
+        public static string sSettings_Aliases_Truncated => getString();
     }
 }

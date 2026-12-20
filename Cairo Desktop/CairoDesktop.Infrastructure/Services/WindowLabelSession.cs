@@ -15,12 +15,28 @@ namespace CairoDesktop.Infrastructure.Services
         private readonly object gate = new object();
         private long generation, publication;
         private AppNameResult name;
+        private AppNameResult notifiedName;
         private AppNameResult placeholder;
+        private AppNameInput input;
+        private AppNameResolver policy;
+        private long resolvedRevision;
         private WindowMetadataCapture identity;
         private long identityRevision;
-        public ApplicationNameState(AppNameResolver resolver = null) => name = placeholder = (resolver ?? new AppNameResolver()).Resolve(new AppNameInput());
+        public ApplicationNameState(AppNameResolver resolver = null) => notifiedName = name = placeholder = (resolver ?? new AppNameResolver()).Resolve(new AppNameInput());
         public event PropertyChangedEventHandler PropertyChanged;
-        public AppNameResult Name { get { lock (gate) return name; } }
+        public AppNameResult Name { get { lock (gate) return Rendered(); } }
+        private AppNameResult Rendered()
+        {
+            if (input != null && resolvedRevision != policy.AliasRevision)
+            { resolvedRevision = policy.AliasRevision; name = policy.Resolve(input); }
+            return name;
+        }
+        internal void AliasesChanged()
+        {
+            bool changed;
+            lock (gate) { changed = notifiedName != Rendered(); notifiedName = name; }
+            if (changed) PropertyChanged?.Invoke(this, new(nameof(Name)));
+        }
         // Opaque lifetime token: identity metadata never enters a binding or label.
         public long IdentityRevision { get { lock (gate) return identityRevision; } }
         public bool HasIdentity { get { lock (gate) return identity != null; } }
@@ -31,8 +47,9 @@ namespace CairoDesktop.Infrastructure.Services
             bool nameChanged;
             lock (gate)
             {
-                generation++; publication++; nameChanged = name != placeholder; name = placeholder;
+                generation++; publication++; nameChanged = Rendered() != placeholder || notifiedName != placeholder; notifiedName = name = placeholder;
                 identity = null; identityRevision++; handler = PropertyChanged;
+                input = null; policy = null;
             }
             handler?.Invoke(this, new PropertyChangedEventArgs(nameof(IdentityRevision)));
             if (nameChanged) handler?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
@@ -40,16 +57,21 @@ namespace CairoDesktop.Infrastructure.Services
         internal void SetPlaceholder(long expected, AppNameResult value) { lock (gate) if (generation == expected) placeholder = value; }
         internal long Reserve(long expected) { lock (gate) return generation == expected ? ++publication : -1; }
         internal void Cancel(long ticket) { lock (gate) if (publication == ticket) publication++; }
-        internal Action Commit(long expected, long ticket, AppNameResult result, WindowMetadataCapture observedIdentity)
+        internal Action Commit(long expected, long ticket, AppNameResult result, WindowMetadataCapture observedIdentity,
+            AppNameInput nameInput = null, AppNameResolver resolver = null)
         {
             lock (gate)
             {
                 if (generation != expected || publication != ticket) return null;
-                bool nameChanged = name != result;
+                var previous = notifiedName;
+                if (nameInput != null && resolver != null) result = resolver.Resolve(nameInput);
+                bool nameChanged = previous != result;
                 bool identityChanged = identity != observedIdentity;
-                if (!nameChanged && !identityChanged) return null;
-                name = result;
+                notifiedName = name = result;
+                input = nameInput; policy = resolver;
+                resolvedRevision = resolver?.AliasRevision ?? 0;
                 identity = observedIdentity;
+                if (!nameChanged && !identityChanged) return null;
                 if (identityChanged) identityRevision++;
                 var handler = PropertyChanged;
                 return handler == null ? null : () =>
@@ -76,6 +98,7 @@ namespace CairoDesktop.Infrastructure.Services
         private CancellationTokenSource pending;
         private long epoch, view, aliasRevision, ownerGeneration, ticket;
         private bool disposed;
+        private readonly EventHandler aliasesChanged;
 
         internal WindowLabelSession(WindowMetadataService service, ApplicationNameState target, IntPtr window,
             SynchronizationContext dispatcher, AppNameResolver resolver)
@@ -85,6 +108,22 @@ namespace CairoDesktop.Infrastructure.Services
             this.target = new WeakReference<ApplicationNameState>(target); this.window = window;
             ownerGeneration = target.Generation;
             this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher)); this.resolver = resolver;
+            var weak = new WeakReference<WindowLabelSession>(this);
+            EventHandler handler = null;
+            handler = (sender, args) =>
+            {
+                if (weak.TryGetTarget(out var session)) session.AliasesChanged(sender, args);
+                else ApplicationAliases.Changed -= handler;
+            };
+            ApplicationAliases.Changed += aliasesChanged = handler;
+        }
+        private void AliasesChanged(object sender, EventArgs args)
+        {
+            // Alias publication runs on the owning UI thread. Cached input is
+            // resolved lazily from the one snapshot, including during revalidation.
+            // Do not touch request epochs, identities, pending I/O or metadata.
+            if (!disposed && !service.IsStopping && target.TryGetTarget(out var state) && state.Generation == ownerGeneration)
+                state.AliasesChanged();
         }
         public Task RefreshAsync(CultureInfo culture, bool resetPlaceholder = true)
         {
@@ -138,6 +177,8 @@ namespace CairoDesktop.Infrastructure.Services
         private SendOrPostCallback Prepare(long request, long version, long generation, AppNameResult name)
         {
             var observedIdentity = identity;
+            var observedInput = metadata;
+            var observedResolver = resolver;
             if (!target.TryGetTarget(out var state)) return null;
             long reserved = ticket = state.Reserve(generation);
             if (reserved < 0) return null;
@@ -151,7 +192,7 @@ namespace CairoDesktop.Infrastructure.Services
                     if (session.disposed || session.epoch != request || session.view != version || session.service.IsStopping) return;
                     if (!session.target.TryGetTarget(out current)) return;
                 }
-                session.service.Publish(current, generation, reserved, name, observedIdentity);
+                session.service.Publish(current, generation, reserved, name, observedIdentity, observedInput, observedResolver);
             };
         }
         private void Dispatch(SendOrPostCallback post)
@@ -166,6 +207,7 @@ namespace CairoDesktop.Infrastructure.Services
             lock (gate)
             {
                 if (disposed) return; disposed = true; ++epoch; ++view;
+                ApplicationAliases.Changed -= aliasesChanged;
                 pending?.Cancel(); pending?.Dispose(); pending = null; metadata = null; resolver = null;
                 if (target.TryGetTarget(out var state)) state.Cancel(ticket);
             }

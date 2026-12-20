@@ -39,10 +39,11 @@ namespace CairoDesktop.Infrastructure.Services
         internal int CachedCount => cache.Count;
         internal int PendingMetadataWaiters => cache.WaitingCount;
         internal Task WhenIdle { get { lock (gate) return Task.WhenAll(requestIdle.Task, idle.Task, cache.WhenIdle); } }
-        internal void Publish(ApplicationNameState target, long generation, long ticket, AppNameResult name, WindowMetadataCapture identity)
+        internal void Publish(ApplicationNameState target, long generation, long ticket, AppNameResult name, WindowMetadataCapture identity,
+            AppNameInput input = null, AppNameResolver resolver = null)
         {
             Action notify;
-            lock (gate) { if (disposed) return; notify = target.Commit(generation, ticket, name, identity); }
+            lock (gate) { if (disposed) return; notify = target.Commit(generation, ticket, name, identity, input, resolver); }
             notify?.Invoke(); // arbitrary UI subscribers run outside service/session/state locks
         }
 

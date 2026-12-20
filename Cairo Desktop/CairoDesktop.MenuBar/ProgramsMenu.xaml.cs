@@ -176,18 +176,45 @@ namespace CairoDesktop.MenuBar
 
         private void RunSearch(string query)
         {
-            _searchResults.Clear();
-
             if (Catalog is null)
             {
+                _searchResults.Clear();
                 return;
             }
 
             var matches = CatalogApplicationNames.Search(SearchApplications(), query, MAX_SEARCH_RESULTS);
-
-            foreach (ApplicationInfo app in matches)
+            var focused = (Keyboard.FocusedElement as FrameworkElement)?.DataContext as ApplicationInfo;
+            bool hadFocus = focused != null && searchResultsList.IsKeyboardFocusWithin;
+            // Reconcile by action reference. Alias text and changed sort order
+            // cannot select a different launch profile or destroy unchanged rows.
+            for (int i = _searchResults.Count - 1; i >= 0; i--)
+                if (!matches.Any(app => ReferenceEquals(app, _searchResults[i]))) _searchResults.RemoveAt(i);
+            for (int i = 0; i < matches.Count; i++)
             {
-                _searchResults.Add(app);
+                int previous = -1;
+                for (int j = 0; j < _searchResults.Count; j++)
+                    if (ReferenceEquals(_searchResults[j], matches[i])) { previous = j; break; }
+                if (previous < 0) _searchResults.Insert(i, matches[i]);
+                else if (previous != i) _searchResults.Move(previous, i);
+            }
+            if (hadFocus)
+            {
+                searchResultsList.UpdateLayout();
+                if (matches.Any(app => ReferenceEquals(app, focused)))
+                {
+                    int index = Enumerable.Range(0, _searchResults.Count).First(i => ReferenceEquals(_searchResults[i], focused));
+                    var container = searchResultsList.ItemContainerGenerator.ContainerFromIndex(index) as DependencyObject;
+                    FindRow(container)?.Focus();
+                }
+                else txtProgramsSearch.Focus();
+            }
+            static MenuItem FindRow(DependencyObject node)
+            {
+                if (node is MenuItem row) return row;
+                if (node == null) return null;
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    if (FindRow(System.Windows.Media.VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+                return null;
             }
         }
 
