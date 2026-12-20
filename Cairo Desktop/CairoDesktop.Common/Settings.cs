@@ -13,6 +13,11 @@ namespace CairoDesktop.Common
     public class Settings : INotifyPropertyChanged
     {
         private static Settings instance;
+        private SettingsConfiguration _configuration;
+        private bool _configurationWrite;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public SettingsConfiguration Configuration => _configuration;
 
         public static Settings Instance
         {
@@ -21,6 +26,8 @@ namespace CairoDesktop.Common
                 if (instance == null)
                 {
                     instance = _settingsFile.Settings;
+                    _ = new SettingsConfiguration(instance, _settingsFile.LoadedProperties,
+                        preferences => _settingsFile.Settings = preferences);
                     _isInitializing = false;
                 }
 
@@ -46,6 +53,11 @@ namespace CairoDesktop.Common
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (_configuration != null)
+            {
+                _configuration.PreferenceChanged(e.PropertyName);
+                return;
+            }
             if (_isInitializing || !ReferenceEquals(this, instance))
             {
                 return;
@@ -60,6 +72,12 @@ namespace CairoDesktop.Common
         }
 
         protected void Set<T>(ref T field, T value, [CallerMemberName] string propertyName = "")
+        {
+            if (RouteConfigurationEdit(propertyName, value)) return;
+            SetCore(ref field, value, propertyName);
+        }
+
+        private void SetCore<T>(ref T field, T value, string propertyName)
         {
             if (field?.Equals(value) != true)
             {
@@ -77,9 +95,56 @@ namespace CairoDesktop.Common
                     return;
                 }
 
+                if (RouteConfigurationEdit(propertyName, value)) return;
+
                 field = value;
                 OnPropertyChanged(propertyName);
             }
+        }
+
+        private bool RouteConfigurationEdit(string propertyName, object value)
+        {
+            if (_configurationWrite) { _configurationWrite = false; return false; }
+            return _configuration?.RouteEdit(propertyName, value) == true;
+        }
+
+        internal void AttachConfiguration(SettingsConfiguration configuration)
+        {
+            if (_configuration != null && configuration != null)
+                throw new InvalidOperationException("Settings already have a configuration owner.");
+            _configuration = configuration;
+        }
+
+        internal void ApplyConfigurationValue(string propertyName, object value)
+        {
+            _configurationWrite = true;
+            try { typeof(Settings).GetProperty(propertyName).SetValue(this, value); }
+            finally { _configurationWrite = false; }
+        }
+
+        internal void NotifyConfigurationRejected(string propertyName) => OnPropertyChanged(propertyName);
+
+        internal Settings CopyPreferences()
+        {
+            // Copy stored fields without replaying interdependent setters or
+            // serializing an unsavable edit before SettingsFile can reject it.
+            var copy = (Settings)MemberwiseClone();
+            copy._configuration = null;
+            copy._configurationWrite = false;
+            copy.PropertyChanged = null;
+            copy.PropertyChanged += copy.Settings_PropertyChanged;
+            copy._desktopOverlayHotKey = (string[])_desktopOverlayHotKey?.Clone();
+            copy._cairoMenuHotKey = (string[])_cairoMenuHotKey?.Clone();
+            copy._pinnedNotifyIcons = (string[])_pinnedNotifyIcons?.Clone();
+            return copy;
+        }
+
+        internal void SetBarPreferences(BarSettings bars)
+        {
+            _menuBarEdge = bars.MenuEdge;
+            _TaskbarEdge = bars.TaskbarEdge;
+            _taskbarMode = bars.TaskbarMode.Raw;
+            _enableMenuBarAutoHide = bars.MenuAutoHide;
         }
 
         #region Public properties
@@ -239,44 +304,14 @@ namespace CairoDesktop.Common
         public int TaskbarMode
         {
             get => _taskbarMode;
-            set
-            {
-                if (_taskbarMode != value)
-                {
-                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, value, MenuBarEdge, TaskbarEdge))
-                    {
-                        // We cannot have multiple auto-hide bars on the same screen edge
-                        EnableMenuBarAutoHide = false;
-                    }
-
-                    Set(ref _taskbarMode, value);
-                }
-            }
+            set => ApplyBarChange(BarSetting.TaskbarMode, value);
         }
 
         private AppBarEdge _TaskbarEdge = AppBarEdge.Bottom;
         public AppBarEdge TaskbarEdge
         {
             get => _TaskbarEdge;
-            set
-            {
-                if (_TaskbarEdge != value)
-                {
-                    if (value == AppBarEdge.Left || value == AppBarEdge.Right)
-                    {
-                        // Vertical orientation is not supported
-                        return;
-                    }
-
-                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, TaskbarMode, MenuBarEdge, value))
-                    {
-                        // We cannot have multiple auto-hide bars on the same screen edge
-                        EnableMenuBarAutoHide = false;
-                    }
-
-                    SetEnum(ref _TaskbarEdge, value);
-                }
-            }
+            set => ApplyBarChange(BarSetting.TaskbarEdge, (int)value);
         }
 
         private IconSize _taskbarIconSize = IconSize.Medium;
@@ -485,45 +520,50 @@ namespace CairoDesktop.Common
         }
 
         private bool _enableMenuBarAutoHide;
+        // Write the edge before enabling auto-hide, so a valid Bottom menu and
+        // Top taskbar survives reload. Legacy input still follows its own order.
+        [System.Text.Json.Serialization.JsonPropertyOrder(1)]
         public bool EnableMenuBarAutoHide
         {
             get => _enableMenuBarAutoHide;
-            set
-            {
-                if (_enableMenuBarAutoHide != value)
-                {
-                    if (BarPlacement.AutoHideConflict(value, TaskbarMode, MenuBarEdge, TaskbarEdge))
-                    {
-                        // We cannot have multiple auto-hide bars on the same screen edge
-                        TaskbarEdge = MenuBarEdge == AppBarEdge.Top ? AppBarEdge.Bottom : AppBarEdge.Top;
-                    }
-
-                    Set(ref _enableMenuBarAutoHide, value);
-                }
-            }
+            set => ApplyBarChange(BarSetting.MenuAutoHide, value ? 1 : 0);
         }
 
         private AppBarEdge _menuBarEdge = AppBarEdge.Top;
         public AppBarEdge MenuBarEdge
         {
             get => _menuBarEdge;
-            set
+            set => ApplyBarChange(BarSetting.MenuEdge, (int)value);
+        }
+
+        private void ApplyBarChange(BarSetting setting, int value)
+        {
+            string propertyName = setting switch
             {
-                if (_menuBarEdge != value)
+                BarSetting.MenuAutoHide => nameof(EnableMenuBarAutoHide),
+                BarSetting.MenuEdge => nameof(MenuBarEdge),
+                BarSetting.TaskbarMode => nameof(TaskbarMode),
+                _ => nameof(TaskbarEdge)
+            };
+            object requested = setting == BarSetting.MenuAutoHide ? (object)(value == 1)
+                : setting == BarSetting.TaskbarMode ? value : (AppBarEdge)value;
+            if (RouteConfigurationEdit(propertyName, requested)) return;
+            foreach (var change in BarSettingsPolicy.Change(BarSettings.Capture(this), setting, value))
+            {
+                switch (change.Setting)
                 {
-                    if (value == AppBarEdge.Left || value == AppBarEdge.Right)
-                    {
-                        // Vertical orientation is not supported
-                        return;
-                    }
-
-                    if (BarPlacement.AutoHideConflict(EnableMenuBarAutoHide, TaskbarMode, value, TaskbarEdge))
-                    {
-                        // We cannot have multiple auto-hide bars on the same screen edge
-                        EnableMenuBarAutoHide = false;
-                    }
-
-                    SetEnum(ref _menuBarEdge, value);
+                    case BarSetting.MenuAutoHide:
+                        SetCore(ref _enableMenuBarAutoHide, change.Value == 1, nameof(EnableMenuBarAutoHide));
+                        break;
+                    case BarSetting.MenuEdge:
+                        SetCore(ref _menuBarEdge, (AppBarEdge)change.Value, nameof(MenuBarEdge));
+                        break;
+                    case BarSetting.TaskbarMode:
+                        SetCore(ref _taskbarMode, change.Value, nameof(TaskbarMode));
+                        break;
+                    case BarSetting.TaskbarEdge:
+                        SetCore(ref _TaskbarEdge, (AppBarEdge)change.Value, nameof(TaskbarEdge));
+                        break;
                 }
             }
         }

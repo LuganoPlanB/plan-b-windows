@@ -5,6 +5,10 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/Cairo Desktop/SupportingClasses/SettingsControlOwnership.cs",
+    "Cairo Desktop/CairoDesktop.Common/SettingsConfiguration.cs",
+    "Cairo Desktop/CairoDesktop.Common/FeatureSettings.cs",
+    "Cairo Desktop/CairoDesktop.Common/BarSettingsPolicy.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/SupportingClasses/TaskInputSession.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/SupportingClasses/TaskInputPolicy.cs",
     "Cairo Desktop/Cairo Desktop/Commands/ShutDownCommand.cs",
