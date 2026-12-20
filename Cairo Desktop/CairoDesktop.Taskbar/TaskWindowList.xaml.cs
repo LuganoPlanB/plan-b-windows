@@ -17,6 +17,8 @@ namespace CairoDesktop.Taskbar
         public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(nameof(Settings), typeof(Settings), typeof(TaskWindowList), new PropertyMetadata(null, Changed));
         public static readonly DependencyProperty CategoriesProperty = DependencyProperty.Register(nameof(Categories), typeof(TaskCategoryNames), typeof(TaskWindowList), new PropertyMetadata(null, Changed));
         public static readonly DependencyProperty ParentTaskbarProperty = DependencyProperty.Register(nameof(ParentTaskbar), typeof(Taskbar), typeof(TaskWindowList));
+        public static readonly DependencyProperty ContextProperty = DependencyProperty.Register(nameof(Context), typeof(TaskWidgetContext), typeof(TaskWindowList));
+        public TaskWidgetContext Context { get => (TaskWidgetContext)GetValue(ContextProperty) ?? ParentTaskbar?.WidgetContext; set => SetValue(ContextProperty, value); }
         public static readonly DependencyProperty PopupModeProperty = DependencyProperty.Register(nameof(PopupMode), typeof(bool), typeof(TaskWindowList), new PropertyMetadata(false, Changed));
         public static readonly DependencyProperty ButtonWidthProperty = DependencyProperty.Register(nameof(ButtonWidth), typeof(double), typeof(TaskWindowList), new PropertyMetadata(double.NaN));
         public TaskDisplayNames Names { get => (TaskDisplayNames)GetValue(NamesProperty); set => SetValue(NamesProperty, value); }

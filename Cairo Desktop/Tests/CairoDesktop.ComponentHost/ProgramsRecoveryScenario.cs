@@ -62,7 +62,7 @@ namespace CairoDesktop.Testing
                 service = new AppGrabberService(path);
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
                 var area = SystemParameters.WorkArea;
-                var programs = new ProgramsMenu { AppGrabber = service, Width = 540 };
+                var programs = new ProgramsMenu { AppGrabber = service, ViewSettings = settings, Width = 540 };
                 var surface = new Border { Background = (Brush)application.Resources["MenuBackgroundGradient"], Padding = new Thickness(12), Child = programs };
                 host = new Window { Title = "Programs menu recovery", ShowInTaskbar = false, WindowStyle = WindowStyle.None,
                     ResizeMode = ResizeMode.NoResize, Left = area.Left + 20, Top = area.Top + 20,
@@ -165,7 +165,7 @@ namespace CairoDesktop.Testing
                         service = new AppGrabberService(path);
                         Require(service.CategoryList.Count(c => c.Name == "Retried") == 1, "restart-exactly-one-new-category");
                         Require(service.CategoryList.GetCategory("Imported")[0].Target == "Z:\\synthetic.exe --action", "restart-preserves-target-and-arguments");
-                        surface.Child = new ProgramsMenu { AppGrabber = service, Width = 540 };
+                        surface.Child = new ProgramsMenu { AppGrabber = service, ViewSettings = settings, Width = 540 };
                         await ComponentScenario.Present(host);
                         var restarted = await Uia(host);
                         Require(restarted.Any(v => v.Name == "Retried"), "restarted-programs-real-uia");

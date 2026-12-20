@@ -8,6 +8,59 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`TaskWidgetTests` covers the task widget registry, explicit host eligibility,
+per-monitor instances, stable remounts, popup binding retention, separate running
+and popup sources, context revocation and per-window geometry ownership. Partial
+overlap during replacement must still report the queried window; removing an old
+presentation transfers ownership without losing another member's rectangle.
+The context, runtime and geometry registry retain the 80% line floor. Include
+`BarBehaviorTests`, task input/session, task group, safe name binding and preview
+session tests with the existing widget regressions.
+
+The guarded `-TaskWidgets` hosted mode uses a real native Taskbar/AppBar owner
+with an explicitly synthetic inventory and counted catalog/system actions. It
+exercises grouping, native caption switching, minimized bounds, distinct filtered
+and unfiltered sources, actual drag handlers, deferred popup reloads, twelve live
+reloads, popup detach/remount and native owner recreation. Counts include both
+geometry leases and native GetButtonRect subscriptions. Simulation covers screen
+modes/orphan policy; physical monitor transitions remain outside this fixture.
+Retain `TaskWidgets-after-cold-{1366x768,1920x1080}.json`,
+`task-widgets-{Low,High}.{png,uia.json}`, corresponding `-popup.png` crops and
+`-closed.uia.json` records, and the same files for `task-widgets-reloaded-{Low,High}`.
+The bar is captured with the popup's native window hidden; native keyboard input
+then opens the popup for its separate capture and scoped focus assertion. Both
+states retain privacy-checked UIA. Physical ownership and obstruction rejection
+are checked for each crop before and after native owner recreation. Low/Create and High/Verify
+use the unchanged approved PR, source-tree, fresh guest and display guards.
+
+`NavigationWidgetTests` covers per-surface context revocation, shared catalog data,
+independent WPF parents, default root order, retained disabled state, parent
+rejection and stacks filling the remaining bar area under constrained width.
+Run with `MenuRendererTests`, `MenuBarWidgetTests` and `WidgetHostTests` on Windows
+AMD64. `NavigationContext.cs` retains the 80% line floor. Navigation views consume
+catalog, commands, settings, popup geometry and opening operations through that
+context; they do not depend on a concrete native bar window.
+
+Use the guarded `HostedDesktop.ps1 -NavigationWidgets` candidate mode with the
+same explicit review, source-tree and fresh hosted guest arguments described
+below. Low/Create and High/Verify retain all existing guards and display checks.
+The production menu renderer and widget host run on two synthetic presentations
+sharing one synthetic catalog. The fixture checks independent parents, source
+visibility, constrained width, keyboard focus, UIA privacy positive controls and
+closing one presentation while the other popup remains usable. It retains
+the shipped localized headings: en_US has no declared Programs/Places mnemonic.
+Keyboard checks focus the real Programs root, send native Enter, wait for the
+loaded popup and native input readiness, then send Tab inside the search control.
+Bounded failures retain the exact check, root flags, safe focus role, header
+access-key codes and native readiness reason; they contain no app or window text.
+The fixture retains
+`NavigationWidgets-after-cold-{1366x768,1920x1080}.json`,
+`navigation-widgets-{Low,High}.{png,uia.json}` and
+`navigation-widgets-secondary-{Low,High}.{png,uia.json}` plus corresponding
+`navigation-widgets-{Low,High}-popup.png` and secondary popup crops. Inspect both scales for
+order, focus, localized text, disabled Places and clipping. These synthetic
+presentations do not establish physical multi-monitor or docking behavior.
+
 `WidgetHostTests` exercises production widget descriptors and the session-wide
 host policy with fake bar adapters. Cases cover control-free preflight, typed
 settings/defaults, duplicate IDs, required services, location and singleton

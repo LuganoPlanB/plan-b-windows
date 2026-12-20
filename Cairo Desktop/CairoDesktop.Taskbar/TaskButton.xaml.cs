@@ -26,6 +26,10 @@ namespace CairoDesktop.Taskbar
         public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(nameof(Settings), typeof(Settings), typeof(TaskButton),
             new PropertyMetadata(null, SettingsChanged));
         public Settings Settings { get => (Settings)GetValue(SettingsProperty); set => SetValue(SettingsProperty, value); }
+        public static readonly DependencyProperty ContextProperty = DependencyProperty.Register(nameof(Context), typeof(TaskWidgetContext), typeof(TaskButton), new PropertyMetadata(null, ParentTaskbarChanged));
+        public TaskWidgetContext Context { get => (TaskWidgetContext)GetValue(ContextProperty) ?? ParentTaskbar?.WidgetContext; set => SetValue(ContextProperty, value); }
+        private TaskWidgetContext attachedContext;
+        private readonly List<IDisposable> geometryLeases = new();
 
         public bool ListMode
         {
@@ -64,7 +68,7 @@ namespace CairoDesktop.Taskbar
         {
             if (sender is TaskButton button)
             {
-                if (button.ParentTaskbar != null) TaskNameBinding.SetOwner(button, button.ParentTaskbar.TaskNames);
+                if (button.Context != null) TaskNameBinding.SetOwner(button, button.Context.Names);
                 else button.ClearValue(TaskNameBinding.OwnerProperty);
                 if (button.IsLoaded) { button.Detach(); button.Attach(); }
             }
@@ -112,7 +116,7 @@ namespace CairoDesktop.Taskbar
             return _input?.Dispatch(new TaskInputState
             {
                 Gesture = gesture, Surface = TaskInputSurface.Task, Available = _attached && IsEnabled,
-                HasWindow = window != null, GroupCount = WindowGroup?.Count ?? 0,
+                HasWindow = window != null && Context?.IsActive != false, GroupCount = WindowGroup?.Count ?? 0,
                 IsActive = window?.State == ApplicationWindow.WindowState.Active, CanMinimize = window?.CanMinimize == true,
                 IsUwp = window?.IsUWP == true, ListMode = ListMode, PreviewsEnabled = _settings?.EnableTaskbarThumbnails == true,
                 MiddleClickMode = _settings?.TaskbarMiddleClick ?? 0,
@@ -127,8 +131,8 @@ namespace CairoDesktop.Taskbar
             var window = (ApplicationWindow)target;
             if (action == TaskInputAction.PinWindow)
             {
-                if (ParentTaskbar?._appGrabber.QuickLaunchManager.GetQuickLaunchApplicationInfo(window) == null)
-                    ParentTaskbar?._appGrabber.QuickLaunchManager.AddToQuickLaunch(window.IsUWP, window.IsUWP ? window.AppUserModelID : window.WinFileName);
+                if (Context?.Catalog.QuickLaunchManager.GetQuickLaunchApplicationInfo(window) == null)
+                    Context?.Catalog.QuickLaunchManager.AddToQuickLaunch(window.IsUWP, window.IsUWP ? window.AppUserModelID : window.WinFileName);
             }
             else TaskInputNative.Invoke(action, window);
         }
@@ -151,7 +155,7 @@ namespace CairoDesktop.Taskbar
 
         public void SetParentPopupOpen(bool isPopupOpen)
         {
-            if (!ListMode && ParentTaskbar != null) ParentTaskbar.IsPopupOpen = isPopupOpen;
+            if (!ListMode) Context?.SetPopup(isPopupOpen);
         }
 
         private void closeWindows()
@@ -172,7 +176,7 @@ namespace CairoDesktop.Taskbar
 
             DoubleAnimation animation = new DoubleAnimation();
             animation.From = 0;
-            animation.To = ParentTaskbar?.ButtonWidth ?? ActualWidth;
+            animation.To = Context?.ButtonWidth() ?? ActualWidth;
             animation.Duration = new Duration(TimeSpan.FromMilliseconds(250));
             animation.FillBehavior = FillBehavior.Stop;
             animation.EasingFunction = ease;
@@ -191,9 +195,12 @@ namespace CairoDesktop.Taskbar
         private void Attach()
         {
             if (_attached) return;
-            _settings = Settings ?? ParentTaskbar?.TaskbarSettings;
+            _settings = Settings ?? Context?.Settings;
             if (_settings == null) return;
+            if (Context?.IsActive == false) return;
             _attached = true;
+            attachedContext = Context;
+            if (attachedContext != null) attachedContext.Revoked += ContextRevoked;
             _input = new TaskInputSession(() => WindowGroup?.OfType<ApplicationWindow>().Select(window => new TaskInputTarget(window, window.Handle.ToInt64(), Identity: _previewNames?.GetName(window)?.IdentityRevision ?? 0)).ToArray(),
                 () => _attached && IsLoaded && IsEnabled, InvokeInput, ApplyInputPopup);
             btn.PreviewMouseDown += InputMouseDown;
@@ -253,7 +260,15 @@ namespace CairoDesktop.Taskbar
         }
 
         private void PreviewMembershipChanged(object sender, NotifyCollectionChangedEventArgs args)
-        { _input?.MembershipChanged(); ++_previewGeneration; thumbTimer?.Stop(); PreviewChanged(sender, null); }
+        { _input?.MembershipChanged(); RebindGeometry(); ++_previewGeneration; thumbTimer?.Stop(); PreviewChanged(sender, null); }
+        private void ContextRevoked(object sender, EventArgs args) => Detach();
+        private void RebindGeometry()
+        {
+            foreach (var lease in geometryLeases) lease.Dispose(); geometryLeases.Clear();
+            if (attachedContext == null || ListMode || WindowGroup == null) return;
+            foreach (var target in WindowGroup)
+                geometryLeases.Add(attachedContext.Geometry.Track(target, this, () => _attached && IsLoaded && IsVisible && attachedContext?.ReportsBounds == true));
+        }
 
         private void InputEnabledChanged(object sender, DependencyPropertyChangedEventArgs args) => _input?.Invalidate();
 
@@ -264,16 +279,17 @@ namespace CairoDesktop.Taskbar
                 taskGroup = group;
                 taskGroup.Activate();
                 WindowGroup = taskGroup.Windows;
-                taskGroup.GetButtonRect += Data_GetButtonRect;
+                if (!ListMode) taskGroup.GetWindowButtonRect += Data_GetWindowButtonRect;
                 taskGroup.PropertyChanged += Data_PropertyChanged;
             }
             else if (DataContext is ApplicationWindow window)
             {
                 WindowGroup = new ReadOnlyObservableCollection<object>(new ObservableCollection<object>() { window });
-                window.GetButtonRect += Data_GetButtonRect;
+                if (!ListMode) window.GetButtonRect += Data_GetButtonRect;
                 window.PropertyChanged += Data_PropertyChanged;
             }
             if (WindowGroup != null) ((INotifyCollectionChanged)WindowGroup).CollectionChanged += PreviewMembershipChanged;
+            RebindGeometry();
 
         }
 
@@ -284,6 +300,7 @@ namespace CairoDesktop.Taskbar
         {
             if (!_attached) return;
             _attached = false;
+            if (attachedContext != null) attachedContext.Revoked -= ContextRevoked;
             _input?.Dispose(); _input = null;
             _pointerTicket = _hoverTicket = _dragTicket = null;
             btn.PreviewMouseDown -= InputMouseDown;
@@ -295,6 +312,7 @@ namespace CairoDesktop.Taskbar
             DetachPreviewOwner();
             closeThumb(true);
             UnbindTaskData();
+            attachedContext = null;
             if (_settings != null) _settings.PropertyChanged -= Instance_PropertyChanged;
             _settings = null;
             if (dragTimer != null) { dragTimer.Stop(); dragTimer.Tick -= dragTimer_Tick; dragTimer = null; }
@@ -305,10 +323,11 @@ namespace CairoDesktop.Taskbar
 
         private void UnbindTaskData()
         {
+            foreach (var lease in geometryLeases) lease.Dispose(); geometryLeases.Clear();
             if (WindowGroup != null) ((INotifyCollectionChanged)WindowGroup).CollectionChanged -= PreviewMembershipChanged;
             if (taskGroup != null)
             {
-                taskGroup.GetButtonRect -= Data_GetButtonRect;
+                taskGroup.GetWindowButtonRect -= Data_GetWindowButtonRect;
                 taskGroup.PropertyChanged -= Data_PropertyChanged;
                 taskGroup.Dispose();
                 taskGroup = null;
@@ -351,8 +370,11 @@ namespace CairoDesktop.Taskbar
         }
 
         private void Data_GetButtonRect(ref NativeMethods.ShortRect rect)
+            => Data_GetWindowButtonRect(getWindow(), ref rect);
+        private void Data_GetWindowButtonRect(ApplicationWindow window, ref NativeMethods.ShortRect rect)
         {
-            if (ParentTaskbar == null || _settings == null || !TaskbarFilter.ReportsButtonBounds(ParentTaskbar.Screen.Primary, _settings.TaskbarMultiMonMode))
+            if (ListMode || attachedContext?.ReportsBounds != true || WindowGroup == null ||
+                !attachedContext.Geometry.IsOwner(window, this))
             {
                 // If there are multiple instances of a button, use the button on the primary display only
                 return;
@@ -476,7 +498,7 @@ namespace CairoDesktop.Taskbar
             _menuTicket = _input?.Capture();
             ApplicationWindow window = getWindow();
 
-            if (window == null || ParentTaskbar == null)
+            if (window == null || Context?.IsActive != true)
             {
                 return;
             }
@@ -487,7 +509,7 @@ namespace CairoDesktop.Taskbar
             int ws = window.WindowStyles;
 
             // show pin option if this app is not yet in quick launch
-            if (ParentTaskbar._appGrabber.QuickLaunchManager.GetQuickLaunchApplicationInfo(window) == null)
+            if (Context.Catalog.QuickLaunchManager.GetQuickLaunchApplicationInfo(window) == null)
             {
                 pinVisibility = Visibility.Visible;
             }
@@ -662,7 +684,7 @@ namespace CairoDesktop.Taskbar
             if (_settings != null && !ListMode && ThumbWindow == null && (_settings.EnableTaskbarThumbnails || _isGroup))
             {
                 ThumbWindow = new TaskThumbWindow(this);
-                ThumbWindow.Owner = ParentTaskbar ?? Window.GetWindow(this);
+                ThumbWindow.Owner = Context?.Owner ?? Window.GetWindow(this);
                 ThumbWindow.Show();
             }
         }

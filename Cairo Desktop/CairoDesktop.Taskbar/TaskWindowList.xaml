@@ -67,6 +67,7 @@
                                         <ContentControl Style="{StaticResource TaskbarGroup}">
                                             <Border BorderThickness="0" Margin="0,0,-1,0">
                                                 <self:TaskButton DataContext="{Binding Converter={StaticResource groupConverter}}"
+                                                    Context="{Binding Context, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                                     ParentTaskbar="{Binding ParentTaskbar, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                                     Settings="{Binding Settings, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                                     Width="{Binding ButtonWidth, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}" />
@@ -107,7 +108,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListViewItem">
                         <Border BorderThickness="0" Margin="0,0,-1,0" BorderBrush="Transparent">
-                            <self:TaskButton ParentTaskbar="{Binding ParentTaskbar, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
+                            <self:TaskButton Context="{Binding Context, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
+                                                    ParentTaskbar="{Binding ParentTaskbar, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                 Settings="{Binding Settings, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                 Width="{Binding ButtonWidth, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}" />
                             <Border.Style>
@@ -129,7 +131,8 @@
                             <ControlTemplate TargetType="ListViewItem">
                                 <Border BorderThickness="0" BorderBrush="Transparent">
                                     <self:TaskButton ListMode="True"
-                                        ParentTaskbar="{Binding ParentTaskbar, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
+                                        Context="{Binding Context, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
+                                                    ParentTaskbar="{Binding ParentTaskbar, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}"
                                         Settings="{Binding Settings, RelativeSource={RelativeSource AncestorType={x:Type self:TaskWindowList}}}">
                                         <self:TaskButton.Style>
                                             <Style TargetType="self:TaskButton">

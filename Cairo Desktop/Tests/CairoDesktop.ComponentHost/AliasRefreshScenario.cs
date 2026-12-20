@@ -107,7 +107,7 @@ namespace CairoDesktop.Testing
                     AutomationProperties.SetAutomationId((Button)pin.FindName("btn"), "alias-pin-" + pins.Children.Count);
                 }
                 panel.Children.Add(pins);
-                var programs = new ProgramsMenu { AppGrabber = proxyCatalog, Width = 540 }; panel.Children.Add(programs);
+                var programs = new ProgramsMenu { AppGrabber = proxyCatalog, ViewSettings = settings, Width = 540 }; panel.Children.Add(programs);
                 AutomationProperties.SetAutomationId((DependencyObject)programs.FindName("categorizedProgramsList"), "alias-programs");
                 var icon = new NotifyIcon(shell.ShellManager.NotificationArea, ((ApplicationWindow)members[0]).Handle) {
                     UID = 1, GUID = Guid.NewGuid(), Title = "Budget-private-2026.xlsx", Path = @"C:\Private\Docs\untrusted.exe", Icon = image };

@@ -40,12 +40,9 @@
                 <MenuItem Header="{Binding Path=(l10n:DisplayString.sProgramsMenu)}"
                           Name="ProgramsMenu"
                           AllowDrop="True"
-                          Drop="ProgramsMenu_Drop"
-                          DragOver="ProgramsMenu_DragOver"
                           ItemContainerStyle="{StaticResource CairoMenuItemContainerStyle}"
                           TextBlock.FontWeight="SemiBold"
-                          StaysOpenOnClick="True"
-                          SubmenuOpened="ProgramsMenu_SubmenuOpened">
+                          StaysOpenOnClick="True">
                     <MenuItem StaysOpenOnClick="True">
                         <MenuItem.Header>
                             <control:ProgramsMenu x:Name="programsMenuControl" />
@@ -54,7 +51,6 @@
                 </MenuItem>
 				<MenuItem Header="{Binding Path=(l10n:DisplayString.sPlacesMenu)}"
 						  Name="PlacesMenu"
-						  SubmenuOpened="PlacesMenu_Opened"
                           TextBlock.FontWeight="SemiBold">
 					<MenuItem />
 				</MenuItem>
@@ -69,6 +65,6 @@
                     Margin="0,0,0,0">
         </Grid>
         <!-- Last item added to DockPanel fills the remaining space! -->
-        <control:StacksContainer x:Name="stacksContainer" />
+        <Grid x:Name="NavigationFillHost" />
     </DockPanel>
 </objectModel:CairoAppBarWindow>

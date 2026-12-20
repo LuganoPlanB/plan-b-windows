@@ -33,7 +33,9 @@ namespace CairoDesktop.MenuBar
         private readonly Dictionary<MenuItem, string> sourceItems = new(ReferenceEqualityComparer.Instance);
         private readonly List<Root> roots = new();
         private bool disposed;
-        private sealed record Root(MenuDefinition Definition, string Signature, MenuItem Item, Ownership Owner);
+        private readonly NavigationWidgetHost widgets;
+        private int sequence;
+        private sealed record Root(MenuDefinition Definition, string Signature, MenuItem Item, Ownership Owner, string Token);
         private sealed class Ownership : IDisposable
         {
             internal readonly List<Action> Releases = new();
@@ -53,11 +55,14 @@ namespace CairoDesktop.MenuBar
             roots.FirstOrDefault(root => root.Item.Visibility == Visibility.Visible)?.Item;
         internal MenuRenderer(Menu menu, ICommandService commands, IConfigurableActionService actions,
             Func<MenuDocument, MenuSources> sources, Func<MenuDefinition, bool, MenuItem> special,
-            Func<IReadOnlyList<(string Label, RoutedEventHandler Click)>> extensions, Action<MenuItem> releaseSpecial = null)
+            Func<IReadOnlyList<(string Label, RoutedEventHandler Click)>> extensions, Action<MenuItem> releaseSpecial = null, string monitorId = "navigation")
         {
             this.menu = menu; this.commands = commands; this.actions = actions; createSources = sources;
             this.special = special; this.extensions = extensions;
             this.releaseSpecial = releaseSpecial;
+            // XAML supplies prototypes; the widget host owns their presentation thereafter.
+            menu.Items.Clear();
+            widgets = new NavigationWidgetHost(menu, null, monitorId);
         }
         internal void Render(MenuDocument document)
         {
@@ -88,7 +93,7 @@ namespace CairoDesktop.MenuBar
                         if (root.Header is TextBlock heading) AutomationProperties.SetName(root, heading.Text);
                         else if (root.Header is Image) AutomationProperties.SetName(root, Caption(definition.Caption, definition.Source));
                         TrackSource(root, definition.Source, owner);
-                        var entry = new Root(definition, signature, root, owner);
+                        var entry = new Root(definition, signature, root, owner, "root-" + ++sequence);
                         next.Add(entry); created.Add(entry);
                     }
                     catch { owner.Dispose(); throw; }
@@ -101,14 +106,9 @@ namespace CairoDesktop.MenuBar
             // focus/selection survive unrelated menu and alias changes.
             try
             {
-                foreach (var old in menu.Items.Cast<object>().Where(item => !next.Any(root => ReferenceEquals(root.Item, item))).ToArray()) menu.Items.Remove(old);
-                for (int i = 0; i < next.Count; i++)
-                {
-                    if (i < menu.Items.Count && ReferenceEquals(menu.Items[i], next[i].Item)) continue;
-                    if (menu.Items.Contains(next[i].Item)) menu.Items.Remove(next[i].Item);
-                    menu.Items.Insert(i, next[i].Item);
-                }
-                while (menu.Items.Count > next.Count) menu.Items.RemoveAt(menu.Items.Count - 1);
+                widgets.Reconcile(next.Select(root => (root.Token,
+                    root.Definition.Source is "programs" or "places" ? root.Definition.Source : root.Definition.Id == "plan-b" ? "plan-b" : "menu",
+                    (object)root.Item, (Action)null)).ToArray());
             }
             catch
             {
@@ -487,6 +487,7 @@ namespace CairoDesktop.MenuBar
         public void Dispose()
         {
             if (disposed) return; disposed = true;
+            widgets.Dispose();
             foreach (var root in roots) root.Owner.Dispose(); roots.Clear(); subscriptions.Clear();
         }
     }

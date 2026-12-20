@@ -165,6 +165,7 @@ namespace CairoDesktop
                     services.AddSingleton<IDesktopManager, DesktopManager>();
                     services.AddSingleton<IWindowService, MenuBarWindowService>();
                     services.AddSingleton<CairoDesktop.Infrastructure.Services.MenuBarWidgetService>();
+                    services.AddSingleton<CairoDesktop.Taskbar.TaskWidgetRuntime>();
                     services.AddSingleton<IWindowService, TaskbarWindowService>();
 
 #if ENABLEFIRSTRUN

@@ -1,4 +1,4 @@
-﻿using CairoDesktop.Common;
+using CairoDesktop.Common;
 using CairoDesktop.Infrastructure.ObjectModel;
 using ManagedShell.ShellFolders;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,24 @@ namespace CairoDesktop.MenuBar
     /// </summary>
     public partial class StacksContainer : UserControl
     {
-        public MenuBar MenuBar;
+        private NavigationContext context;
+        public NavigationContext Context
+        {
+            get => context;
+            set
+            {
+                context = value;
+                if (value == null) CloseMenus(this);
+                DataContext = value?.Stacks;
+            }
+        }
+        private static void CloseMenus(DependencyObject node)
+        {
+            if (node is FrameworkElement element && element.ContextMenu != null) element.ContextMenu.IsOpen = false;
+            if (node is MenuItem root) root.IsSubmenuOpen = false;
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                CloseMenus(System.Windows.Media.VisualTreeHelper.GetChild(node, i));
+        }
 
         public static DependencyProperty PopupWidthProperty = DependencyProperty.Register("PopupWidth", typeof(double), typeof(StacksContainer), new PropertyMetadata(new double()));
         public double PopupWidth
@@ -27,35 +44,40 @@ namespace CairoDesktop.MenuBar
         {
             InitializeComponent();
 
-            DataContext = StacksManager.Instance;
+            // Shared catalog is injected; the view owns no monitor or native resource.
         }
 
         private void Remove_Click(object sender, RoutedEventArgs e)
         {
-            StacksManager.Instance.RemoveLocation((sender as MenuItem).CommandParameter as ShellFolder);
+            if (Context?.IsActive != true) return;
+            Context.Stacks.RemoveLocation((sender as MenuItem).CommandParameter as ShellFolder);
         }
 
         private void Open_Click(object sender, RoutedEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             OpenDir((sender as ICommandSource).CommandParameter.ToString(), true);
         }
 
         private void OpenDesktop_Click(object sender, RoutedEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             OpenDir((sender as ICommandSource).CommandParameter.ToString(), false);
         }
 
         private void NameLabel_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             // set popup width in case the display changed
-            if (e.ChangedButton == MouseButton.Left && MenuBar != null)
+            if (e.ChangedButton == MouseButton.Left && Context?.IsActive == true)
             {
-                PopupWidth = MenuBar.Width;
+                PopupWidth = Context.PopupWidth();
             }
         }
 
         private void NameLabel_PreviewMouseUp(object sender, MouseButtonEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             // Open folders with middle button clicks.
             if (e.ChangedButton == MouseButton.Middle)
             {
@@ -63,7 +85,7 @@ namespace CairoDesktop.MenuBar
                 ICommandSource cmdsrc = sender as ICommandSource;
                 if (cmdsrc?.CommandParameter is ShellFolder cmdparam)
                 {
-                    OpenDir(cmdparam.Path, !Settings.Instance.FoldersOpenDesktopOverlay);
+                    OpenDir(cmdparam.Path, !Context.Settings.FoldersOpenDesktopOverlay);
                     e.Handled = true;
                 }
             }
@@ -76,7 +98,8 @@ namespace CairoDesktop.MenuBar
         /// <param name="alwaysOpenWithShell">If true, user preferences will not be honored and the shell will always be used to open the directory.</param>
         internal void OpenDir(string directoryPath, bool alwaysOpenWithShell)
         {
-            if (!MenuBar._commandService.InvokeCommand(alwaysOpenWithShell ? "OpenLocationInWindow" : "OpenLocation", ("Path", directoryPath)))
+            if (Context?.IsActive != true) return;
+            if (!Context.Commands.InvokeCommand(alwaysOpenWithShell ? "OpenLocationInWindow" : "OpenLocation", ("Path", directoryPath)))
             {
                 CairoMessage.Show(Common.Localization.DisplayString.sError_FileNotFoundInfo, Common.Localization.DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
             }
@@ -90,6 +113,7 @@ namespace CairoDesktop.MenuBar
 
         private void locationDisplay_DragEnter(object sender, DragEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Link;
@@ -108,6 +132,7 @@ namespace CairoDesktop.MenuBar
 
         private void locationDisplay_DragOver(object sender, DragEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop) && !e.Data.GetDataPresent(typeof(ShellFolder)))
             {
                 e.Effects = DragDropEffects.None;
@@ -122,7 +147,7 @@ namespace CairoDesktop.MenuBar
                 {
                     foreach (string fileName in fileNames)
                     {
-                        if (StacksManager.Instance.CanAdd(fileName))
+                        if (Context.Stacks.CanAdd(fileName))
                         {
                             canAdd = true;
                             break;
@@ -140,20 +165,21 @@ namespace CairoDesktop.MenuBar
 
         private void locationDisplay_Drop(object sender, DragEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             string[] fileNames = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (fileNames != null)
             {
                 foreach (string fileName in fileNames)
                 {
-                    StacksManager.Instance.AddLocation(fileName);
+                    Context.Stacks.AddLocation(fileName);
                 }
             }
             else if (e.Data.GetDataPresent(typeof(ShellFolder)))
             {
                 ShellFolder dropData = e.Data.GetData(typeof(ShellFolder)) as ShellFolder;
 
-                int initialIndex = StacksManager.Instance.StackLocations.IndexOf(dropData);
-                StacksManager.Instance.StackLocations.Move(initialIndex, StacksManager.Instance.StackLocations.Count - 1);
+                int initialIndex = Context.Stacks.StackLocations.IndexOf(dropData);
+                Context.Stacks.StackLocations.Move(initialIndex, Context.Stacks.StackLocations.Count - 1);
             }
 
             e.Handled = true;
@@ -161,6 +187,7 @@ namespace CairoDesktop.MenuBar
 
         private void StackMenu_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             if (!ctxOpen)
             {
                 // Store the mouse position
@@ -170,6 +197,7 @@ namespace CairoDesktop.MenuBar
 
         private void StackMenu_PreviewMouseMove(object sender, MouseEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             if (!inMove && startPoint != null && !ctxOpen)
             {
                 inMove = true;
@@ -200,6 +228,7 @@ namespace CairoDesktop.MenuBar
 
         private void StackMenu_Drop(object sender, DragEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             Menu dropContainer = sender as Menu;
             ShellFolder replacedDir = dropContainer.DataContext as ShellFolder;
 
@@ -208,10 +237,10 @@ namespace CairoDesktop.MenuBar
             {
                 foreach (string fileName in fileNames)
                 {
-                    if (StacksManager.Instance.AddLocation(fileName))
+                    if (Context.Stacks.AddLocation(fileName))
                     {
-                        int dropIndex = StacksManager.Instance.StackLocations.IndexOf(replacedDir);
-                        StacksManager.Instance.StackLocations.Move(StacksManager.Instance.StackLocations.Count - 1, dropIndex);
+                        int dropIndex = Context.Stacks.StackLocations.IndexOf(replacedDir);
+                        Context.Stacks.StackLocations.Move(Context.Stacks.StackLocations.Count - 1, dropIndex);
                     }
                 }
             }
@@ -219,9 +248,9 @@ namespace CairoDesktop.MenuBar
             {
                 ShellFolder dropData = e.Data.GetData(typeof(ShellFolder)) as ShellFolder;
 
-                int initialIndex = StacksManager.Instance.StackLocations.IndexOf(dropData);
-                int dropIndex = StacksManager.Instance.StackLocations.IndexOf(replacedDir);
-                StacksManager.Instance.StackLocations.Move(initialIndex, dropIndex);
+                int initialIndex = Context.Stacks.StackLocations.IndexOf(dropData);
+                int dropIndex = Context.Stacks.StackLocations.IndexOf(replacedDir);
+                Context.Stacks.StackLocations.Move(initialIndex, dropIndex);
             }
 
             e.Handled = true;
@@ -229,23 +258,25 @@ namespace CairoDesktop.MenuBar
 
         private void StackMenu_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             // reset the stored mouse position
             startPoint = null;
         }
 
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             startPoint = null;
             ctxOpen = true;
             // TODO: When this becomes an extension, use injected IDesktopManager
-            var desktopManager = MenuBar?._host.Services.GetService<IDesktopManager>();
+            bool desktopAvailable = Context?.DesktopAvailable() == true;
 
             ContextMenu menu = (sender as ContextMenu);
             foreach (Control item in menu.Items)
             {
                 if (item.Name == "miOpenOnDesktop")
                 {
-                    item.Visibility = (!Settings.Instance.EnableDynamicDesktop || desktopManager?.IsEnabled != true) ?
+                    item.Visibility = (!Context.Settings.EnableDynamicDesktop || !desktopAvailable) ?
                         Visibility.Collapsed : Visibility.Visible;
                     return;
                 }
@@ -254,6 +285,7 @@ namespace CairoDesktop.MenuBar
 
         private void ContextMenu_Closed(object sender, RoutedEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             ctxOpen = false;
         }
 
@@ -261,6 +293,7 @@ namespace CairoDesktop.MenuBar
 
         private void MenuItem_OnSubmenuOpened(object sender, RoutedEventArgs e)
         {
+            if (Context?.IsActive != true) return;
             if (sender is MenuItem menuItem)
             {
                 if (menuItem.Items.Count > 0 && menuItem.Items[0] is MenuItem subMenuItem)
@@ -270,7 +303,7 @@ namespace CairoDesktop.MenuBar
                         DataContext = menuItem.DataContext,
                         ParentContainer = this,
                         ParentMenuItem = menuItem,
-                        _commandService = MenuBar._commandService
+                        _commandService = Context.Commands
                     };
                     subMenuItem.Header = scroller;
                 }

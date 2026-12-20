@@ -1,4 +1,4 @@
-﻿using ManagedShell.Common.Helpers;
+using ManagedShell.Common.Helpers;
 using ManagedShell.Interop;
 using ManagedShell.WindowsTasks;
 using System;
@@ -121,7 +121,7 @@ namespace CairoDesktop.Taskbar
             dwmThumbnail.ThumbnailOpacity = ThumbWindow.IsAnimating ? (byte)0 : (byte)255;
             dwmThumbnail.ConfigurePreview(true, _window.Handle, state.IdentityRevision);
             if (!_isLoaded || ThumbWindow?.CanPreview(_window) != true) { StopPreview(); return; }
-            _taskbarHwnd = ThumbWindow.TaskButton?.ParentTaskbar?.Handle ?? new System.Windows.Interop.WindowInteropHelper(ThumbWindow.Owner ?? ThumbWindow).Handle;
+            _taskbarHwnd = new System.Windows.Interop.WindowInteropHelper(ThumbWindow.TaskButton?.Context?.Owner ?? ThumbWindow.Owner ?? ThumbWindow).Handle;
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
             if (ThumbWindow.IsAnimating) CompositionTarget.Rendering += CompositionTarget_Rendering;
         }

@@ -40,7 +40,8 @@ namespace CairoDesktop.Testing
             AppGrabberUI grabber = null;
             try
             {
-                SyntheticSettings.Publish(new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableTaskbarThumbnails = false });
+                var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableTaskbarThumbnails = false };
+                SyntheticSettings.Publish(settings);
                 Directory.CreateDirectory(root);
                 string firstShortcut = Path.Combine(root, "Budget-private-2026.xlsx.lnk");
                 string secondShortcut = Path.Combine(root, "Editor version 17.4.2.lnk");
@@ -70,7 +71,7 @@ namespace CairoDesktop.Testing
                 var proxy = (LauncherCatalogProxy)(object)catalog;
                 proxy.Service = service; proxy.Apps = all;
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
-                var programs = new ProgramsMenu { AppGrabber = catalog, Width = 540 };
+                var programs = new ProgramsMenu { AppGrabber = catalog, ViewSettings = settings, Width = 540 };
                 var panel = new StackPanel();
                 var title = new TextBlock { Text = "制作 — Programs and pinned applications", Foreground = Brushes.White, Margin = new Thickness(8) };
                 panel.Children.Add(title);

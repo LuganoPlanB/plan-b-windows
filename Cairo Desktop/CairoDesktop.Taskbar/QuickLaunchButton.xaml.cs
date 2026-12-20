@@ -25,7 +25,10 @@ namespace CairoDesktop.Taskbar
         private Category _category;
         internal IAppGrabber InputCatalog;
         internal Action<TaskInputAction, object> InputActionOverride;
-        private IAppGrabber Catalog => ParentTaskbar?._appGrabber ?? InputCatalog;
+        private IAppGrabber Catalog => Context?.Catalog ?? InputCatalog;
+        public static readonly DependencyProperty ContextProperty = DependencyProperty.Register(nameof(Context), typeof(TaskWidgetContext), typeof(QuickLaunchButton), new PropertyMetadata(null, InputSettingsChanged));
+        public TaskWidgetContext Context { get => (TaskWidgetContext)GetValue(ContextProperty) ?? ParentTaskbar?.WidgetContext; set => SetValue(ContextProperty, value); }
+        private TaskWidgetContext attachedContext;
         private static void InputSettingsChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
         { if (sender is QuickLaunchButton button && button.IsLoaded) { button.DetachInput(); button.AttachInput(); } }
         public static DependencyProperty ParentTaskbarProperty = DependencyProperty.Register("ParentTaskbar", typeof(Taskbar), typeof(QuickLaunchButton), new PropertyMetadata(null, InputSettingsChanged));
@@ -55,9 +58,12 @@ namespace CairoDesktop.Taskbar
         private void AttachInput()
         {
             if (_attached) return;
-            _settings = Settings ?? ParentTaskbar?.TaskbarSettings;
+            _settings = Settings ?? Context?.Settings;
             if (_settings == null) return;
+            if (Context?.IsActive == false) return;
             _attached = true;
+            attachedContext = Context;
+            if (attachedContext != null) attachedContext.Revoked += ContextRevoked;
             _settings.PropertyChanged += Instance_PropertyChanged;
             setIconSize();
             BindItem();
@@ -75,6 +81,8 @@ namespace CairoDesktop.Taskbar
         }
         private void DetachInput()
         {
+            if (attachedContext != null) attachedContext.Revoked -= ContextRevoked;
+            attachedContext = null;
             _attached = false; _input?.Dispose(); _input = null; _pressTicket = _menuTicket = _dropTicket = null;
             btn.CaptureInputInvocation = null;
             if (_item != null) _item.PropertyChanged -= InputItemChanged;
@@ -84,6 +92,7 @@ namespace CairoDesktop.Taskbar
             if (_settings != null) _settings.PropertyChanged -= Instance_PropertyChanged;
             _settings = null; startPoint = null; inDrag = false; _releaseAfterDrag = false;
         }
+        private void ContextRevoked(object sender, EventArgs args) => DetachInput();
         private void BindItem()
         {
             if (_item != null) _item.PropertyChanged -= InputItemChanged;
