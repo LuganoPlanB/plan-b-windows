@@ -13,44 +13,34 @@ using CairoDesktop.Common.Helpers;
 
 namespace CairoDesktop.MenuBarExtensions
 {
-    class SearchMenuBarExtension : UserControlMenuBarExtension
+    class SearchMenuBarExtension : UserControlMenuBarExtension, IDisposable
     {
         private readonly ICairoApplication _cairoApplication;
         private readonly Settings _settings;
         private readonly List<Search> _searchList = new List<Search>();
         private ObjectDataProvider _odp;
         private DispatcherTimer _searchCheck;
+        private int _generation;
+        private bool _providerPending;
+        private bool _disposed;
+        public override CairoDesktop.Application.Structs.WidgetDescriptor WidgetDescriptor => Describe("search");
+        public override bool IsEnabled(IMenuBar host) => !_disposed && _settings.EnableMenuExtraSearch;
 
         internal SearchMenuBarExtension(ICairoApplication cairoApplication, Settings settings)
         {
             _cairoApplication = cairoApplication;
             _settings = settings;
-
-            if (_settings.EnableMenuExtraSearch)
-            {
-                SetupSearch();
-            }
-            _settings.PropertyChanged += Settings_PropertyChanged;
-        }
-
-        private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e?.PropertyName == nameof(_settings.EnableMenuExtraSearch))
-            {
-                if (_odp == null && _settings.EnableMenuExtraSearch)
-                {
-                    SetupSearch();
-                }
-            }
         }
 
         public override UserControl StartControl(IMenuBar host)
         {
-            if (!_settings.EnableMenuExtraSearch) 
+            if (!IsEnabled(host))
                 return null;
 
             Search search = new Search(host, _odp);
             _searchList.Add(search);
+            try { if (_searchList.Count == 1) SetupSearch(); }
+            catch { StopControl(host, search); throw; }
             return search;
         }
 
@@ -60,11 +50,14 @@ namespace CairoDesktop.MenuBarExtensions
             {
                 search.Host = null;
                 _searchList.Remove(search);
+                try { search.Stop(); }
+                finally { if (_searchList.Count == 0) StopSearch(); }
             }
         }
 
         private void SetupSearch()
         {
+            if (_disposed || _searchCheck != null || _odp != null || _providerPending) return;
             // Show the search button only if the service is running
             if (WindowsServices.QueryStatus("WSearch") == ServiceStatus.Running)
             {
@@ -86,34 +79,41 @@ namespace CairoDesktop.MenuBarExtensions
             if (WindowsServices.QueryStatus("WSearch") == ServiceStatus.Running)
             {
                 SetSearchProvider();
-                (sender as DispatcherTimer)?.Stop();
+                StopTimer();
             }
         }
 
         private void SetSearchProvider()
         {
-            if (_odp != null)
+            if (_disposed || _odp != null || _providerPending || _searchList.Count == 0)
             {
                 return;
             }
+            _providerPending = true;
+            int generation = _generation;
 
             var thread = new Thread(() =>
             {
                 // this sometimes takes a while
                 Type provider = typeof(SearchHelper);
 
-                _cairoApplication.Dispatch(() =>
+                try { _cairoApplication.Dispatch(() =>
                 {
-                    _odp = new ObjectDataProvider
+                    if (_disposed || generation != _generation || _searchList.Count == 0) return;
+                    _providerPending = false;
+                    try
                     {
-                        ObjectType = provider
-                    };
-
-                    foreach (var search in _searchList)
-                    {
-                        search.SetSearchProvider(_odp);
+                        _odp = new ObjectDataProvider { ObjectType = provider };
+                        foreach (var search in _searchList) search.SetSearchProvider(_odp);
                     }
-                });
+                    catch (Exception)
+                    {
+                        _odp = null;
+                        System.Diagnostics.Trace.TraceWarning("Search provider unavailable.");
+                    }
+                }); }
+                catch (InvalidOperationException) { /* Dispatcher shutdown rejects late publication. */ }
+                catch (System.Threading.Tasks.TaskCanceledException) { }
             })
             {
                 IsBackground = true
@@ -121,6 +121,27 @@ namespace CairoDesktop.MenuBarExtensions
 
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
+        }
+        private void StopTimer()
+        {
+            if (_searchCheck == null) return;
+            _searchCheck.Stop(); _searchCheck.Tick -= searchCheck_Tick; _searchCheck = null;
+        }
+        private void StopSearch()
+        {
+            _generation++; _providerPending = false; StopTimer();
+            var provider = _odp; _odp = null;
+            if (provider?.Data is IDisposable disposable) disposable.Dispose();
+        }
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            var errors = new List<Exception>();
+            foreach (var search in _searchList.ToArray())
+                try { StopControl(search.Host, search); } catch (Exception error) { errors.Add(error); }
+            try { StopSearch(); } catch (Exception error) { errors.Add(error); }
+            if (errors.Count != 0) throw new AggregateException(errors);
         }
 
         internal void OnShowSearch()

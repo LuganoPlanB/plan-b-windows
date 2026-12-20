@@ -83,6 +83,22 @@ Check 'native declarations compile and DEVMODE ABI is 220 bytes' {
     if (-not ('HostedDesktopNative' -as [type])) { Add-Type -Path (Join-Path $repo 'scripts/HostedDesktop.Native.cs') }
     if ([Runtime.InteropServices.Marshal]::SizeOf([type][HostedDesktopNative+Mode]) -ne 220) { throw 'DEVMODE ABI mismatch' }
 }
+Check 'taskbar selection ignores a ManagedShell owner before Explorer' {
+    $selected = [HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(101,202), [uint[]]@(11,22), [string[]]@('Shell_TrayWnd','Shell_TrayWnd'), 22, 11)
+    if ($selected -ne [IntPtr]202) { throw 'The first class match is not necessarily Explorer.' }
+}
+Check 'taskbar selection rejects missing shell self and wrong class' {
+    foreach ($pair in @(@(0,11),@(11,11))) {
+        if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(101), [uint[]]@(11), [string[]]@('Shell_TrayWnd'), $pair[0], $pair[1]) -ne [IntPtr]::Zero) { throw 'Unverified shell accepted.' }
+    }
+    if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202), [uint[]]@(22), [string[]]@('OtherWindow'), 22, 11) -ne [IntPtr]::Zero) { throw 'Wrong taskbar class accepted.' }
+}
+Check 'taskbar selection fails closed for ambiguous Explorer bars' {
+    if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202,303), [uint[]]@(22,22), [string[]]@('Shell_TrayWnd','Shell_TrayWnd'), 22, 11) -ne [IntPtr]::Zero) { throw 'Ambiguous taskbar accepted.' }
+}
+Check 'taskbar selection rejects inconsistent inventory' {
+    [HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202), [uint[]]@(), [string[]]@('Shell_TrayWnd'), 22, 11)
+} -Reject
 Check 'recovery mode cannot bypass explicit hosted review' {
     & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -RecoveryScenarios -AfterBin 'missing' -RecoveryFixture 'missing' -OutputDirectory (Join-Path $workspace 'recovery-must-not-exist')
 } -Reject
@@ -185,6 +201,22 @@ Check 'menu composition routing retains source pin and exclusive selection' {
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"MenuComposition"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$MenuComposition' -or $wrapperSource -notmatch '\$AliasEditor,\$MenuComposition') { throw 'Missing menu composition guards' }
+}
+Check 'menu extras host cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -MenuExtrasHost -OutputDirectory (Join-Path $workspace 'widgets-must-not-exist')
+} -Reject
+Check 'menu extras host rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'widgets-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'menu extras routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"MenuExtrasHost"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$MenuExtrasHost' -or $wrapperSource -notmatch '\$MenuComposition,\$MenuExtrasHost' -or
+        $wrapperSource -notmatch '\$MenuExtrasHost\) \{ @\(''MenuExtrasHost''\)' ) { throw 'Missing menu extras host guards' }
+    $scenario = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/MenuExtrasHostScenario.cs') -Raw
+    if ($scenario -notmatch 'SyntheticSettings.Publish' -or $scenario -notmatch 'RestartExplorer' -or
+        $scenario -notmatch 'menu-extras-host' -or $scenario -notmatch '\.uia.json') { throw 'Missing widget integration evidence' }
 }
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."

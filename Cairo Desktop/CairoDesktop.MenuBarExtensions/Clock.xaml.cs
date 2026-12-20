@@ -34,6 +34,7 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void InitializeClock()
         {
+            Stop();
             UpdateTextAndToolTip();
 
             // Create our timer for clock
@@ -106,7 +107,12 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
-            _clock.Stop();
+            Stop();
+        }
+        internal void Stop()
+        {
+            if (_clock != null) { _clock.Stop(); _clock.Tick -= Clock_Tick; _clock = null; }
+            ClockMenuItem.IsSubmenuOpen = false;
         }
         
         private static int GetIsoWeekNumber(DateTime date)

@@ -8,6 +8,66 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`WidgetHostTests` exercises production widget descriptors and the session-wide
+host policy with fake bar adapters. Cases cover control-free preflight, typed
+settings/defaults, duplicate IDs, required services, location and singleton
+conflicts, independent per-monitor views, idempotent mount/update/teardown,
+reparent rejection, failed factories, partial attachment, cleanup failures and
+owning-thread enforcement. The three contract/policy files are registered at the
+80% line threshold. Run `FullyQualifiedName~WidgetHostTests` with the focused
+Windows x64 TRX and coverage arguments below. A portable linked-source probe
+does not establish WPF parent handling, native ownership, Windows test execution
+or coverage. Built-in adapters and their visual/Explorer scenarios are separate
+integration gates.
+
+`MenuBarWidgetTests` adds pumped-STA coverage for the production WPF adapter:
+clock-only enablement, retained controls, registration-order compatibility slots,
+column reordering without reparenting, per-monitor views, factory isolation,
+descriptor collisions, parent rejection and repeated shell extension start/stop.
+Same-ID extension replacement must retire all old presentations and release the
+old registration before the replacement can create controls.
+Include it with `WidgetHostTests`, `MenuRendererTests`, `BarBehaviorTests`,
+`TrayOwnerNameTests` and the existing configuration/settings focused filters.
+
+Run the guarded candidate component with `-MenuExtrasHost`, `-ComponentHost`,
+`-AfterBin`, `-ReviewedSourceTree` and the same explicit approved draft PR,
+branch and pinned-head arguments as `-MenuComposition`. Use fresh hosted Windows
+AMD64 Low/Create and High/Verify jobs. This mode retains the source, output,
+display, cold-only, exclusive-selection and marker guards. It is never run on
+an operator desktop. The fixture hosts real built-in extensions through the
+production WPF widget service, controlled bar hosts, synthetic icon inventories
+and owned native notification icons. Two presentation identities test monitor
+unload; this is not physical multi-monitor or docking evidence. Existing OS/shell
+eligibility still controls volume/action center and search provider availability.
+The shared native owner starts before either presentation is constructed. Both
+presentations bind fixed owned synthetic collections; live notification input is
+detached from these test surfaces. Assertions require exactly the synthetic tray
+rows on each capture. Promotion cleanup is exercised through the production
+promotion method with a synthetic icon. The calendar command is exercised with
+only the primary clock mounted to avoid competing WPF popups.
+
+Retain `MenuExtrasHost-after-cold-{1366x768,1920x1080}.json`,
+`menu-extras-host-{Low,High}.{png,uia.json}` and
+`menu-extras-host-restarted-{Low,High}.{png,uia.json}` under the component output.
+Assertions cover retained views on clock toggle/reorder, failing compatibility
+factories, repeated start/stop, actual clock timer release, UIA canary detection,
+safe tray names, keyboard focus, disabled controls and localized headings.
+The guest restarts only verified current-session Explorer, observes TaskbarCreated,
+re-registers owned icons and verifies the same shared notification service.
+Taskbar observation selects the unique `Shell_TrayWnd` owned by the verified
+current-session Explorer desktop; a hidden ManagedShell notification owner with
+the same class is never shown or accepted as Explorer. The capture receipt records
+numeric first-match/native-owner/Explorer topology and the exact physical capture
+check and metrics on failure. Capture waits boundedly for genuine Explorer and the
+synthetic window to be unoccluded, then runs the unchanged physical crop checks.
+The synthetic native icon handles startup and restart broadcasts as separate
+generations and proves registration with native modify calls. Cleanup deletes the
+owned icon and releases its HWND before WPF shutdown on success and failure.
+Inspect both scales for clipping, ordering, focus, context-menu compatibility and
+recovery. Portable tests and guard fixtures do not establish this native/visual
+gate. Full `./build.ps1 -Target Verify` with both suites/analyzers and the unchanged
+80% per-file threshold remains required for L13 acceptance.
+
 `MenuConfigurationTests` exercises the shared menu grammar, immutable compatibility
 tree, typed late binding, localization, unavailable versus absent commands,
 production configurable-action exposure and confirmation, catalog/root admission,

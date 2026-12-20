@@ -48,7 +48,7 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload" or "AliasRefresh" or "AliasEditor" or "MenuComposition";
+            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload" or "AliasRefresh" or "AliasEditor" or "MenuComposition" or "MenuExtrasHost";
             if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && !names) || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || names) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
@@ -111,7 +111,8 @@ namespace CairoDesktop.Testing
         private static int Launch(Dictionary<string, string> options)
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
-            return options["component"] == "MenuComposition" ? MenuCompositionScenario.Run(options) :
+            return options["component"] == "MenuExtrasHost" ? MenuExtrasHostScenario.Run(options) :
+                options["component"] == "MenuComposition" ? MenuCompositionScenario.Run(options) :
                 options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) :
                 options["component"] == "AliasEditor" ? AliasEditorScenario.Run(options) :
                 options["component"] == "AliasRefresh" ? AliasRefreshScenario.Run(options) :

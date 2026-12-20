@@ -366,7 +366,7 @@ namespace CairoDesktop.Testing
             return new { workArea = work, scale, window.Left, window.Top, window.Width, window.Height,
                 bounds = HostedDesktopNative.WindowBounds(new WindowInteropHelper(window).Handle), marginPixels = 16 };
         }
-        private static async Task<object> RestartExplorer()
+        internal static async Task<object> RestartExplorer()
         {
             int session = Process.GetCurrentProcess().SessionId;
             string path = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "explorer.exe");
@@ -385,7 +385,7 @@ namespace CairoDesktop.Testing
                 var taskbarClock = Stopwatch.StartNew();
                 IntPtr bar;
                 do {
-                    bar = HostedDesktopNative.FindWindow("Shell_TrayWnd", null);
+                    bar = HostedDesktopNative.ExplorerTaskbar();
                     if (bar != IntPtr.Zero) HostedDesktopNative.ShowWindow(bar, 5);
                     if (bar != IntPtr.Zero && HostedDesktopNative.IsWindowVisible(bar) && HostedDesktopNative.TaskbarUnoccluded()) break;
                     await Task.Delay(100);
@@ -417,17 +417,19 @@ namespace CairoDesktop.Testing
             if (node is FrameworkElement element) { yield return element.ToolTip as string; yield return AutomationProperties.GetName(element); yield return AutomationProperties.GetHelpText(element); }
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) foreach (string child in Text(VisualTreeHelper.GetChild(node, i))) yield return child;
         }
-        private sealed class NativeIcon : IDisposable
+        internal sealed class NativeIcon : IDisposable
         {
             private readonly HwndSource source; private readonly uint uid;
             private readonly uint recreated = RegisterWindowMessage("TaskbarCreated");
             internal string Role { get; }
             internal int TaskbarCreatedCount;
             internal int Registrations;
+            internal int ReregistrationFailures;
+            internal int ReregistrationAttempts;
             internal bool Disposed;
             private bool registered;
             internal IntPtr Handle => source.Handle;
-            internal NativeIcon(string role, uint id)
+            internal NativeIcon(string role, uint id, bool registerOnTaskbarCreated = false)
             {
                 Role = role; uid = id;
                 source = new HwndSource(new HwndSourceParameters("synthetic-tray-owner") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000) });
@@ -435,11 +437,24 @@ namespace CairoDesktop.Testing
                 {
                     if (recreated == 0) throw new InvalidOperationException("TaskbarCreated registration unavailable");
                     TaskbarNamesScenario.SetId(Handle, "Example_abc!" + role);
-                    source.AddHook((IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled) => { if ((uint)message == recreated) TaskbarCreatedCount++; return IntPtr.Zero; });
+                    source.AddHook((IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled) => {
+                        if ((uint)message == recreated) {
+                            TaskbarCreatedCount++;
+                            if (registerOnTaskbarCreated && registered && !Disposed)
+                                source.Dispatcher.BeginInvoke(new Action(() => {
+                                    if (!Disposed && registered) {
+                                        ReregistrationAttempts++;
+                                        if (!Register() && !Modify()) ReregistrationFailures++;
+                                    }
+                                }));
+                        }
+                        return IntPtr.Zero;
+                    });
                 }
                 catch { source.Dispose(); throw; }
             }
             internal bool Register() { var data = Data(); bool result = Shell_NotifyIcon(0, ref data); if (result) { registered = true; Registrations++; } return result; }
+            internal bool Modify() { if (!registered || Disposed) return false; var data = Data(); return Shell_NotifyIcon(1, ref data); }
             internal bool Remove() { if (!registered) return true; var data = Data(); bool result = Shell_NotifyIcon(2, ref data); if (result) registered = false; return result; }
             private IconData Data() => new IconData { Size = (uint)Marshal.SizeOf<IconData>(), Window = Handle, Id = uid, Flags = 7, Callback = 0x8000 + 42, Icon = LoadIcon(IntPtr.Zero, new IntPtr(32512)), Tip = "Budget-private-2026.xlsx tab-CANARY 17.4.2" };
             public void Dispose() { if (Disposed) return; Disposed = true; try { TaskbarNamesScenario.SetId(Handle, null); } finally { source.Dispose(); } }
