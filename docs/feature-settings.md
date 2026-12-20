@@ -51,8 +51,11 @@ and grouping uses the three named existing modes. Null fields mean absent.
 Applying null removes the override layer. Combined bar requests resolve their
 final edges and auto-hide modes together, before deriving a conflict correction;
 explicit requests that cannot all survive are rejected without publication.
-There is no TOML parser, file reader or live reload in this owner. Those feed
-the typed input in later milestones.
+The file compiler feeds these types through the owner's nonmutating `Validate`
+path, which shares the same legacy policy compiler as `Apply`. Startup reads and
+validates all approved files before applying one immutable candidate. See
+[Desktop configuration](desktop-configuration.md) for wire types and diagnostics.
+The owner contains no parser, file access or live reload.
 
 Effective changes never invoke the safe writer. UI edits to unowned properties
 update detached base preferences and use the existing `SettingsFile` queue,

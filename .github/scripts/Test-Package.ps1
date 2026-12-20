@@ -46,6 +46,10 @@ try {
         Assert (@($release.files | Where-Object { $_.path -match 'WinSparkle' }).Count -eq 0) "pass $iteration disabled WinSparkle excluded"
         Assert (@($release.files | Where-Object { $_.architecture -eq 'AMD64' -and !$_.origins.Count }).Count -eq 0) "pass $iteration native provenance complete"
         $sbom = Get-Content -LiteralPath $package.release.sbom -Raw | ConvertFrom-Json
+        $tomlyn = @($sbom.components | Where-Object name -eq 'Tomlyn')
+        Assert ($tomlyn.Count -eq 1 -and $tomlyn[0].version -eq '2.11.6' -and $tomlyn[0].licenses[0].expression -eq 'BSD-2-Clause') "pass $iteration Tomlyn pinned SBOM and license"
+        Assert (@($package.inputs | Where-Object path -eq 'Tomlyn.dll').Count -eq 1) "pass $iteration ships Tomlyn parser"
+        Assert (@($release.files | Where-Object path -eq 'Tomlyn.dll').Count -eq 1) "pass $iteration Tomlyn release inventory"
         $sni = @($sbom.components | Where-Object name -eq 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni')
         Assert ($sni.Count -eq 1 -and $sni[0].licenses[0].license.url -eq 'http://go.microsoft.com/fwlink/?LinkId=329770') "pass $iteration native SNI legacy license retained"
         $sniLicense = @($sni[0].properties | Where-Object name -eq 'cairo:license-file:dotnet_library_license.txt:sha256')
@@ -62,7 +66,7 @@ try {
         $app = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $summary.publishDirectory 'CairoDesktop.dll'))
         Assert ($app.ProductName -eq 'Plan-B Windows' -and $app.LegalCopyright.Contains($credit)) "pass $iteration product and attribution"
         Assert ($sbom.metadata.component.name -eq 'Plan-B Windows' -and $sbom.metadata.component.licenses[0].expression -eq 'Apache-2.0 AND GPL-3.0-or-later') "pass $iteration application licenses"
-        foreach ($notice in 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/GPL-3.0.txt') {
+        foreach ($notice in 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/GPL-3.0.txt', 'LICENSES/Tomlyn-BSD-2-Clause.txt') {
             $shipped = Get-FileHash -LiteralPath (Join-Path $summary.publishDirectory $notice)
             Assert ($shipped.Hash -eq (Get-FileHash -LiteralPath (Join-Path $root $notice)).Hash) "pass $iteration ships $notice"
         }

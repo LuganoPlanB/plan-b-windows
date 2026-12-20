@@ -75,6 +75,28 @@ namespace CairoDesktop.Common
         {
             if (disposed) return new(SettingsChangeStatus.Disposed);
             if (applying) return new(SettingsChangeStatus.Busy);
+            var next = CreateValues(input);
+            var result = Compile(preferences, next, out var candidate);
+            if (!result.Applied) return result;
+            overrides = next;
+            Publish(candidate);
+            return new(SettingsChangeStatus.Applied);
+        }
+
+        // The file compiler and application share exactly the same legacy
+        // policies. Preflight cannot publish events, ownership or preferences.
+        internal SettingsChangeResult Validate(DesktopOverrides input, out FeatureSettings snapshot)
+        {
+            snapshot = null;
+            if (disposed) return new(SettingsChangeStatus.Disposed);
+            if (applying) return new(SettingsChangeStatus.Busy);
+            var result = Compile(preferences, CreateValues(input), out var candidate);
+            if (result.Applied) snapshot = FeatureSettings.Capture(candidate);
+            return result;
+        }
+
+        private static Dictionary<string, (object Value, SettingsProvenance Source)> CreateValues(DesktopOverrides input)
+        {
             var next = new Dictionary<string, (object Value, SettingsProvenance Source)>(StringComparer.Ordinal);
             input ??= new();
             Add(next, nameof(Settings.MenuBarEdge), "menubar.position", input.MenuPosition);
@@ -85,11 +107,7 @@ namespace CairoDesktop.Common
             Add(next, nameof(Settings.TaskbarIconSize), "taskbar.icon_size", input.IconSize);
             Add(next, nameof(Settings.TaskbarGroupingStyle), "taskbar.grouping", input.Grouping);
             Add(next, nameof(Settings.EnableTaskbarThumbnails), "taskbar.thumbnails", input.Thumbnails);
-            var result = Compile(preferences, next, out var candidate);
-            if (!result.Applied) return result;
-            overrides = next;
-            Publish(candidate);
-            return new(SettingsChangeStatus.Applied);
+            return next;
         }
 
         private static void Add<T>(Dictionary<string, (object, SettingsProvenance)> target,
