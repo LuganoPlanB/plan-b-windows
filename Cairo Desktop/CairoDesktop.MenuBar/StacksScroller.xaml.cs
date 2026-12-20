@@ -47,6 +47,7 @@ namespace CairoDesktop.MenuBar
 
         private void Open_Click(object sender, RoutedEventArgs e)
         {
+            if (ParentContainer != null && ParentContainer.Context?.IsActive != true) return;
             if (sender == null)
             {
                 return;
@@ -259,6 +260,7 @@ namespace CairoDesktop.MenuBar
 
         private bool InvokeContextMenu(ShellFile file, bool isInteractive)
         {
+            if (ParentContainer != null && ParentContainer.Context?.IsActive != true) return false;
             if (file == null)
             {
                 return false;
@@ -270,6 +272,8 @@ namespace CairoDesktop.MenuBar
 
         private bool HandleFileAction(string action, ShellItem[] items, bool allFolders)
         {
+            // Handle a retired callback without permitting a native default action.
+            if (ParentContainer != null && ParentContainer.Context?.IsActive != true) return true;
             if (items.Length < 1)
             {
                 return false;

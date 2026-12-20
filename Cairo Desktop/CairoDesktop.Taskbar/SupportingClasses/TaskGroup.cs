@@ -20,6 +20,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
     {
         private readonly TaskDisplayNames _names;
         private readonly HashSet<ApplicationWindow> _subscribed = new HashSet<ApplicationWindow>(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ApplicationWindow, BoundsRelay> _boundsRelays = new(ReferenceEqualityComparer.Instance);
         private bool _active;
         private readonly Settings _settings;
         private readonly SynchronizationContext _dispatcher;
@@ -31,6 +32,8 @@ namespace CairoDesktop.Taskbar.SupportingClasses
         public delegate void GetButtonRectEventHandler(ref NativeMethods.ShortRect rect);
 
         public event GetButtonRectEventHandler GetButtonRect;
+        internal delegate void GetWindowButtonRectEventHandler(ApplicationWindow window, ref NativeMethods.ShortRect rect);
+        internal event GetWindowButtonRectEventHandler GetWindowButtonRect;
 
         public string DisplayName => _names?.GetDisplayName(Windows) ?? new AppNameResolver().Resolve(new AppNameInput()).Label;
         // Compatibility for existing templates; no window title enters this value.
@@ -126,13 +129,15 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             var current = new HashSet<ApplicationWindow>(Windows.OfType<ApplicationWindow>(), ReferenceEqualityComparer.Instance);
             foreach (var removed in _subscribed.Where(window => !current.Contains(window)).ToArray())
             {
-                removed.GetButtonRect -= ApplicationWindow_GetButtonRect;
+                removed.GetButtonRect -= _boundsRelays[removed].Query;
+                _boundsRelays.Remove(removed);
                 removed.PropertyChanged -= ApplicationWindow_PropertyChanged;
                 _subscribed.Remove(removed);
             }
             foreach (var window in current.Where(window => !_subscribed.Contains(window)))
             {
-                window.GetButtonRect += ApplicationWindow_GetButtonRect;
+                var relay = new BoundsRelay(this, window); _boundsRelays.Add(window, relay);
+                window.GetButtonRect += relay.Query;
                 window.PropertyChanged += ApplicationWindow_PropertyChanged;
                 _subscribed.Add(window);
             }
@@ -294,9 +299,14 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             return total / count;
         }
 
-        private void ApplicationWindow_GetButtonRect(ref NativeMethods.ShortRect rect)
+        private void ForwardButtonRect(ApplicationWindow window, ref NativeMethods.ShortRect rect)
         {
+            GetWindowButtonRect?.Invoke(window, ref rect);
             GetButtonRect?.Invoke(ref rect);
+        }
+        private sealed class BoundsRelay(TaskGroup group, ApplicationWindow window)
+        {
+            internal void Query(ref NativeMethods.ShortRect rect) => group.ForwardButtonRect(window, ref rect);
         }
 
         private void ApplicationWindow_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -347,10 +357,11 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             if (_settings != null) _settings.PropertyChanged -= SettingsChanged;
             foreach (var window in _subscribed)
             {
-                window.GetButtonRect -= ApplicationWindow_GetButtonRect;
+                window.GetButtonRect -= _boundsRelays[window].Query;
                 window.PropertyChanged -= ApplicationWindow_PropertyChanged;
             }
             _subscribed.Clear();
+            _boundsRelays.Clear();
         }
 
         #region INotifyPropertyChanged

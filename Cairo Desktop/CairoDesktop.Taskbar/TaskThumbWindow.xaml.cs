@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -51,7 +51,7 @@ namespace CairoDesktop.Taskbar
 
         public TaskThumbWindow(TaskButton parent)
         {
-            _settings = parent.Settings ?? parent.ParentTaskbar?.TaskbarSettings ?? throw new ArgumentException("Taskbar settings required.", nameof(parent));
+            _settings = parent.Settings ?? parent.Context?.Settings ?? throw new ArgumentException("Taskbar settings required.", nameof(parent));
             TaskButton = parent;
             PreviewNativeDecorator = parent.PreviewNativeDecorator;
             _names = TaskNameBinding.GetOwner(parent);
@@ -132,7 +132,7 @@ namespace CairoDesktop.Taskbar
 
         private void SetPosition()
         {
-            if (TaskButton == null || TaskButton.ParentTaskbar == null)
+            if (TaskButton == null || TaskButton.Context == null)
             {
                 var owner = TaskButton == null ? null : Window.GetWindow(TaskButton);
                 if (owner != null)
@@ -158,13 +158,13 @@ namespace CairoDesktop.Taskbar
 
             double desiredLeft = taskButtonPoint.X - ((ActualWidth - TaskButton.ActualWidth) / 2);
 
-            if (desiredLeft < TaskButton.ParentTaskbar.Left)
+            if (desiredLeft < TaskButton.Context.Bounds().Left)
             {
-                Left = TaskButton.ParentTaskbar.Left;
+                Left = TaskButton.Context.Bounds().Left;
             }
-            else if (desiredLeft + ActualWidth > TaskButton.ParentTaskbar.Left + TaskButton.ParentTaskbar.ActualWidth)
+            else if (desiredLeft + ActualWidth > TaskButton.Context.Bounds().Right)
             {
-                double bump = desiredLeft + ActualWidth - (TaskButton.ParentTaskbar.Left + TaskButton.ParentTaskbar.ActualWidth);
+                double bump = desiredLeft + ActualWidth - (TaskButton.Context.Bounds().Right);
                 Left = desiredLeft - bump;
             }
             else

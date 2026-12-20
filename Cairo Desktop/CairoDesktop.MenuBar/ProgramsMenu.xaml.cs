@@ -21,20 +21,26 @@ namespace CairoDesktop.MenuBar
     /// </summary>
     public partial class ProgramsMenu : UserControl
     {
-        public MenuBar MenuBar;
+        public NavigationContext Context { get; set; }
         public IAppGrabber AppGrabber { get; set; }
+        // Standalone component hosts can supply preferences without a native bar context.
+        public Settings ViewSettings { get; set; }
+        private Settings Preferences => Context?.Settings ?? ViewSettings;
+        internal static Category PreferredCategory(CategoryList categories, Settings preferences) =>
+            categories.GetCategory(preferences?.DefaultProgramsCategory) ?? categories.FirstOrDefault(category => category.ShowInMenu);
         internal MenuItem OwnerMenuRoot { get; set; }
         private bool menuLifetimeRevoked;
         internal void SetMenuLifetime(bool active) { menuLifetimeRevoked = !active; IsEnabled = active; }
-        private IAppGrabber Catalog => AppGrabber ?? MenuBar?._appGrabber;
+        private IAppGrabber Catalog => AppGrabber ?? Context?.Catalog;
         private AppGrabberService observedCatalog;
 
         private void Catalog_EditCompleted(object sender, CatalogSaveResult result)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             CatalogApplicationNames.Prepare(SearchApplications());
             _searchResults.Clear();
             if (categorizedProgramsList.SelectedIndex < 0)
-                categorizedProgramsList.SelectedItem = Catalog.CategoryList.GetCategory(Settings.Instance.DefaultProgramsCategory) ?? Catalog.CategoryList.FirstOrDefault(c => c.ShowInMenu);
+                categorizedProgramsList.SelectedItem = PreferredCategory(Catalog.CategoryList, Preferences);
             if (!string.IsNullOrEmpty(txtProgramsSearch.Text)) RunSearch(txtProgramsSearch.Text);
             txtCatalogError.Text = result.Message;
             txtCatalogError.Visibility = result.Succeeded ? Visibility.Collapsed : Visibility.Visible;
@@ -79,7 +85,7 @@ namespace CairoDesktop.MenuBar
                 btnClearProgramsSearch.Visibility = Visibility.Hidden;
 
                 // set tab based on user preference
-                int i = categorizedProgramsList.Items.IndexOf(Catalog.CategoryList.GetCategory(Settings.Instance.DefaultProgramsCategory));
+                int i = categorizedProgramsList.Items.IndexOf(PreferredCategory(Catalog.CategoryList, Preferences));
                 categorizedProgramsList.SelectedIndex = i;
 
                 hasLoaded = true;
@@ -89,12 +95,13 @@ namespace CairoDesktop.MenuBar
         #region Sidebar items
         private void btnAppGrabber_Click(object sender, RoutedEventArgs e)
         {
-            if (MenuBar == null)
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
+            if (Catalog == null)
             {
                 return;
             }
             
-            (OwnerMenuRoot ?? MenuBar.ProgramsMenu).IsSubmenuOpen = false;
+            if (OwnerMenuRoot != null) OwnerMenuRoot.IsSubmenuOpen = false;
 
             // Buttons capture the mouse; need to release so that mouse events go to the intended recipient after closing
             Mouse.Capture(null);
@@ -104,10 +111,11 @@ namespace CairoDesktop.MenuBar
 
         private void btnUninstallApps_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive != true) return;
             // Buttons capture the mouse; need to release so that mouse events go to the intended recipient after closing
             Mouse.Capture(null);
 
-            if (!MenuBar._commandService.InvokeCommand("OpenProgramsControlPanel"))
+            if (!Context.Commands.InvokeCommand("OpenProgramsControlPanel"))
                 CairoMessage.Show(DisplayString.sError_CantOpenAppWiz, DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
         }
         #endregion
@@ -136,6 +144,7 @@ namespace CairoDesktop.MenuBar
         {
             txtProgramsSearch.Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (menuLifetimeRevoked || Context?.IsActive == false || !IsLoaded) return;
                 txtProgramsSearch.Focusable = true;
                 txtProgramsSearch.Focus();
                 Keyboard.Focus(txtProgramsSearch);
@@ -159,6 +168,8 @@ namespace CairoDesktop.MenuBar
             Task.Run(Catalog.GetApps).ContinueWith(t =>
             {
                 _isFetchingSearchCache = false;
+
+                if (menuLifetimeRevoked || Context?.IsActive == false || !IsLoaded) return;
 
                 if (t.IsFaulted)
                 {
@@ -245,6 +256,7 @@ namespace CairoDesktop.MenuBar
 
         private void txtProgramsSearch_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             string query = txtProgramsSearch.Text;
             bool isEmpty = string.IsNullOrEmpty(query);
 
@@ -271,12 +283,13 @@ namespace CairoDesktop.MenuBar
 
         private void txtProgramsSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             if (e.Key is Key.Return)
             {
                 if (_searchResults.Count > 0)
                 {
                     LaunchFromMenu(_searchResults[0]);
-                    (OwnerMenuRoot ?? MenuBar?.ProgramsMenu)?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, false);
+                    OwnerMenuRoot?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, false);
                 }
 
                 e.Handled = true;
@@ -291,6 +304,7 @@ namespace CairoDesktop.MenuBar
 
         private void btnClearProgramsSearch_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             txtProgramsSearch.Clear();
 
             FocusSearchTextBox();
@@ -298,6 +312,7 @@ namespace CairoDesktop.MenuBar
 
         private void ctxSearchResultItem_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
             ApplicationInfo app = menu?.DataContext as ApplicationInfo;
 
@@ -327,6 +342,7 @@ namespace CairoDesktop.MenuBar
 
         private void searchResults_AddToMenu(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -347,6 +363,7 @@ namespace CairoDesktop.MenuBar
         #region Context menu
         private void ctxProgramsItem_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
 
             foreach (Control item in menu.Items)
@@ -369,6 +386,7 @@ namespace CairoDesktop.MenuBar
 
         private void programsMenu_Open(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -378,12 +396,13 @@ namespace CairoDesktop.MenuBar
         private void LaunchFromMenu(ApplicationInfo app)
         {
             if (menuLifetimeRevoked) return;
-            if (MenuBar != null) MenuBar.LaunchFromPrograms(Catalog, app);
+            if (Context != null) Context.Launch(app);
             else Catalog.LaunchProgram(app);
         }
 
         private void programsMenu_OpenAsAdmin(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -392,6 +411,7 @@ namespace CairoDesktop.MenuBar
 
         private void programsMenu_OpenRunAs(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -400,6 +420,7 @@ namespace CairoDesktop.MenuBar
 
         private void programsMenu_AddToQuickLaunch(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -408,28 +429,31 @@ namespace CairoDesktop.MenuBar
 
         private void programsMenu_Rename(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
             Catalog.RenameAppDialog(app, (bool? result) =>
             {
-                MenuBar.OpenProgramsMenu();
+                Context?.OpenPrograms();
             });
         }
 
         private void programsMenu_Remove(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
             Catalog.RemoveAppConfirm(app, (bool? result) =>
             {
-                MenuBar.OpenProgramsMenu();
+                Context?.OpenPrograms();
             });
         }
 
         private void programsMenu_Properties(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
@@ -438,6 +462,7 @@ namespace CairoDesktop.MenuBar
 
         private void miProgramsChangeCategory_SubmenuOpened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             ApplicationInfo ai = mi.DataContext as ApplicationInfo;
             mi.Items.Clear();
@@ -474,6 +499,7 @@ namespace CairoDesktop.MenuBar
 
         private void miProgramsChangeCategory_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             object[] appNewCat = mi.DataContext as object[];
             ApplicationInfo ai = appNewCat[0] as ApplicationInfo;
@@ -484,6 +510,7 @@ namespace CairoDesktop.MenuBar
 
         private void miProgramsAddCategory_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             ApplicationInfo ai = mi.DataContext as ApplicationInfo;
 
@@ -502,7 +529,7 @@ namespace CairoDesktop.MenuBar
                         CatalogEditor.For(Catalog).AddCategory(inputControl.Text, ai);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
         #endregion
@@ -510,6 +537,7 @@ namespace CairoDesktop.MenuBar
         #region Category context menu
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
             Category category = menu.DataContext as Category;
 
@@ -535,6 +563,7 @@ namespace CairoDesktop.MenuBar
         
         private void categoryMenu_Rename(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
 
@@ -553,12 +582,13 @@ namespace CairoDesktop.MenuBar
                         CatalogEditor.For(Catalog).Rename(category, inputControl.Text);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
 
         private void categoryMenu_Delete(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;
@@ -574,12 +604,13 @@ namespace CairoDesktop.MenuBar
                         CatalogEditor.For(Catalog).Delete(category);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
 
         private void categoryMenu_MoveUp(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;
@@ -589,6 +620,7 @@ namespace CairoDesktop.MenuBar
 
         private void categoryMenu_MoveDown(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;

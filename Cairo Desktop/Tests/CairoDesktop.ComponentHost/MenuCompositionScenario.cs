@@ -116,8 +116,10 @@ namespace CairoDesktop.Testing
             if (reason != null) throw new InvalidOperationException("Owned menu input: " + reason);
         }
         private static string InputReadiness(FrameworkElement target, bool pointer = false)
+            => InputReadiness(inputBar, target, pointer);
+        internal static string InputReadiness(Window owner, FrameworkElement target, bool pointer = false)
         {
-            if (GetForegroundWindow() != inputBar.Handle || !target.IsVisible || PresentationSource.FromVisual(target) is not HwndSource source)
+            if (GetForegroundWindow() != new WindowInteropHelper(owner).Handle || !target.IsVisible || PresentationSource.FromVisual(target) is not HwndSource source)
                 return "foreground-or-presentation";
             GetWindowThreadProcessId(source.Handle, out uint process);
             if (process != Environment.ProcessId) return "foreign-provider";
@@ -167,9 +169,9 @@ namespace CairoDesktop.Testing
         private static Rect RowBounds(MenuItem item) => new(item.PointToScreen(new Point()), item.RenderSize);
         private static bool SameBounds(Rect first, Rect second) => Math.Abs(first.X - second.X) < 0.01 &&
             Math.Abs(first.Y - second.Y) < 0.01 && Math.Abs(first.Width - second.Width) < 0.01 && Math.Abs(first.Height - second.Height) < 0.01;
-        private static async Task<List<ProgramsRecoveryScenario.UiaValue>> Uia(Bar bar, params MenuItem[] roots)
+        internal static async Task<List<ProgramsRecoveryScenario.UiaValue>> Uia(Window bar, params MenuItem[] roots)
         {
-            var handles = new List<IntPtr> { bar.Handle };
+            var handles = new List<IntPtr> { new WindowInteropHelper(bar).Handle };
             foreach (var root in roots.Where(root => root.IsSubmenuOpen))
             {
                 var popup = Popup(root);
@@ -192,6 +194,28 @@ namespace CairoDesktop.Testing
                     }
                 }
                 return result.Values.ToList();
+            }).WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        internal static async Task<List<ProgramsRecoveryScenario.UiaValue>> UiaScoped(MenuItem owner, string automationId)
+        {
+            var popup = Popup(owner);
+            if (!owner.IsSubmenuOpen || !popup.IsOpen || popup.Child is not FrameworkElement { IsLoaded: true } child ||
+                PresentationSource.FromVisual(child) is not HwndSource source)
+                throw new InvalidOperationException("Unloaded scoped production popup provider");
+            return await Task.Run(() =>
+            {
+                var result = new List<ProgramsRecoveryScenario.UiaValue>();
+                var root = AutomationElement.FromHandle(source.Handle);
+                var scope = root.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+                if (scope == null) return result; // The bounded caller waits for this actual provider.
+                foreach (AutomationElement element in scope.FindAll(TreeScope.Subtree, System.Windows.Automation.Condition.TrueCondition))
+                {
+                    var current = element.Current;
+                    if (current.ProcessId != Environment.ProcessId) throw new InvalidOperationException("Foreign scoped menu UIA provider");
+                    result.Add(new(current.Name, current.HelpText, current.AutomationId, current.ControlType.ProgrammaticName,
+                        current.IsEnabled, current.IsOffscreen, current.HasKeyboardFocus));
+                }
+                return result;
             }).WaitAsync(TimeSpan.FromSeconds(15));
         }
         internal static int Run(Dictionary<string, string> options)

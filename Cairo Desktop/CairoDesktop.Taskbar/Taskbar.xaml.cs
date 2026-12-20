@@ -12,6 +12,8 @@ using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Helpers;
 using ManagedShell.WindowsTasks;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace CairoDesktop.Taskbar
 {
@@ -29,6 +31,17 @@ namespace CairoDesktop.Taskbar
         internal Settings TaskbarSettings => _settings;
         internal TaskDisplayNames TaskNames { get; }
         private ICollectionView _taskbarItems;
+        internal TaskWidgetContext WidgetContext { get; private set; }
+        private readonly TaskWidgetRuntime _widgets;
+        private readonly bool _ownsWidgets;
+        private TaskWindowList TasksList => TaskWidgets.Windows;
+        private TaskWindowList TasksList2 => TaskWidgets.PopupList;
+        private ListView quickLaunchList => TaskWidgets.Pins;
+        private ToggleButton btnDesktopOverlay => TaskWidgets.Desktop;
+        private ToggleButton btnTaskList => TaskWidgets.ListButton;
+        private Popup CairoTaskbarTaskList => TaskWidgets.Popup;
+        private Border bdrTaskListPopup => TaskWidgets.PopupBorder;
+        private Border bdrTaskView => TaskWidgets.TaskView;
 
         // display properties
         private int baseButtonWidth;
@@ -40,7 +53,7 @@ namespace CairoDesktop.Taskbar
         public double ButtonWidth
         {
             get { return (double)GetValue(ButtonWidthProperty); }
-            set { SetValue(ButtonWidthProperty, value); }
+            set { SetValue(ButtonWidthProperty, value); if (TaskWidgets != null) TaskWidgets.Windows.ButtonWidth = value; }
         }
 
         private readonly IDesktopManager _desktopManager;
@@ -80,7 +93,7 @@ namespace CairoDesktop.Taskbar
             AppBarEdge edge,
             int modeSetting,
             TaskDisplayNames names = null,
-            TaskCategoryNames categories = null)
+            TaskCategoryNames categories = null, TaskWidgetRuntime widgets = null)
             : base(cairoApplication, shellManager, windowManager, screen, edge, modeSetting, 0)
         {
             object taskBarWindowAllowsTransparencyResource = TryFindResource("TaskBarWindowAllowsTransparency");
@@ -88,6 +101,9 @@ namespace CairoDesktop.Taskbar
                 AllowsTransparency = resourceValue;
 
             InitializeComponent();
+            _widgets = widgets ?? new TaskWidgetRuntime(); _ownsWidgets = widgets == null;
+            foreach (string name in new[] { "TasksList", "TasksList2", "quickLaunchList", "btnDesktopOverlay", "btnTaskList", "CairoTaskbarTaskList", "bdrTaskListPopup", "bdrTaskView" })
+                RegisterName(name, TaskWidgets.FindName(name));
             TaskNames = names;
             TasksList.Names = TasksList2.Names = names;
             TasksList.Settings = TasksList2.Settings = settings;
@@ -125,6 +141,12 @@ namespace CairoDesktop.Taskbar
 
             TasksList.ItemsSource = _taskbarItems;
             TasksList2.ItemsSource = _shellManager.Tasks.GroupedWindows;
+            WidgetContext = new TaskWidgetContext(_settings, _appGrabber, TaskNames, TasksList.Categories, this, Screen.DeviceName,
+                _taskbarItems, _shellManager.Tasks.GroupedWindows, _widgets.Geometry,
+                () => new Rect(Left, Top, ActualWidth, ActualHeight), () => ButtonWidth,
+                () => TaskbarFilter.ReportsButtonBounds(Screen.Primary, _settings.TaskbarMultiMonMode),
+                takeFocus, setTaskButtonSize, SetTaskListOffset, open => IsPopupOpen = open, id => _commandService.InvokeCommand(id));
+            TaskWidgets.Mount(_widgets, WidgetContext);
             if (_taskbarItems != null) _taskbarItems.CollectionChanged += GroupedWindows_Changed;
 
             // setup data contexts
@@ -258,6 +280,8 @@ namespace CairoDesktop.Taskbar
                 _taskbarItems.CollectionChanged -= GroupedWindows_Changed;
                 _windowManager.ScreensChanged -= WindowManager_ScreensChanged;
                 _settings.PropertyChanged -= Settings_PropertyChanged;
+                TaskWidgets.Dispose();
+                if (_ownsWidgets) _widgets.Dispose();
             }
         }
 
@@ -396,16 +420,7 @@ namespace CairoDesktop.Taskbar
             NativeMethods.SetForegroundWindow(Handle);
         }
 
-        private void CairoTaskbarTaskList_Closed(object sender, EventArgs e)
-        {
-            IsPopupOpen = false;
-        }
 
-        private void quickLaunchList_SizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            // If quick launch size changes, it could change our width such that we should resize buttons
-            setTaskButtonSize();
-        }
 
         private void SetTaskListOffset()
         {
@@ -446,51 +461,13 @@ namespace CairoDesktop.Taskbar
         #endregion
 
         #region Button clicks
-        private void TaskView_Click(object sender, RoutedEventArgs e)
-        {
-            _commandService.InvokeCommand("TaskView");
-        }
 
-        private void btnDesktopOverlay_Click(object sender, RoutedEventArgs e)
-        {
-            _commandService.InvokeCommand("ToggleDesktopOverlay");
-        }
 
-        private void btnTaskList_Click(object sender, RoutedEventArgs e)
-        {
-            SetTaskListOffset();
-            takeFocus();
 
-            IsPopupOpen = true;
-        }
-
-        private void TaskButton_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            takeFocus();
-        }
         #endregion
 
         #region Quick Launch
-        private void quickLaunchList_Drop(object sender, DragEventArgs e)
-        {
-            string[] fileNames = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (fileNames != null)
-            {
-                _appGrabber.AddByPath(fileNames, AppCategoryType.QuickLaunch);
-            }
 
-            e.Handled = true;
-        }
-
-        private void quickLaunchList_DragEnter(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Copy;
-            }
-
-            e.Handled = true;
-        }
         #endregion
 
         #region Taskbar context menu items

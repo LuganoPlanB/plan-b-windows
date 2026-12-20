@@ -218,6 +218,28 @@ Check 'menu extras routing retains source pin and exclusive selection' {
     if ($scenario -notmatch 'SyntheticSettings.Publish' -or $scenario -notmatch 'RestartExplorer' -or
         $scenario -notmatch 'menu-extras-host' -or $scenario -notmatch '\.uia.json') { throw 'Missing widget integration evidence' }
 }
+Check 'navigation widgets cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -NavigationWidgets -OutputDirectory (Join-Path $workspace 'navigation-must-not-exist')
+} -Reject
+Check 'navigation rejection preserves output and source pin guards' {
+    if (Test-Path (Join-Path $workspace 'navigation-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"NavigationWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$NavigationWidgets' -or $wrapperSource -notmatch '\$MenuExtrasHost,\$NavigationWidgets' -or
+        $wrapperSource -notmatch '\$NavigationWidgets\) \{ @\(''NavigationWidgets''\)') { throw 'Missing navigation guards' }
+}
+Check 'task widgets cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TaskWidgets -OutputDirectory (Join-Path $workspace 'task-widgets-must-not-exist')
+} -Reject
+Check 'task widget routing retains source pin and exclusive selection' {
+    if (Test-Path (Join-Path $workspace 'task-widgets-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TaskWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TaskWidgets' -or $wrapperSource -notmatch '\$NavigationWidgets,\$TaskWidgets' -or
+        $wrapperSource -notmatch '\$TaskWidgets\) \{ @\(''TaskWidgets''\)') { throw 'Missing task widget guards' }
+}
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
 exit 0

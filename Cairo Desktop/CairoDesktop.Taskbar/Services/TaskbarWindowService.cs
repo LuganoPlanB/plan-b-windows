@@ -19,6 +19,8 @@ namespace CairoDesktop.Taskbar.Services
         private readonly IAppGrabber _appGrabber;
         private readonly IDesktopManager _desktopManager;
         private readonly ICommandService _commandService;
+        private readonly TaskWidgetRuntime widgets;
+        private readonly bool ownsWidgets;
 
         private bool tasksInitialized;
         private readonly bool initializeTaskInventory;
@@ -36,7 +38,7 @@ namespace CairoDesktop.Taskbar.Services
             IAppGrabber appGrabber,
             ICommandService commandService,
             Settings settings,
-            WindowMetadataService metadata, bool initializeTaskInventory = true)
+            WindowMetadataService metadata, bool initializeTaskInventory = true, TaskWidgetRuntime widgets = null)
             : base(cairoApplication, appBarEventService, shellManagerService, windowManager, settings)
         {
             _appGrabber = appGrabber;
@@ -44,6 +46,7 @@ namespace CairoDesktop.Taskbar.Services
             _commandService = commandService;
             _metadata = metadata;
             this.initializeTaskInventory = initializeTaskInventory;
+            this.widgets = widgets ?? new TaskWidgetRuntime(); ownsWidgets = widgets == null;
             _appGrabber.CategoryList.CategoryChanged += CategoriesChanged;
             RefreshCategories();
 
@@ -122,7 +125,7 @@ namespace CairoDesktop.Taskbar.Services
 
         protected override void OpenWindow(AppBarScreen screen)
         {
-            Taskbar newTaskbar = new Taskbar(_cairoApplication, _shellManager, _windowManager, _desktopManager, _appGrabber, _commandService, _settings, screen, _settings.TaskbarEdge, _settings.TaskbarMode, _names, _categories);
+            Taskbar newTaskbar = new Taskbar(_cairoApplication, _shellManager, _windowManager, _desktopManager, _appGrabber, _commandService, _settings, screen, _settings.TaskbarEdge, _settings.TaskbarMode, _names, _categories, widgets);
             Windows.Add(newTaskbar);
             newTaskbar.Show();
         }
@@ -134,6 +137,7 @@ namespace CairoDesktop.Taskbar.Services
             foreach (var category in _observedCategories) category.PropertyChanged -= CategoriesChanged;
             _observedCategories.Clear();
             base.Dispose();
+            if (ownsWidgets) widgets.Dispose();
 
             _appBarEventService.AppBarEvent -= AppBarEvent;
 

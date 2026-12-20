@@ -5,6 +5,11 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Taskbar/TaskGeometryOwners.cs",
+    "Cairo Desktop/CairoDesktop.Taskbar/TaskWidgetContext.cs",
+    "Cairo Desktop/CairoDesktop.Taskbar/TaskWidgetRuntime.cs",
+    "Cairo Desktop/CairoDesktop.MenuBar/NavigationContext.cs",
+    "Cairo Desktop/CairoDesktop.MenuBar/NavigationWidgetHost.cs",
     "Cairo Desktop/CairoDesktop.Infrastructure/Services/MenuBarWidgetService.cs",
     "Cairo Desktop/CairoDesktop.Application/Structs/WidgetDescriptor.cs",
     "Cairo Desktop/CairoDesktop.Application/Structs/WidgetHostService.cs",

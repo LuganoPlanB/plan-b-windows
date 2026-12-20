@@ -17,24 +17,45 @@ namespace CairoDesktop.MenuBar
 {
     // These controls belong to one bar window. Command subscriptions live until
     // that window closes, even when a submenu is dismissed and opened again.
-    public partial class MenuBar
+    internal sealed class NavigationMenus : IDisposable
     {
+        internal MenuRenderer Renderer => _menuRenderer;
         private MenuRenderer _menuRenderer;
         private readonly Dictionary<MenuItem, ProgramsMenu> _programControls = new();
         private readonly Dictionary<MenuItem, List<Action>> _placesReleases = new();
         private IConfigurableActionService _menuActions;
         private IConfigurableActionTargets _menuTargets;
 
-        private void InitializeMenuComposition()
+        private readonly NavigationContext context;
+        private IAppGrabber _appGrabber => context.Catalog;
+        private ICommandService _commandService => context.Commands;
+        private Settings _settings => context.Settings;
+        private readonly ICairoApplication _cairoApplication;
+        private readonly Menu ComposedMenu;
+        private readonly MenuItem CairoMenu, ProgramsMenu, PlacesMenu;
+        private readonly ProgramsMenu programsMenuControl;
+        private readonly System.Windows.Threading.Dispatcher Dispatcher;
+
+        internal NavigationMenus(NavigationContext context, ICairoApplication application, Menu menu,
+            MenuItem main, MenuItem programs, MenuItem places, ProgramsMenu control,
+            IConfigurableActionService actions, IConfigurableActionTargets targets,
+            System.Collections.Specialized.INotifyCollectionChanged running)
         {
-            _menuActions = _host?.Services.GetService<IConfigurableActionService>() ?? new EmptyActions();
-            _menuTargets = _host?.Services.GetService<IConfigurableActionTargets>() ?? new EmptyTargets();
+            this.context = context; _cairoApplication = application; ComposedMenu = menu;
+            CairoMenu = main; ProgramsMenu = programs; PlacesMenu = places; programsMenuControl = control;
+            Dispatcher = menu.Dispatcher;
+            _menuActions = actions ?? new EmptyActions(); _menuTargets = targets ?? new EmptyTargets();
+            InitializeMenuComposition(running);
+        }
+
+        private void InitializeMenuComposition(System.Collections.Specialized.INotifyCollectionChanged running)
+        {
             _menuRenderer = new MenuRenderer(ComposedMenu, _commandService, _menuActions,
                 document => new MenuSources(_appGrabber, _menuActions, _menuTargets, document.Sources, Dispatcher, _commandService,
-                    document.Menus.Any(menu => menu.Source == "running") ? _menuShell.Tasks.GroupedWindows as System.Collections.Specialized.INotifyCollectionChanged : null),
+                    document.Menus.Any(menu => menu.Source == "running") ? running : null),
                 CreateLegacyRoot,
                 () => _cairoApplication.CairoMenu.Select(extension => (extension.Header, new RoutedEventHandler(extension.MenuItem_Click))).ToArray(),
-                ReleaseLegacyRoot);
+                ReleaseLegacyRoot, context.MonitorId);
             try
             {
                 MenuGenerationChanged(null, EventArgs.Empty);
@@ -62,13 +83,13 @@ namespace CairoDesktop.MenuBar
                     Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, AllowDrop = true, StaysOpenOnClick = true,
                     FontWeight = FontWeights.SemiBold
                 };
-                var control = defaults ? programsMenuControl : new ProgramsMenu { MenuBar = this };
+                var control = defaults ? programsMenuControl : new ProgramsMenu { Context = context };
                 if (!defaults)
                 {
                     root.Items.Add(new MenuItem { Header = control, StaysOpenOnClick = true });
-                    root.SubmenuOpened += ProgramsMenu_SubmenuOpened;
-                    root.DragOver += ProgramsMenu_DragOver; root.Drop += ProgramsMenu_Drop;
                 }
+                root.SubmenuOpened += ProgramsOpened;
+                root.DragOver += ProgramsDragOver; root.Drop += ProgramsDrop;
                 control.OwnerMenuRoot = root; control.SetMenuLifetime(true);
                 _programControls[root] = control;
                 root.Visibility = _settings.EnableProgramsMenu ? Visibility.Visible : Visibility.Collapsed;
@@ -76,7 +97,7 @@ namespace CairoDesktop.MenuBar
             }
             if (definition.Source == "places")
             {
-                if (defaults) return PlacesMenu;
+                if (defaults) { PlacesMenu.SubmenuOpened -= PlacesMenu_Opened; PlacesMenu.SubmenuOpened += PlacesMenu_Opened; return PlacesMenu; }
                 var root = new MenuItem { Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, Style = PlacesMenu.Style, FontWeight = FontWeights.SemiBold };
                 root.Items.Add(new MenuItem()); root.SubmenuOpened += PlacesMenu_Opened;
                 root.Visibility = _settings.EnablePlacesMenu ? Visibility.Visible : Visibility.Collapsed;
@@ -90,22 +111,32 @@ namespace CairoDesktop.MenuBar
             if (_programControls.Remove(root, out var control))
             {
                 control.SetMenuLifetime(false);
-                if (!ReferenceEquals(root, ProgramsMenu))
-                { root.SubmenuOpened -= ProgramsMenu_SubmenuOpened; root.DragOver -= ProgramsMenu_DragOver; root.Drop -= ProgramsMenu_Drop; }
+                { root.SubmenuOpened -= ProgramsOpened; root.DragOver -= ProgramsDragOver; root.Drop -= ProgramsDrop; }
             }
-            if (!ReferenceEquals(root, PlacesMenu)) root.SubmenuOpened -= PlacesMenu_Opened;
+            root.SubmenuOpened -= PlacesMenu_Opened;
         }
-        internal void LaunchFromPrograms(IAppGrabber catalog, ApplicationInfo app)
-        {
-            var integration = _host?.Services.GetService<CairoDesktop.MenuBar.Services.MenuConfigurationIntegration>();
-            if (integration != null) integration.LaunchProgram(catalog, app);
-            else catalog.LaunchProgram(app);
-        }
-        private void ClearCommandHandlers()
+        public void Dispose()
         {
             MenuConfigurationState.Changed -= MenuGenerationChanged;
             _menuRenderer?.Dispose(); _menuRenderer = null;
             _programControls.Clear();
+        }
+
+        internal void ProgramsOpened(object sender, RoutedEventArgs e)
+        {
+            if (!context.IsActive) return;
+            if (!ReferenceEquals(sender, e.Source) || sender is not MenuItem root || !_programControls.TryGetValue(root, out var control)) return;
+            control.ResetSearch(); control.FocusSearchBox();
+        }
+        internal void ProgramsDragOver(object sender, DragEventArgs e)
+        {
+            e.Effects = context.ProgramsDragEffects(e.Data, e.Effects);
+            e.Handled = true;
+        }
+        internal void ProgramsDrop(object sender, DragEventArgs e)
+        {
+            context.DropPrograms(e.Data);
+            e.Handled = true;
         }
         private sealed class EmptyActions : IConfigurableActionService
         {
@@ -125,6 +156,7 @@ namespace CairoDesktop.MenuBar
 
         private void PlacesMenu_Opened(object sender, RoutedEventArgs e)
         {
+            if (!context.IsActive) return;
             if (!ReferenceEquals(sender, e.Source) || sender is not MenuItem root || _placesReleases.ContainsKey(root))
             {
                 return;
