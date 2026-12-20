@@ -11,10 +11,14 @@ namespace CairoDesktop.Commands
         public ICairoCommandInfo Info => _info;
 
         private readonly RestartCommandInfo _info = new RestartCommandInfo();
+        private readonly System.Action confirm;
+
+        public RestartCommand() : this(SystemPower.ShowRebootConfirmation) { }
+        internal RestartCommand(System.Action confirm) => this.confirm = confirm;
 
         public bool Execute(params (string name, object value)[] parameters)
         {
-            SystemPower.ShowRebootConfirmation();
+            confirm();
 
             return true;
         }

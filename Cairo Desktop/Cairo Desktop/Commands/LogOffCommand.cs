@@ -11,10 +11,14 @@ namespace CairoDesktop.Commands
         public ICairoCommandInfo Info => _info;
 
         private readonly LogOffCommandInfo _info = new LogOffCommandInfo();
+        private readonly System.Action confirm;
+
+        public LogOffCommand() : this(SystemPower.ShowLogOffConfirmation) { }
+        internal LogOffCommand(System.Action confirm) => this.confirm = confirm;
 
         public bool Execute(params (string name, object value)[] parameters)
         {
-            SystemPower.ShowLogOffConfirmation();
+            confirm();
 
             return true;
         }

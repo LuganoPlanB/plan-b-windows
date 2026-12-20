@@ -11,10 +11,14 @@ namespace CairoDesktop.Commands
         public ICairoCommandInfo Info => _info;
 
         private readonly ShutDownCommandInfo _info = new ShutDownCommandInfo();
+        private readonly System.Action confirm;
+
+        public ShutDownCommand() : this(SystemPower.ShowShutdownConfirmation) { }
+        internal ShutDownCommand(System.Action confirm) => this.confirm = confirm;
 
         public bool Execute(params (string name, object value)[] parameters)
         {
-            SystemPower.ShowShutdownConfirmation();
+            confirm();
 
             return true;
         }
