@@ -83,9 +83,17 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void FocusSearchBox()
         {
+            if (Host == null || !IsLoaded) return;
             searchStr.Focusable = true;
             searchStr.Focus();
             Keyboard.Focus(searchStr);
+        }
+        internal void Stop()
+        {
+            CairoSearchMenu.IsSubmenuOpen = false;
+            BindingOperations.ClearBinding(searchStr, TextBox.TextProperty);
+            BindingOperations.ClearBinding(lstSearchResults, ListView.ItemsSourceProperty);
+            CairoSearchMenu.DataContext = null;
         }
 
         internal void ToggleSearch()

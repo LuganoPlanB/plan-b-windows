@@ -35,6 +35,7 @@ namespace CairoDesktop.MenuBarExtensions
         private DispatcherTimer _balloonTimer;
         private bool _isLoaded;
         private NotifyIcon _notifyIcon;
+        private Settings _settings;
 
         public SystemTrayIcon()
         {
@@ -57,7 +58,8 @@ namespace CairoDesktop.MenuBarExtensions
 
             applyEffects();
 
-            Settings.Instance.PropertyChanged += Settings_PropertyChanged;
+            _settings = Host?.Settings;
+            if (_settings != null) _settings.PropertyChanged += Settings_PropertyChanged;
             _notifyIcon.NotificationBalloonShown += TrayIcon_NotificationBalloonShown;
 
             // If a notification was received before we started listening, it will be here. Show the first one that is not expired.
@@ -82,7 +84,8 @@ namespace CairoDesktop.MenuBarExtensions
             {
                 _notifyIcon.NotificationBalloonShown -= TrayIcon_NotificationBalloonShown;
             }
-            Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
+            if (_settings != null) _settings.PropertyChanged -= Settings_PropertyChanged;
+            _settings = null;
             _notifyIcon = null;
             _isLoaded = false;
         }
@@ -221,6 +224,8 @@ namespace CairoDesktop.MenuBarExtensions
 
             _balloonTimer?.Stop();
 
+            if (_balloonTimer != null) _balloonTimer.Tick -= BalloonTimer_Tick;
+
             _balloonTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(GetAdjustedBalloonTimeout(Balloon))
@@ -233,6 +238,8 @@ namespace CairoDesktop.MenuBarExtensions
         private void closeBalloon()
         {
             _balloonTimer?.Stop();
+            if (_balloonTimer != null) _balloonTimer.Tick -= BalloonTimer_Tick;
+            _balloonTimer = null;
             Balloon = null;
         }
 
@@ -248,14 +255,16 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void BalloonTimer_Tick(object sender, EventArgs e)
         {
+            var balloon = Balloon;
             closeBalloon();
-            Balloon?.SetVisibility(BalloonVisibility.TimedOut);
+            balloon?.SetVisibility(BalloonVisibility.TimedOut);
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)
         {
+            var balloon = Balloon;
             closeBalloon();
-            Balloon?.SetVisibility(BalloonVisibility.Hidden);
+            balloon?.SetVisibility(BalloonVisibility.Hidden);
             e.Handled = true;
         }
 

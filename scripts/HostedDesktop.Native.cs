@@ -2,6 +2,9 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 
 public static class HostedDesktopNative
 {
@@ -33,6 +36,9 @@ public static class HostedDesktopNative
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     [DllImport("user32.dll")] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
@@ -80,7 +86,7 @@ public static class HostedDesktopNative
         IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));
         if (old == IntPtr.Zero) return false;
         try {
-            IntPtr bar = FindWindow("Shell_TrayWnd", null);
+            IntPtr bar = ExplorerTaskbar();
             Rect rect;
             if (bar == IntPtr.Zero || !IsWindowVisible(bar) || !GetWindowRect(bar, out rect)) return false;
             int width = rect.right - rect.left, height = rect.bottom - rect.top;
@@ -94,6 +100,50 @@ public static class HostedDesktopNative
             }
             return true;
         } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    // ManagedShell's hidden notification owner intentionally shares this window class.
+    // Select the unique bar owned by the verified current-session Explorer desktop;
+    // never make a hidden window visible merely because it has the tray class name.
+    public static IntPtr ExplorerTaskbar()
+    {
+        uint shellProcess = WindowProcessId(GetShellWindow());
+        if (shellProcess == 0) return IntPtr.Zero;
+        try {
+            using (Process shell = Process.GetProcessById((int)shellProcess))
+            using (Process current = Process.GetCurrentProcess()) {
+                string expected = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "explorer.exe");
+                if (shell.SessionId != current.SessionId || !string.Equals(shell.MainModule.FileName, expected, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+                var windows = new List<IntPtr>(); var owners = new List<uint>(); var classes = new List<string>();
+                if (!EnumWindows((window, parameter) => {
+                    var name = new StringBuilder(64);
+                    if (GetClassName(window, name, name.Capacity) != 0 && name.ToString() == "Shell_TrayWnd") {
+                        windows.Add(window); owners.Add(WindowProcessId(window)); classes.Add(name.ToString());
+                    }
+                    return true;
+                }, IntPtr.Zero)) return IntPtr.Zero;
+                return SelectExplorerTaskbar(windows.ToArray(), owners.ToArray(), classes.ToArray(), shellProcess, (uint)current.Id);
+            }
+        } catch { return IntPtr.Zero; }
+    }
+    public static uint WindowProcessId(IntPtr window)
+    {
+        uint process;
+        return window != IntPtr.Zero && GetWindowThreadProcessId(window, out process) != 0 ? process : 0;
+    }
+    // Pure selection boundary for contract fixtures; native identity and occlusion
+    // remain independently required by ExplorerTaskbar and TaskbarUnoccluded.
+    public static IntPtr SelectExplorerTaskbar(IntPtr[] windows, uint[] owners, string[] classes, uint shellProcess, uint ownProcess)
+    {
+        if (windows == null || owners == null || classes == null || windows.Length != owners.Length || windows.Length != classes.Length)
+            throw new ArgumentException("Inconsistent taskbar inventory.");
+        if (shellProcess == 0 || shellProcess == ownProcess) return IntPtr.Zero;
+        IntPtr found = IntPtr.Zero;
+        for (int i = 0; i < windows.Length; i++) {
+            if (windows[i] == IntPtr.Zero || owners[i] != shellProcess || classes[i] != "Shell_TrayWnd") continue;
+            if (found != IntPtr.Zero) return IntPtr.Zero;
+            found = windows[i];
+        }
+        return found;
     }
     public static bool DesktopUnoccluded()
     {

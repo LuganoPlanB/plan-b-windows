@@ -33,11 +33,16 @@ namespace CairoDesktop.MenuBar
         private readonly Settings _settings;
         private readonly ShellManager _menuShell;
         private readonly AppBarEventService _appBarEventService;
-        private readonly Dictionary<UserControlMenuBarExtension, UserControl> _loadedMenuExtras = new Dictionary<UserControlMenuBarExtension, UserControl>();
+        private readonly MenuBarWidgetService _widgets;
 
         private MenuBarShadow shadow;
 
-        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode) : base(cairoApplication, shellManager, windowManager, screen, edge, mode, 23)
+        // Retain the constructor signature used by existing extensions.
+        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode)
+            : this(cairoApplication, appBarEventService, shellManager, windowManager, host, appGrabber, applicationUpdateService, settingsUiService, commandService, settings, screen, edge, mode,
+                host?.Services.GetService(typeof(MenuBarWidgetService)) as MenuBarWidgetService) { }
+
+        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode, MenuBarWidgetService widgets = null) : base(cairoApplication, shellManager, windowManager, screen, edge, mode, 23)
         {
             _appBarEventService = appBarEventService;
             _appGrabber = appGrabber;
@@ -47,6 +52,7 @@ namespace CairoDesktop.MenuBar
             _host = host;
             _settings = settings;
             _menuShell = shellManager;
+            _widgets = widgets;
 
             object menuBarWindowAllowsTransparencyResource = TryFindResource("MenuBarWindowAllowsTransparency");
             if (menuBarWindowAllowsTransparencyResource is bool resourceValue)
@@ -83,41 +89,19 @@ namespace CairoDesktop.MenuBar
 
         private void SetupMenuBarExtensions()
         {
-            foreach (var userControlMenuBarExtension in _cairoApplication.MenuBarExtensions.OfType<UserControlMenuBarExtension>())
+            try
             {
-                try
-                {
-                    var menuExtra = userControlMenuBarExtension.StartControl(this);
-                    if (menuExtra != null)
-                    {
-                        MenuExtrasHost.Children.Add(menuExtra);
-                        _loadedMenuExtras.Add(userControlMenuBarExtension, menuExtra);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    ShellLogger.Error($"Unable to start UserControl menu bar extension due to exception in {ex.TargetSite?.Module}: {ex.Message}");
-                }
+                if (_widgets == null) return; // Isolated bar fixtures may intentionally omit extensions.
+                foreach (var failure in _widgets.Refresh(this, MenuExtrasHost, Screen.DeviceName))
+                    ShellLogger.Error($"Unable to mount menu widget: {failure.Error.GetType().Name}");
             }
+            catch (Exception error) { ShellLogger.Error($"Unable to reconcile menu widgets: {error.GetType().Name}"); }
         }
 
         private void StopMenuBarExtensions()
         {
-            MenuExtrasHost.Children.Clear();
-
-            foreach (var extra in _loadedMenuExtras)
-            {
-                try
-                {
-                    extra.Key.StopControl(this, extra.Value);
-                }
-                catch (Exception ex)
-                {
-                    ShellLogger.Error($"Unable to stop UserControl menu bar extension due to exception in {ex.TargetSite?.Module}: {ex.Message}");
-                }
-            }
-
-            _loadedMenuExtras.Clear();
+            try { _widgets?.Remove(this); }
+            catch (Exception error) { ShellLogger.Error($"Unable to stop menu widgets: {error.GetType().Name}"); }
         }
 
         private void setupShadow()
@@ -358,7 +342,7 @@ namespace CairoDesktop.MenuBar
                     case nameof(_settings.EnableMenuExtraClock):
                     case nameof(_settings.EnableMenuExtraSearch):
                     case nameof(_settings.EnableMenuExtraVolume):
-                        StopMenuBarExtensions();
+                    case nameof(_settings.EnableSysTray):
                         SetupMenuBarExtensions();
                         break;
                     case nameof(_settings.EnablePlacesMenu):

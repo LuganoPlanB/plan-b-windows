@@ -11,6 +11,11 @@ namespace CairoDesktop.Infrastructure.Services
 
         public ShellManager ShellManager { get; }
 
+        public void EnsureNotificationAreaStarted()
+        {
+            if (ShellManager.NotificationArea.Handle == IntPtr.Zero) ShellManager.NotificationArea.Initialize();
+        }
+
         public ShellManagerService(Settings settings)
         {
             _settings = settings;
@@ -41,7 +46,9 @@ namespace CairoDesktop.Infrastructure.Services
                 AutoStartTasksService = false,
                 TaskIconSize = _settings.TaskbarIconSize,
 
-                EnableTrayService = _settings.EnableSysTray,
+                // Construct one lazy owner even when presentations start disabled. Enabling
+                // a widget later must reuse this service, never create another native owner.
+                EnableTrayService = true,
                 AutoStartTrayService = false,
                 PinnedNotifyIcons = _settings.PinnedNotifyIcons
             };
