@@ -114,7 +114,7 @@ The parent verification still runs `./build.ps1 -Target Verify`.
 ## Hosted component reproduction
 
 The [regular build](CI.md) runs `.github/scripts/Test-HostedDesktop.ps1` with simulated job and
-desktop observations. Its 68 cases make no desktop system calls. Real component
+desktop observations. Its 74 cases make no desktop system calls. Real component
 checks require a separately reviewed, same-repository draft job on `windows-2022`.
 The helper requires the AMD64 process and runner architecture, the exact approved
 PR and branch pair, a pinned reviewed checkout and explicit system-test consent.
@@ -286,6 +286,81 @@ The additional `programs-save-restarted-{Low,High}` PNG/UIA pair shows the reloa
 menu. Inspect both scales for wrapped errors, localized headings, focus, disabled
 actions, navigation and restored entries. Captures contain only the unobstructed
 synthetic component crop. Assertion IDs and bounded failures remain in metadata.
+
+## Launcher application names
+
+The guarded component procedure accepts `-LauncherNames` with the same candidate
+host, binary directory and independently reviewed source tree as Programs recovery.
+It requires fresh Low/Create and High/Verify jobs and preserves every hosted,
+AMD64, draft PR, source pin and display guard. Run no visible host on an operator
+desktop. Unknown shortcuts use a neutral application label; direct folders and
+explicit script commands retain their authored labels. The projection never probes
+folder shortcuts, resolves launch actions or writes aliases into the menu XML.
+
+Under `components/cold-after-LauncherNames/`, retain
+`LauncherNames-after-cold-<resolution>.json`, `launcher-names-{Low,High}.png`
+and matching `.uia.json`. The additional `launcher-grabber-{Low,High}` PNG/UIA
+pair shows the real App Grabber. Inspect concise names, neutral duplicate profile
+ordinals, localized headings, focus, clipping and disabled pins at both scales.
+The `launcher-search-{Low,High}` PNG/UIA pair retains the production search rows.
+UIA assertions require visible Firefox, packaged app and folder MenuItems in the
+categorized view and both distinct actions in search before and after alias reload.
+The same search control must also expose an empty result, a new synthetic Chrome
+model, restored original profiles, and an exact ordinal query after alias refresh.
+Retain `launcher-search-{empty,repopulated,ordinal,mixed}-{Low,High}.uia.json` as scoped
+UIA probes. Every probe requires the actual production List and exactly its current
+realized MenuItem peers, with visible positive rows for nonempty results; the host
+never invalidates the peer cache. Dispatch comes
+from those actual rows. An ambiguous command target ending in another executable
+must remain a visible neutral application entry with its original action intact.
+App Grabber captures crop its opaque content border, excluding transparent margins.
+The host proves the WPF and UIA canary probes fail on a deliberate unsafe label,
+then checks Programs, Quick Launch, search, alias changes, App Grabber and unchanged
+primary/backup byte hashes after browsing and reload. Two real synthetic shortcuts
+retain their original arguments, custom icon locations and complete byte hashes.
+Production Programs click
+handlers dispatch each original action reference to a controlled launch collaborator;
+this scenario does not execute installed applications or claim native launch coverage.
+
+## Tray and Settings application names
+
+Use the same guarded candidate host procedure with `-TraySettingsNames`,
+`-ReviewedSourceTree`, `-AfterBin` and the explicit approved PR/branch arguments.
+Run Low/Create then High/Verify on fresh hosted Windows AMD64 guests. This mode
+retains the source-tree pin, review, exclusive scenario and display guards. Never
+run the visible host or Explorer restart on an operator desktop.
+
+The host displays real pinned, unpinned and promoted tray controls and actual
+Settings rows. Real owned hidden HWNDs supply exact synthetic identities to L2.
+It requires successful native Shell_NotifyIcon registration, a verified current-session
+Explorer replacement, observed TaskbarCreated broadcasts, native re-registration
+and successful deletion before the owned HWNDs or dispatcher are disposed. After
+restart it reconstructs synthetic NotifyIcon collections; it does not start the
+ManagedShell tray-ingestion service. See the [surface matrix](application-label-surfaces.md)
+for the content exceptions and this verification boundary.
+
+Under `components/cold-after-TraySettingsNames/`, retain
+`TraySettingsNames-after-cold-<resolution>.json` and these PNG/UIA pairs:
+
+- `tray-settings-names-{Low,High}`: collapsed/pinned/promoted and expanded tray.
+- `tray-settings-rows-{Low,High}`: actual Settings icon rows and keyboard focus.
+- `tray-settings-names-restarted-{Low,High}` and
+  `tray-settings-rows-restarted-{Low,High}`: recreated rows after Explorer restart.
+
+Assertions require visible named peers in every scoped list, including missing
+owners with a neutral label. They cover malicious status/path values, silent
+same-object HWND replacement, unload, a deliberately unsafe WPF/UIA control,
+disabled state, keyboard focus/traversal and profile absence. Inspect both scales
+for clipping, usable focus and restored icons. Deterministic TrayOwnerName tests
+separately gate delayed stale publication, same-handle refresh, shutdown and rejected
+dispatch. Launcher tests and the `-LauncherNames` pair remain required for the
+whole L5 candidate because the packaged application metadata adapter changed.
+Readiness requires each realized row to refer to its exact current NotifyIcon
+object and expected name. A separate hidden collection-reset probe reuses the
+same Settings window and retains `tray-settings-reset-probe-{Low,High}.uia.json`.
+The real UIA client must observe exactly the current visible peers in both Settings
+lists; the host never invalidates production peers itself. Failure metadata records
+allowlisted row names, current-object membership, visibility and UIA counts.
 
 ## Build and coverage failure contracts
 

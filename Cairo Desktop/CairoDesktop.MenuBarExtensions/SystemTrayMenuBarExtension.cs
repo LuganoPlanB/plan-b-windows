@@ -11,12 +11,14 @@ namespace CairoDesktop.MenuBarExtensions
     {
         private readonly NotificationArea _notificationArea;
         private readonly Settings _settings;
+        private readonly CairoDesktop.Infrastructure.Services.WindowMetadataService _metadata;
         private readonly List<SystemTray> _systemTrays = new List<SystemTray>();
 
-        internal SystemTrayMenuBarExtension(NotificationArea notificationArea, Settings settings)
+        internal SystemTrayMenuBarExtension(NotificationArea notificationArea, Settings settings, CairoDesktop.Infrastructure.Services.WindowMetadataService metadata)
         {
             _notificationArea = notificationArea;
             _settings = settings;
+            _metadata = metadata;
         }
 
         public override UserControl StartControl(IMenuBar host)
@@ -27,6 +29,7 @@ namespace CairoDesktop.MenuBarExtensions
             }
 
             SystemTray tray = new SystemTray(host, _notificationArea, _settings);
+            TrayApplicationName.SetMetadata(tray, _metadata);
             _systemTrays.Add(tray);
             return tray;
         }

@@ -94,6 +94,30 @@ Check 'recovery module parses' {
     [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'scripts/HostedRecovery.psm1'),[ref]$null,[ref]$parseErrors) | Out-Null
     if ($parseErrors.Count) { throw 'Parser error' }
 }
+Check 'launcher names cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -LauncherNames -OutputDirectory (Join-Path $workspace 'launcher-must-not-exist')
+} -Reject
+Check 'launcher rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'launcher-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'launcher scenario retains source pin and synthetic-only capture routing' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"LauncherNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$LauncherNames' -or $wrapperSource -notmatch '\$TaskbarNames,\$ProgramsRecovery,\$LauncherNames') { throw 'Missing launcher guard routing' }
+}
+Check 'tray settings names cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TraySettingsNames -OutputDirectory (Join-Path $workspace 'tray-must-not-exist')
+} -Reject
+Check 'tray rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'tray-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'tray settings scenario retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TraySettingsNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TraySettingsNames' -or $wrapperSource -notmatch '\$LauncherNames,\$TraySettingsNames') { throw 'Missing tray guard routing' }
+}
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
 exit 0

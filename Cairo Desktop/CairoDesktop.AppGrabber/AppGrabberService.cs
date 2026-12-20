@@ -478,7 +478,7 @@ namespace CairoDesktop.AppGrabber
                 app.AskAlwaysAdmin = false;
                 Save();
 
-                CairoMessage.Show(string.Format(DisplayString.sProgramsMenu_AlwaysAdminInfo, app.Name),
+                CairoMessage.Show(string.Format(DisplayString.sProgramsMenu_AlwaysAdminInfo, app.AccessibleName),
                     DisplayString.sProgramsMenu_AlwaysAdminTitle,
                     MessageBoxButton.YesNo, CairoMessageImage.Information,
                     result =>
@@ -513,7 +513,7 @@ namespace CairoDesktop.AppGrabber
             else
                 menu = DisplayString.sProgramsMenu;
 
-            CairoMessage.ShowOkCancel(string.Format(DisplayString.sProgramsMenu_RemoveInfo, app.Name, menu),
+            CairoMessage.ShowOkCancel(string.Format(DisplayString.sProgramsMenu_RemoveInfo, app.AccessibleName, menu),
                 DisplayString.sProgramsMenu_RemoveTitle, CairoMessageImage.Warning,
                 DisplayString.sProgramsMenu_Remove, DisplayString.sInterface_Cancel,
                 result =>
@@ -532,10 +532,13 @@ namespace CairoDesktop.AppGrabber
             }
 
             Common.MessageControls.Input inputControl = new Common.MessageControls.Input();
-            inputControl.Initialize(app.Name);
+            // An empty app draft avoids displaying private stored shortcut text and
+            // avoids writing a resolved placeholder back when confirmation is passive.
+            bool application = CatalogApplicationNames.IsApplication(app);
+            inputControl.Initialize(application ? "" : app.Name);
 
-            CairoMessage.ShowControl(string.Format(DisplayString.sProgramsMenu_RenameAppInfo, app.Name),
-                string.Format(DisplayString.sProgramsMenu_RenameTitle, app.Name),
+            CairoMessage.ShowControl(string.Format(DisplayString.sProgramsMenu_RenameAppInfo, app.AccessibleName),
+                string.Format(DisplayString.sProgramsMenu_RenameTitle, app.AccessibleName),
                 app.GetIconImageSource(app.IsStoreApp ? IconSize.Jumbo : IconSize.ExtraLarge),
                 app.IsStoreApp,
                 inputControl,
@@ -543,7 +546,7 @@ namespace CairoDesktop.AppGrabber
                 DisplayString.sInterface_Cancel,
                 (bool? result) =>
                 {
-                    result = CatalogEditor.Confirm(result, () => RenameAndRefresh(app, inputControl.Text));
+                    result = CatalogEditor.Confirm(result, () => application && string.IsNullOrWhiteSpace(inputControl.Text) || RenameAndRefresh(app, inputControl.Text));
 
                     resultCallback?.Invoke(result);
                 });
@@ -574,7 +577,7 @@ namespace CairoDesktop.AppGrabber
             }
 
             if (app.IsStoreApp)
-                CairoMessage.Show(DisplayString.sProgramsMenu_UWPInfo, app.Name, app.GetIconImageSource(IconSize.Jumbo), true);
+                CairoMessage.Show(DisplayString.sProgramsMenu_UWPInfo, app.AccessibleName, app.GetIconImageSource(IconSize.Jumbo), true);
             else
             {
                 string path = app.Path;

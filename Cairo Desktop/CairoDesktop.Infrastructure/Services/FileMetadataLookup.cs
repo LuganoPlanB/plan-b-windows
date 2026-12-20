@@ -73,7 +73,9 @@ namespace CairoDesktop.Infrastructure.Services
             { return null; } // Metadata and third-party exception messages are never diagnostic text.
         }
 
-        internal static bool TryImagePath(string path, out string leaf)
+        // Pure syntax validation; callers may reject ambiguous launch targets
+        // before selecting a leaf or asking the native metadata source to open it.
+        public static bool TryImagePath(string path, out string leaf)
         {
             leaf = null;
             if (string.IsNullOrEmpty(path) || path.Length < 7 || path.Length > 32760 ||

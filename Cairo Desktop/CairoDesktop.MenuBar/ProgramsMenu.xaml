@@ -14,7 +14,7 @@
                 <Setter Property="ItemTemplate">
                     <Setter.Value>
                         <DataTemplate>
-                            <MenuItem Click="programsMenu_Open">
+                            <MenuItem Click="programsMenu_Open" AutomationProperties.Name="{Binding AccessibleName}" ToolTip="{Binding AccessibleName}">
                                 <MenuItem.Icon>
                                     <Image Source="{Binding Path=Icon, Mode=OneWay, FallbackValue={StaticResource NullIcon}, TargetNullValue={StaticResource NullIcon}}"
                                         Height="16"
@@ -38,7 +38,7 @@
                                     </ContextMenu>
                                 </MenuItem.ContextMenu>
                                 <MenuItem.Header>
-                                    <TextBlock Text="{Binding Path=Name}" Name="lblProgramName" TextTrimming="CharacterEllipsis" Width="191" />
+                                    <TextBlock Text="{Binding AccessibleName}" Name="lblProgramName" TextTrimming="CharacterEllipsis" Width="191" />
                                 </MenuItem.Header>
                             </MenuItem>
                         </DataTemplate>
@@ -91,7 +91,7 @@
                                         BorderThickness="0,0,1,0"
                                         BorderBrush="{DynamicResource ResourceKey=MenuBorderBrush}"
                                         Background="Transparent">
-                                    <ContentPresenter Margin="0,3"
+                                    <ContentPresenter x:Name="PART_SelectedContentHost" Margin="0,3"
                                                       ContentSource="SelectedContent" />
                                 </Border>
                             </Grid>
@@ -140,7 +140,7 @@
                 <Setter Property="ItemTemplate">
                     <Setter.Value>
                         <DataTemplate>
-                            <MenuItem Click="programsMenu_Open">
+                            <MenuItem Click="programsMenu_Open" AutomationProperties.Name="{Binding AccessibleName}" ToolTip="{Binding AccessibleName}">
                                 <MenuItem.Icon>
                                     <Image Source="{Binding Path=Icon, Mode=OneWay, FallbackValue={StaticResource NullIcon}, TargetNullValue={StaticResource NullIcon}}"
                                         Height="16"
@@ -157,7 +157,7 @@
                                     </ContextMenu>
                                 </MenuItem.ContextMenu>
                                 <MenuItem.Header>
-                                    <TextBlock Text="{Binding Path=Name}" TextTrimming="CharacterEllipsis" Width="191" />
+                                    <TextBlock Text="{Binding AccessibleName}" TextTrimming="CharacterEllipsis" Width="191" />
                                 </MenuItem.Header>
                             </MenuItem>
                         </DataTemplate>
@@ -213,7 +213,7 @@
             <local:ProgramsCategoryTabs x:Name="categorizedProgramsList" Style="{StaticResource {x:Type TabControl}}">
                 <TabControl.ContentTemplate>
                     <DataTemplate>
-                        <ItemsControl ItemsSource="{Binding}"
+                        <local:ProgramsApplicationList ItemsSource="{Binding}"
                                       Style="{StaticResource InnerProgramsListStyle}" />
                     </DataTemplate>
                 </TabControl.ContentTemplate>
@@ -225,7 +225,7 @@
                     </Style>
                 </TabControl.ItemContainerStyle>
             </local:ProgramsCategoryTabs>
-            <ItemsControl Name="searchResultsList"
+            <local:ProgramsApplicationList x:Name="searchResultsList"
                           Style="{StaticResource SearchResultsListStyle}"
                           Visibility="Collapsed" />
         </Grid>

@@ -74,13 +74,24 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
+            _balloonTimer?.Stop();
+            if (_balloonTimer != null) _balloonTimer.Tick -= BalloonTimer_Tick;
+            _balloonTimer = null;
+            Balloon = null;
             if (_notifyIcon != null)
             {
                 _notifyIcon.NotificationBalloonShown -= TrayIcon_NotificationBalloonShown;
             }
             Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
-
+            _notifyIcon = null;
             _isLoaded = false;
+        }
+
+        private void UserControl_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (!_isLoaded) return;
+            UserControl_Unloaded(sender, null);
+            UserControl_Loaded(sender, null);
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
