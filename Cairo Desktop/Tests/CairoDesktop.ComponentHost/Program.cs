@@ -48,7 +48,7 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames";
+            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions";
             if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && !names) || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || names) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
@@ -111,6 +111,7 @@ namespace CairoDesktop.Testing
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
             return options["component"] == "SettingsUpdates" ? SettingsUpdateScenario.Run(options) :
+                options["component"] == "TaskInteractions" ? TaskInteractionsScenario.Run(options) :
                 options["component"] == "TaskbarNames" ? TaskbarNamesScenario.Run(options) :
                 options["component"] == "ProgramsRecovery" ? ProgramsRecoveryScenario.Run(options) :
                 options["component"] == "LauncherNames" ? LauncherNamesScenario.Run(options) :
@@ -124,6 +125,37 @@ namespace CairoDesktop.Testing
             if (identity == null) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cairo Desktop", "settings.json");
             var profile = identity.GetProperty("Profile").GetValue(null);
             return (string)profile.GetType().GetProperty("SettingsFile").GetValue(profile);
+        }
+    }
+
+    // Error messages, source URIs, paths and full stacks may contain arbitrary
+    // content. Retain only bounded typed structure and known method names.
+    internal static class ComponentFailure
+    {
+        internal static object Describe(Exception error)
+        {
+            var chain = new List<object>();
+            var allowed = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "InitializeComponent", "Connect", "_CreateDelegate", "CreateDelegate", "Load", "LoadBaml",
+                "FindResource", "Convert", "Attach", "AttachInput", "TaskButton", "TaskActionButton",
+                ".ctor", "OnInitialized", "SetValue", "ProvideValue", "Run", "Invoke"
+            };
+            int depth = 0;
+            for (var current = error; current != null && depth < 8; current = current.InnerException, depth++)
+            {
+                var methods = new List<string>();
+                foreach (var frame in new StackTrace(current, false).GetFrames() ?? Array.Empty<StackFrame>())
+                {
+                    string name = frame.GetMethod()?.Name;
+                    if (name != null && allowed.Contains(name) && !methods.Contains(name)) methods.Add(name);
+                    if (methods.Count >= 12) break;
+                }
+                var xaml = current as System.Windows.Markup.XamlParseException;
+                chain.Add(new { type = current.GetType().FullName, current.HResult,
+                    line = xaml?.LineNumber, position = xaml?.LinePosition, methods });
+            }
+            return new { chain, truncated = depth == 8 };
         }
     }
 }

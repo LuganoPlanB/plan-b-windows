@@ -14,26 +14,19 @@
             <converters:TaskButtonStyleConverter x:Key="styleConverter" />
         </ResourceDictionary>
     </UserControl.Resources>
-    <Button x:Name="btn"
-            Click="btnClick"
+    <presentation:TaskActionButton x:Name="btn"
             ToolTip="{Binding ElementName=UserControl, Path=(presentation:TaskNameBinding.DisplayName)}"
             AutomationProperties.Name="{Binding ElementName=UserControl, Path=(presentation:TaskNameBinding.AccessibleName)}"
-            ToolTipService.Placement="Top"
-            MouseUp="btn_MouseUp" 
-            ContextMenuOpening="ContextMenu_Opening"
-            DragEnter="btn_DragEnter" 
-            DragLeave="btn_DragLeave"
-            MouseEnter="btn_MouseEnter"
-            MouseLeave="btn_MouseLeave">
-        <Button.Style>
+            ToolTipService.Placement="Top">
+        <presentation:TaskActionButton.Style>
             <MultiBinding Converter="{StaticResource styleConverter}" 
                           NotifyOnSourceUpdated="True">
                 <Binding RelativeSource="{RelativeSource Self}" />
                 <Binding Path="State" 
                          UpdateSourceTrigger="PropertyChanged" />
             </MultiBinding>
-        </Button.Style>
-        <Button.ContextMenu>
+        </presentation:TaskActionButton.Style>
+        <presentation:TaskActionButton.ContextMenu>
             <ContextMenu Closed="ContextMenu_Closed">
                 <MenuItem Header="{Binding Path=(l10n:DisplayString.sCairoMenu_TaskManager)}" 
                           Click="miTaskMan_Click" />
@@ -83,7 +76,7 @@
                     </MenuItem.Icon>
                 </MenuItem>
             </ContextMenu>
-        </Button.ContextMenu>
+        </presentation:TaskActionButton.ContextMenu>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -118,5 +111,5 @@
                        Style="{StaticResource TaskbarButtonTitle}"
                        Grid.Column="1" />
         </Grid>
-    </Button>
+    </presentation:TaskActionButton>
 </UserControl>

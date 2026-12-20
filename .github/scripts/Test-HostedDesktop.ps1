@@ -118,6 +118,18 @@ Check 'tray settings scenario retains source pin and exclusive selection' {
     if ($hostSource -notmatch '"TraySettingsNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$TraySettingsNames' -or $wrapperSource -notmatch '\$LauncherNames,\$TraySettingsNames') { throw 'Missing tray guard routing' }
 }
+Check 'task interactions cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TaskInteractions -OutputDirectory (Join-Path $workspace 'interactions-must-not-exist')
+} -Reject
+Check 'task interaction rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'interactions-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'task interaction routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TaskInteractions"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TaskInteractions' -or $wrapperSource -notmatch '\$TraySettingsNames,\$TaskInteractions') { throw 'Missing interaction guard routing' }
+}
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
 exit 0

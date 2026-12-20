@@ -11,6 +11,7 @@ using CairoDesktop.Infrastructure.Services;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
+using System.Linq;
 
 namespace CairoDesktop.Taskbar
 {
@@ -25,6 +26,12 @@ namespace CairoDesktop.Taskbar
         private long _actionGeneration;
         private TaskThumbWindow _previewOwner;
         private bool _decorated;
+        private TaskInputSession _input;
+        private TaskInputSession.Ticket _pointerTicket;
+        private TaskInputSession.Ticket _menuTicket;
+        private bool _pressCancelled;
+        private MouseButton? _pressedButton;
+        internal Action<TaskInputAction, object> InputActionOverride;
 
         public static DependencyProperty ThumbWindowProperty = DependencyProperty.Register("ThumbWindow", typeof(TaskThumbWindow), typeof(TaskThumbnail), new PropertyMetadata(null, ThumbOwnerChanged));
 
@@ -37,18 +44,28 @@ namespace CairoDesktop.Taskbar
         public TaskThumbnail()
         {
             InitializeComponent();
+            closeButton.Click += Button_Click;
+            closeButton.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key != Key.Enter && args.Key != Key.Space) return;
+                args.Handled = true;
+                if (!args.IsRepeat) DispatchInput(TaskGesture.Close);
+            };
             dwmThumbnail.CleanupFailed += () =>
             {
                 ThumbWindow?.CloseForPreviewFailure();
             };
-            DataContextChanged += (_, _) => { ++_actionGeneration; StopPreview(); _window = DataContext as ApplicationWindow; if (_isLoaded) SetupThumbnail(); };
-            IsEnabledChanged += (_, _) => ++_actionGeneration;
+            DataContextChanged += (_, _) => { ++_actionGeneration; _input?.Invalidate(); StopPreview(); _window = DataContext as ApplicationWindow; if (_isLoaded) SetupThumbnail(); };
+            IsEnabledChanged += (_, _) => { ++_actionGeneration; _input?.Invalidate(); };
+            PreviewMouseDown += (_, args) => { _pressCancelled = false; _pressedButton = args.ChangedButton; _pointerTicket = _input?.Capture(); };
+            LostMouseCapture += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.MiddleButton == MouseButtonState.Pressed) _pressCancelled = true; };
         }
         private static void ThumbOwnerChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
         {
             if (sender is TaskThumbnail thumbnail)
             {
                 ++thumbnail._actionGeneration;
+                thumbnail._input?.Invalidate();
                 if (thumbnail.ThumbWindow != null) TaskNameBinding.SetOwner(thumbnail, TaskNameBinding.GetOwner(thumbnail.ThumbWindow));
                 else thumbnail.ClearValue(TaskNameBinding.OwnerProperty);
                 if (thumbnail._isLoaded) thumbnail.BindPreviewOwner();
@@ -60,6 +77,26 @@ namespace CairoDesktop.Taskbar
             ++_actionGeneration;
             if (_isLoaded) return;
             _isLoaded = true; _window = DataContext as ApplicationWindow;
+            _input = new TaskInputSession(() => _window != null && (ThumbWindow == null || ThumbWindow.TaskButton?.WindowGroup?.Any(member => ReferenceEquals(member, _window)) == true)
+                ? new[] { new TaskInputTarget(_window, _window.Handle.ToInt64(), Identity: TaskNameBinding.GetOwner(this)?.GetName(_window)?.IdentityRevision ?? 0) } : Array.Empty<TaskInputTarget>(),
+                () => _isLoaded && IsLoaded && IsEnabled && ReferenceEquals(DataContext, _window),
+                (action, target) =>
+                {
+                    if (action == TaskInputAction.CloseWindow) StopPreview();
+                    if (InputActionOverride != null) InputActionOverride(action, target);
+                    else TaskInputNative.Invoke(action, (ApplicationWindow)target);
+                }, popup =>
+                {
+                    if (popup == TaskPopupAction.Close || popup == TaskPopupAction.CloseIfSingle && (ThumbWindow?.TaskButton?.WindowGroup?.Count ?? 0) <= 1) ThumbWindow?.Close();
+                });
+            closeButton.CaptureInputInvocation = () =>
+            {
+                var session = _input; var ticket = session?.Capture();
+                return ticket == null ? null : () =>
+                {
+                    if (ReferenceEquals(session, _input)) DispatchInput(TaskGesture.Close, ticket);
+                };
+            };
             BindPreviewOwner();
         }
         private void BindPreviewOwner()
@@ -101,30 +138,21 @@ namespace CairoDesktop.Taskbar
 
         private void CloseWindow()
         {
-            bool closeThumbWindow = true;
-
-            if (ThumbWindow?.TaskButton?.WindowGroup?.Count > 1)
-            {
-                closeThumbWindow = false;
-            }
-
-            StopPreview();
-            _window?.Close();
-
-            if (closeThumbWindow)
-            {
-                ThumbWindow?.Close();
-            }
+            var ticket = _pointerTicket; _pointerTicket = null;
+            if (!_pressCancelled && ticket != null && _pressedButton == MouseButton.Left) DispatchInput(TaskGesture.Close, ticket);
         }
 
         private void ThumbWindow_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            _input?.MembershipChanged();
             SetupThumbnail();
         }
 
         private void UserControl_Unloaded(object sender, RoutedEventArgs e)
         {
             ++_actionGeneration;
+            _input?.Dispose(); _input = null; _pointerTicket = null;
+            closeButton.CaptureInputInvocation = null;
             StopPreview();
             if (_previewOwner != null) _previewOwner.PropertyChanged -= ThumbWindow_PropertyChanged;
             _previewOwner = null; _window = null; _isLoaded = false;
@@ -138,46 +166,41 @@ namespace CairoDesktop.Taskbar
         }
         private void Preview_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter || e.Key == Key.Space) { e.Handled = true; SelectWindow(); }
-            else if (e.Key == Key.Escape) { e.Handled = true; ThumbWindow?.Close(); }
+            if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space)) { e.Handled = true; return; }
+            if (e.Key == Key.Enter || e.Key == Key.Space) { e.Handled = true; _pointerTicket = null; DispatchInput(TaskGesture.KeyboardActivate); }
+            else if (e.Key == Key.Escape) { e.Handled = true; _pressCancelled = true; DispatchInput(TaskGesture.Cancel); }
         }
 
         private void bdrThumbInner_MouseUp(object sender, MouseButtonEventArgs e)
         {
+            if (_pressCancelled || _pointerTicket == null || _pressedButton != e.ChangedButton) return;
+            _pressedButton = null;
             if (e.ChangedButton == MouseButton.Left)
             {
-                SelectWindow();
+                var ticket = _pointerTicket; _pointerTicket = null; DispatchInput(TaskGesture.Activate, ticket);
             }
             else if (e.ChangedButton == MouseButton.Middle)
             {
-                CloseWindow();
+                var ticket = _pointerTicket; _pointerTicket = null; DispatchInput(TaskGesture.MiddleRelease, ticket);
             }
         }
 
         public void SelectWindow()
         {
-                if (!IsLoaded || !IsEnabled || _window == null)
-                {
-                    return;
-                }
+            DispatchInput(TaskGesture.Activate);
+        }
 
-                if (Keyboard.IsKeyDown(Key.LeftShift) ||
-                    Keyboard.IsKeyDown(Key.RightShift))
-                {
-                    ShellHelper.StartProcess(_window.IsUWP ? "appx:" + _window.AppUserModelID : _window.WinFileName);
-                    return;
-                }
-
-                if (_window.State == ApplicationWindow.WindowState.Active && _window.CanMinimize)
-                {
-                    _window.Minimize();
-                }
-                else
-                {
-                    _window.BringToFront();
-                }
-
-                ThumbWindow?.Close();
+        internal bool DispatchInput(TaskGesture gesture, TaskInputSession.Ticket ticket = null, TaskInputModifiers? modifiers = null)
+        {
+            Dispatcher.VerifyAccess();
+            return _input?.Dispatch(new TaskInputState
+            {
+                Surface = TaskInputSurface.Thumbnail, Gesture = gesture, Available = _isLoaded && IsEnabled,
+                HasWindow = _window != null, GroupCount = ThumbWindow?.TaskButton?.WindowGroup?.Count ?? 1,
+                IsActive = _window?.State == ApplicationWindow.WindowState.Active, CanMinimize = _window?.CanMinimize == true,
+                IsUwp = _window?.IsUWP == true,
+                Modifiers = modifiers ?? ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? TaskInputModifiers.Shift : TaskInputModifiers.None)
+            }, ticket) == true;
         }
 
         protected override AutomationPeer OnCreateAutomationPeer() => new ThumbnailPeer(this);
@@ -192,6 +215,7 @@ namespace CairoDesktop.Taskbar
                 var thumbnail = (TaskThumbnail)Owner;
                 if (!thumbnail.IsLoaded || thumbnail._window == null) throw new ElementNotAvailableException();
                 long generation = thumbnail._actionGeneration;
+                var inputTicket = thumbnail._input?.Capture();
                 IntPtr handle = thumbnail._window.Handle;
                 var names = TaskNameBinding.GetOwner(thumbnail);
                 var state = names?.GetName(thumbnail._window);
@@ -209,7 +233,7 @@ namespace CairoDesktop.Taskbar
                         var owner = TaskNameBinding.GetOwner(current);
                         bool ownerMatches = expectedOwner == null ? owner == null : expectedOwner.TryGetTarget(out var oldOwner) && ReferenceEquals(owner, oldOwner);
                         bool stateMatches = expectedState == null ? owner?.GetName(window) == null : expectedState.TryGetTarget(out var oldState) && ReferenceEquals(owner?.GetName(window), oldState) && oldState.IdentityRevision == identity;
-                        if (ownerMatches && stateMatches) current.SelectWindow();
+                        if (ownerMatches && stateMatches && inputTicket != null) current.DispatchInput(TaskGesture.Activate, inputTicket);
                     }
                 });
             }
@@ -218,6 +242,7 @@ namespace CairoDesktop.Taskbar
         #region Context menu
         private void UserControl_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
+            _menuTicket = _input?.Capture();
             if (ThumbWindow != null) ThumbWindow.IsContextMenuOpen = true;
 
             if (_window == null)
@@ -242,32 +267,37 @@ namespace CairoDesktop.Taskbar
 
         private void miRestore_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Restore();
+            NativeMenuAction(window => window.Restore());
         }
 
         private void miMove_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Move();
+            NativeMenuAction(window => window.Move());
         }
 
         private void miSize_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Size();
+            NativeMenuAction(window => window.Size());
         }
 
         private void miMinimize_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Minimize();
+            NativeMenuAction(window => window.Minimize());
         }
 
         private void miMaximize_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Maximize();
+            NativeMenuAction(window => window.Maximize());
         }
 
         private void miClose_Click(object sender, RoutedEventArgs e)
         {
-            _window?.Close();
+            DispatchInput(TaskGesture.Close, _menuTicket);
+        }
+        private void NativeMenuAction(Action<ApplicationWindow> action)
+        {
+            if (_input?.IsCurrent(_menuTicket) == true && _menuTicket.Targets.FirstOrDefault()?.Value is ApplicationWindow window)
+            { _menuTicket.Used = true; action(window); }
         }
         #endregion
 
@@ -283,6 +313,7 @@ namespace CairoDesktop.Taskbar
 
         private void bdrThumbInner_OnMouseLeave(object sender, MouseEventArgs e)
         {
+            if (!IsMouseCaptureWithin && !IsMouseOver) { _pointerTicket = null; _pressedButton = null; }
             if (closeButton.Visibility == Visibility.Visible)
             {
                 closeButton.Visibility = Visibility.Hidden;

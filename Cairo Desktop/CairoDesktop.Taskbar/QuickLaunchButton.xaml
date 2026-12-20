@@ -5,13 +5,14 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              mc:Ignorable="d" 
              xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common"
+             xmlns:presentation="clr-namespace:CairoDesktop.Taskbar.SupportingClasses"
              x:Class="CairoDesktop.Taskbar.QuickLaunchButton"
              x:Name="UserControl"
              d:DesignWidth="26"
              d:DesignHeight="29"
              Unloaded="UserControl_Unloaded">
     <Grid x:Name="LayoutRoot">
-        <Button x:Name="btn"
+        <presentation:TaskActionButton x:Name="btn"
                 CommandParameter="{Binding Path=Path}"
                 Click="LaunchProgram"
                 Style="{StaticResource CairoQuickLaunchButtonStyle}"
@@ -49,6 +50,6 @@
                               Click="programsMenu_Properties" />
                 </ContextMenu>
             </Button.ContextMenu>
-        </Button>
+        </presentation:TaskActionButton>
     </Grid>
 </UserControl>
