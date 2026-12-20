@@ -8,6 +8,60 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`MenuConfigurationTests` exercises the shared menu grammar, immutable compatibility
+tree, typed late binding, localization, unavailable versus absent commands,
+production configurable-action exposure and confirmation, catalog/root admission,
+nested/repeated references, extension placement, separator normalization and graph
+bounds. Include it with `BarBehaviorTests`, `ConfigurableActionTests`,
+`CommandServiceTests`, `DesktopTomlReaderTests` and
+`DesktopConfigurationCompilerTests` in focused Windows AMD64 runs. The compiler,
+binding and tree files retain the 80% executed-line floor.
+
+`MenuSourceConfigurationTests`, `MenuSourcesTests` and `MenuFolderSourceTests`
+add explicit source choices, shared consent/clear epochs, imported-catalog byte
+preservation, original action identity, safe metadata/alias refresh, duplicate
+caption ordinals, bounded readers, cancellation and closed-result revocation.
+Native folder cases use only owned synthetic Windows temporary directories. They
+cover all-entry budgets (including files), empty/mixed directories, junction
+cycles, redirected ancestors, identity replacement and an explicit dispatcher
+browser callback. No installed application or real user folder is opened.
+`DesktopActionTargetsTests` additionally verifies that menu inventory references
+are the original admitted window tokens and are revoked by identity replacement.
+The same focused app/store Windows commands and 80% executed-line threshold apply
+to the extracted source policies, adapters and lifetimes.
+
+`MenuRendererTests`, `MenuConfigurationTransactionTests` and
+`MenuStartupConfigurationTests` cover live subscriptions, repeated commands,
+rollback, late startup admission, safe literal captions, scoped invalidation,
+popup dismissal before Click, rapid reopen, active asynchronous selections and
+window disposal. The dispatcher cases run on a real pumped STA. Native reader
+tests demonstrate that the former attributes-only lease permits a rename, then
+prove production configuration pins prevent both leaf and ancestor replacement.
+Editor cases additionally prove successful create/replace/export, leaf and
+ancestor rename denial, refusal of a real reparse mutation with an unpinned
+positive control, guard cleanup after cancellation/conflict, and sharing retries
+that recheck revisions. Preexisting unowned temporary files stay unchanged.
+
+The guarded hosted scenario uses `HostedDesktop.ps1 -MenuComposition` with the
+same reviewed source/tree, candidate binaries, `-ComponentHost` and paired
+Low `-Phase Create` and High `-Phase Verify` invocation as `-SettingsLiveReload`. It emits
+`MenuComposition-after-cold-{1366x768,1920x1080}.json` and
+`menu-composition-{Low,High}.{png,uia.json}`. Additional `menu-default`,
+`menu-programs` and `menu-places` pairs retain compatibility evidence. Inspect all
+four popup crops and real UIA at both scales. The scenario uses production bars,
+registry, coordinator, WPF menus and native local folder pins. Installed-app and
+system dispatch, catalog discovery and drag payloads are controlled synthetic
+inputs. Actual keyboard/mouse activation requires owned foreground and an
+unobstructed popup; drag/drop uses the original application object through real
+production routed handlers. Checks cover an open nested submenu during reload,
+retired controls, bar recreation, canary negative controls and unchanged profiles.
+Reload assertions wait for structural menu/settings/aliases convergence and the
+current queued diagnostic, since a single reload task can be superseded. Open
+submenu tests first observe the coordinator's actual pending state. Failures
+retain only bounded diagnostic codes/locations, counts, digests and state flags.
+Local guard fixtures perform no desktop system calls; Linux syntax/linked-source
+probes do not establish native WPF or screenshot success.
+
 Give each production change a named regression test. Cover failure cases too.
 For example, profile import tests should check which menu the importer picks,
 what it saves as a backup and whether a second import preserves local edits.

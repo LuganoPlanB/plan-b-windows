@@ -318,6 +318,22 @@ namespace CairoDesktop.Tests
             Assert.False(targets.Activate(null, () => true));
         }
 
+        [Fact]
+        public void MenuInventoryPreservesTheExistingCurrentWindowTokenAndObject()
+        {
+            object identity = new(); string revision = "first"; int calls = 0;
+            using var targets = new DesktopActionTargets(() => [], () => new[] { new WindowActionCandidate(identity, revision, () => { calls++; return true; }) }, new Launcher());
+            var captured = Assert.Single(targets.CaptureWindowReferences());
+            Assert.Same(identity, captured.Identity); Assert.Equal(0, calls);
+            Assert.Contains(captured.Reference, targets.WindowReferences);
+            Assert.Equal(nameof(WindowActionReference), captured.ToString());
+            Assert.True(targets.Activate(captured.Reference, () => true)); Assert.Equal(1, calls);
+            revision = "replaced";
+            Assert.NotEqual(captured.Reference, Assert.Single(targets.CaptureWindowReferences()).Reference);
+            Assert.False(targets.Activate(captured.Reference, () => true));
+            targets.Dispose(); Assert.Empty(targets.CaptureWindowReferences());
+        }
+
         private sealed class Launcher : IConfiguredApplicationLauncher
         {
             internal int Calls;

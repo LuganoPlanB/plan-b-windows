@@ -60,6 +60,9 @@ namespace CairoDesktop
             {
                 _logger.LogError($"Unable to start command service due to exception in {ex.TargetSite?.Module}: {ex.Message}");
             }
+            // Even failed admission must complete late validation as a located
+            // rejection, never publish an unbound startup menu generation.
+            _host.Services.GetRequiredService<CairoDesktop.MenuBar.Services.MenuConfigurationIntegration>().CompleteStartup();
         }
 
         void IInitializationService.LoadExtensions()

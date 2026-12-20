@@ -10,9 +10,11 @@ using Tomlyn.Syntax;
 namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
-        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null)
+        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null)
     {
         internal bool Success => Diagnostic == null;
+        internal bool NeedsMenuBinding => Menus != null && !ReferenceEquals(Menus, MenuDocument.Default) && !MenuConfigurationState.BindingReady;
+        internal SettingsChangeResult Apply(SettingsConfiguration owner) => owner.ApplyCandidate(this);
     }
 
     internal static class DesktopConfigurationCompiler
@@ -52,11 +54,16 @@ namespace CairoDesktop.Common
                 if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
             }
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml")) return Failed(file.Key, default, "$", "inactive-file");
+                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml")) return Failed(file.Key, default, "$", "inactive-file");
 
             files.TryGetValue("aliases.toml", out var aliasFile);
             var aliases = AliasConfigurationCompiler.Compile(aliasFile, out var aliasError);
             if (aliasError != null) return new(Diagnostic: aliasError);
+            files.TryGetValue("menus.toml", out var menuFile);
+            var menus = MenuConfigurationCompiler.Compile(menuFile, out var menuError);
+            if (menuError != null) return new(Diagnostic: menuError);
+            if (MenuConfigurationState.BindingReady && MenuConfigurationState.Validate(menus) is { } bindingError)
+                return new(Diagnostic: bindingError);
 
             var entries = new Dictionary<string, KeyValueSyntax>(StringComparer.Ordinal);
             ConfigurationDiagnostic diagnostic = null;
@@ -122,7 +129,7 @@ namespace CairoDesktop.Common
                 var span = validation.Key != null && entries.TryGetValue(validation.Key, out var item) ? item.Key.Span : default;
                 return Failed("desktop.toml", span, Fields.Contains(validation.Key ?? "") ? validation.Key : "$", "settings-" + validation.Status.ToString().ToLowerInvariant());
             }
-            return new(overrides, snapshot, Aliases: aliases);
+            return new(overrides, snapshot, Aliases: aliases, Menus: menus);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

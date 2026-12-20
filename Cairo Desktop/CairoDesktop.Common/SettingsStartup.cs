@@ -29,7 +29,17 @@ namespace CairoDesktop.Common
                     var owner = load();
                     var candidate = DesktopConfigurationCompiler.Read(root, owner);
                     Diagnostic = candidate.Diagnostic;
-                    if (candidate.Success && owner.Apply(candidate.Overrides).Applied) ApplicationAliases.Publish(candidate.Aliases);
+                    if (candidate.Success)
+                    {
+                        if (candidate.NeedsMenuBinding)
+                        {
+                            // Keep the entire candidate inert until accepted
+                            // commands and live catalog identities are available.
+                            owner.PendingStartupCandidate = candidate;
+                            owner.StartupDiagnostic = error => Diagnostic = error;
+                        }
+                        else candidate.Apply(owner);
+                    }
                     Volatile.Write(ref published, owner.Effective);
                     return published;
                 }

@@ -17,10 +17,20 @@ namespace CairoDesktop.Common
 
         internal static void Publish(AppNameAliases aliases)
         {
+            if (Stage(aliases)) Notify();
+        }
+
+        internal static bool Stage(AppNameAliases aliases)
+        {
             aliases ??= AppNameAliases.Empty;
             var previous = Current;
-            if (Same(previous, aliases)) return;
+            if (Same(previous, aliases)) return false;
             Volatile.Write(ref current, new(aliases, Revision + 1));
+            return true;
+        }
+
+        internal static void Notify()
+        {
             // These are presentation notifications, after the configuration
             // transaction committed. One failed view must not strand other views.
             foreach (EventHandler handler in Changed?.GetInvocationList() ?? Array.Empty<Delegate>())

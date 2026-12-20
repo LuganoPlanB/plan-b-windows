@@ -54,6 +54,9 @@ namespace CairoDesktop.Common
         internal SettingsTransition Transition { get; set; }
         internal bool IsApplying => applying;
         internal DesktopOverrides CurrentOverrides { get; private set; } = new();
+        internal DesktopConfigurationCandidate PendingStartupCandidate { get; set; }
+        internal bool CompletingStartup { get; private set; }
+        internal Action<ConfigurationDiagnostic> StartupDiagnostic { get; set; }
 
         public Settings Effective => effective;
         public FeatureSettings Snapshot => FeatureSettings.Capture(effective);
@@ -84,6 +87,9 @@ namespace CairoDesktop.Common
         public FeatureSettings PreferenceSnapshot => FeatureSettings.Capture(preferences);
 
         public SettingsChangeResult Apply(DesktopOverrides input)
+            => Apply(input, null, null, null);
+
+        private SettingsChangeResult Apply(DesktopOverrides input, Action stage, Action restore, IEnumerable<SettingsNotification> final)
         {
             if (disposed) return new(SettingsChangeStatus.Disposed);
             if (applying) return new(SettingsChangeStatus.Busy);
@@ -92,13 +98,51 @@ namespace CairoDesktop.Common
             if (!result.Applied) return result;
             var prior = overrides;
             overrides = next;
-            if (!Publish(candidate))
+            if (!Publish(candidate, stage, restore, final))
             {
                 overrides = prior;
                 return new(Transition?.Deferred == true ? SettingsChangeStatus.Busy : SettingsChangeStatus.Failed);
             }
             CurrentOverrides = input ?? new();
             return new(SettingsChangeStatus.Applied);
+        }
+
+        internal ConfigurationDiagnostic CompleteStartupCandidate()
+        {
+            var candidate = PendingStartupCandidate;
+            PendingStartupCandidate = null;
+            if (candidate == null) return null;
+            CompletingStartup = true;
+            ConfigurationDiagnostic error;
+            try
+            {
+                error = MenuConfigurationState.Validate(candidate.Menus);
+                if (error == null && !ApplyCandidate(candidate).Applied)
+                    error = new("menus.toml", 1, 1, "$", "configuration-apply-failed");
+                StartupDiagnostic?.Invoke(error);
+            }
+            finally { CompletingStartup = false; }
+            return error;
+        }
+
+        internal SettingsChangeResult ApplyCandidate(DesktopConfigurationCandidate candidate)
+        {
+            if (!candidate.Success || MenuConfigurationState.Validate(candidate.Menus ?? MenuDocument.Default) != null)
+                return new(SettingsChangeStatus.Invalid);
+            var priorAliases = ApplicationAliases.Current;
+            var priorMenus = MenuConfigurationState.Current;
+            bool aliasesChanged = false;
+            var originalTransition = Transition;
+            Transition ??= new SettingsTransition();
+            try
+            {
+                return Apply(candidate.Overrides,
+                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); },
+                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); },
+                    new[] { new SettingsNotification("$aliases", (_, _) => { if (aliasesChanged) ApplicationAliases.Notify(); }) }
+                        .Concat(MenuConfigurationState.Notifications()));
+            }
+            finally { Transition = originalTransition; }
         }
 
         // The file compiler and application share exactly the same legacy
@@ -268,17 +312,18 @@ namespace CairoDesktop.Common
             LastEdit = new(SettingsChangeStatus.Applied);
         }
 
-        private bool Publish(Settings candidate)
+        private bool Publish(Settings candidate, Action stage = null, Action restore = null, IEnumerable<SettingsNotification> final = null)
         {
             var previous = Clone(effective);
             var previousProvenance = provenance;
             applying = true;
             try
             {
-                if (Transition != null && !Transition.Execute(effective, candidate, () => ApplyValues(candidate), () =>
-                    { ApplyValues(previous); provenance = previousProvenance; },
+                if (Transition != null && !Transition.Execute(effective, candidate, () => { ApplyValues(candidate); stage?.Invoke(); }, () =>
+                    { ApplyValues(previous); provenance = previousProvenance; restore?.Invoke(); },
                     (OwnershipChanged?.GetInvocationList() ?? Array.Empty<Delegate>()).Select(handler =>
-                        new SettingsNotification("$ownership", (_, _) => ((EventHandler)handler)(this, EventArgs.Empty))))) return false;
+                        new SettingsNotification("$ownership", (_, _) => ((EventHandler)handler)(this, EventArgs.Empty)))
+                        .Concat(final ?? Array.Empty<SettingsNotification>()))) return false;
                 if (Transition == null) ApplyValues(candidate);
             }
             finally { applying = false; }

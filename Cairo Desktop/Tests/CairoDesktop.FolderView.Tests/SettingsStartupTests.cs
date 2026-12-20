@@ -13,6 +13,7 @@ using Xunit;
 
 namespace CairoDesktop.Tests
 {
+    [Collection("Configuration startup")]
     public sealed class SettingsStartupTests : IDisposable
     {
         private readonly string directory = Path.Combine(Path.GetTempPath(), "PlanB-Startup-" + Guid.NewGuid());

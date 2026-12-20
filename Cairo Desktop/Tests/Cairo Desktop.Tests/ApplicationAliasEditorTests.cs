@@ -341,6 +341,27 @@ namespace CairoDesktop.Tests
             Assert.Equal(0, f.Saves);
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task MenuLateBindingUsesTheSameWholeSetGateBeforeAliasPersistence(bool ready, bool accepted)
+        {
+            using var f = new Fixture();
+            var files = f.Snapshot.Files.Files.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+            files["menus.toml"] = DesktopTomlReader.Parse("menus.toml", Encoding.UTF8.GetBytes("schema=1\n[[menu]]\nid='tools'\nitems=['command:shell.about']"));
+            f.Snapshot = new(f.Snapshot.Bytes, f.Snapshot.BackupRevision, f.Snapshot.Aliases, new DesktopConfigurationSet(files));
+            using var binding = ready ? MenuConfigurationState.Bind(_ => accepted ? null : new("menus.toml", 4, 1, "$", "unbound-menu-reference")) : null;
+            var row = await f.Discover(); f.Select(row);
+            await f.Editor.SaveSelectedAsync();
+            Assert.Equal(ready && accepted ? 1 : 0, f.Saves);
+            if (!ready || !accepted)
+            {
+                Assert.Equal(AliasEditorMessage.Invalid, f.Editor.Message);
+                Assert.DoesNotContain("Editor", ApplicationAliases.Current.Executables.Values);
+            }
+        }
+
         [Fact]
         public async Task ReloadRejectionAndLateDiscoveryAfterDisposalAreBounded()
         {

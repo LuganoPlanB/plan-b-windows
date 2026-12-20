@@ -11,9 +11,14 @@ using Microsoft.Win32.SafeHandles;
 namespace CairoDesktop.Common
 {
     // Short lived Windows handles pin every directory against replacement or
-    // reparse mutation until the approved file has been read. No profile writes.
+    // reparse mutation until the approved file has been read. Reader paths never
+    // write; the explicit editor commit alone obtains guarded child-write sharing.
     internal sealed class DesktopConfigurationFiles
     {
+        private const uint FileListDirectory = 0x0001;
+        private const uint FileReadAttributes = 0x0080;
+        private const uint ShareRead = 0x0001;
+        private const uint ShareWrite = 0x0002;
         private readonly string root;
         internal DesktopConfigurationFiles(string configurationRoot)
         {
@@ -61,7 +66,7 @@ namespace CairoDesktop.Common
         // Parent handles remain pinned through temporary creation and replacement.
         internal IDisposable PinRoot(bool create)
         {
-            var pins = new DirectoryPins();
+            var pins = new DirectoryPins(root);
             try
             {
                 string path = Path.GetPathRoot(root);
@@ -77,6 +82,26 @@ namespace CairoDesktop.Common
                 return pins;
             }
             catch { pins.Dispose(); throw; }
+        }
+        // Only the explicit alias editor needs the destination-directory write
+        // open performed by Move/Replace. Readers keep read-only sharing.
+        internal void AllowAliasChildWrites(IDisposable lease)
+        {
+            if (lease is not DirectoryPins pins || pins.Root != root || pins.Handles.Count == 0 || pins.Guard != null)
+                throw new ArgumentException("Active alias directory lease required.", nameof(lease));
+            // An exclusively created, nondeletable child keeps the leaf nonempty:
+            // Windows refuses SET_REPARSE_POINT on a nonempty directory. Delete
+            // on close removes only this owned object, including process exit.
+            var guard = new FileStream(Path.Combine(root, ".aliases-" + Guid.NewGuid().ToString("N") + ".tmp"),
+                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            SafeFileHandle writable;
+            // Acquire and check the new no-delete handle before releasing
+            // the old one; every ancestor keeps its original strict lease.
+            try { writable = Open(root, true, allowChildWrites: true); }
+            catch { guard.Dispose(); throw; }
+            var previous = pins.Handles[^1];
+            pins.Handles[^1] = writable; pins.Guard = guard;
+            previous.Dispose();
         }
         internal byte[] ReadAliasBytes(bool backup = false)
         {
@@ -107,10 +132,18 @@ namespace CairoDesktop.Common
             stream.ReadExactly(actual);
             return actual.AsSpan().SequenceEqual(expected);
         }
-        private sealed class DirectoryPins : IDisposable
+        private sealed class DirectoryPins(string root) : IDisposable
         {
+            internal string Root { get; } = root;
             internal readonly List<SafeFileHandle> Handles = new();
-            public void Dispose() { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); Handles.Clear(); }
+            internal FileStream Guard;
+            public void Dispose()
+            {
+                // No path operation follows release. The guard is deleted by
+                // its existing handle, even if the directory is later renamed.
+                try { foreach (var handle in Handles.AsEnumerable().Reverse()) handle.Dispose(); }
+                finally { Handles.Clear(); Guard?.Dispose(); Guard = null; }
+            }
         }
 
         internal DesktopConfigurationSet ReadSet() => new(DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
@@ -150,10 +183,14 @@ namespace CairoDesktop.Common
             finally { foreach (var handle in handles.AsEnumerable().Reverse()) handle.Dispose(); }
         }
 
-        private static SafeFileHandle Open(string path, bool directory)
+        private static SafeFileHandle Open(string path, bool directory, bool allowChildWrites = false)
         {
-            // FILE_SHARE_READ only; OPEN_REPARSE_POINT opens the link itself.
-            var handle = CreateFile(path, directory ? 0x80u : 0x80000000u, 1, IntPtr.Zero, 3,
+            // OPEN_REPARSE_POINT opens the link itself. Only the guarded editor
+            // handoff admits child writes; no directory lease admits deletion.
+            // Metadata-only access does not establish read sharing. Pin every
+            // directory with an actual listing lease; denied rights fail closed.
+            var handle = CreateFile(path, directory ? FileListDirectory | FileReadAttributes : 0x80000000u,
+                allowChildWrites && directory ? ShareRead | ShareWrite : ShareRead, IntPtr.Zero, 3,
                 0x00200000u | (directory ? 0x02000000u : 0u), IntPtr.Zero);
             if (handle.IsInvalid)
             {

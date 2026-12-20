@@ -5,11 +5,24 @@ using System.Collections.Generic;
 
 namespace CairoDesktop.Application.Interfaces
 {
+    // Opaque inventory-to-action relationship. Identity is never presentation
+    // text and retains the original current window object, without its title.
+    public sealed record WindowActionReference(string Reference, object Identity)
+    { public override string ToString() => nameof(WindowActionReference); }
+    public interface IWindowActionInventory
+    {
+        IReadOnlyList<WindowActionReference> CaptureWindowReferences();
+    }
     public interface IConfigurableActionService
     {
         IReadOnlyCollection<ActionDescriptor> Descriptors { get; }
         bool Validate(ActionRequest request);
         bool Invoke(ActionRequest request);
+    }
+
+    public interface IConfigurableActionPresentation
+    {
+        ICairoCommandInfo GetCommandInfo(string actionId);
     }
 
     // A consumer-owned boundary. Validation methods never launch or activate.

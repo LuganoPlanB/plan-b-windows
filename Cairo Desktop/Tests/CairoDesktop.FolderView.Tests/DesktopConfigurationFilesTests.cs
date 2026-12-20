@@ -3,6 +3,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 using CairoDesktop.Common;
 using Xunit;
 
@@ -16,6 +20,95 @@ namespace CairoDesktop.Tests
         public DesktopConfigurationFilesTests() => Directory.CreateDirectory(Root);
         public void Dispose() => Directory.Delete(directory, true);
         private DesktopConfigurationFiles Open() => new(Root);
+
+        [Fact]
+        public void ConfigurationPinsBlockLeafAndAncestorRenameAfterAttributeOnlyControl()
+        {
+            string parent = Path.Combine(directory, "Parent"), leaf = Path.Combine(parent, "config");
+            Directory.CreateDirectory(leaf);
+            // Native red control: this was the old production access mask.
+            // Attribute-only access permits renaming despite read-only sharing.
+            using (var metadataOnly = OpenDirectory(leaf, 0x80, 1, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero))
+            {
+                Assert.False(metadataOnly.IsInvalid);
+                MoveFixture(leaf, leaf + "-control");
+                MoveFixture(leaf + "-control", leaf);
+            }
+            var reader = new DesktopConfigurationFiles(leaf);
+            using (reader.PinRoot(false))
+            {
+                Assert.Throws<IOException>(() => Directory.Move(leaf, leaf + "-blocked"));
+                Assert.Throws<IOException>(() => Directory.Move(parent, parent + "-blocked"));
+            }
+            MoveFixture(leaf, leaf + "-released");
+            MoveFixture(parent, parent + "-released");
+        }
+
+        // Only fixture setup/release retries transient native sharing conflicts.
+        // The two protected production assertions above remain single attempts.
+        internal static void MoveFixture(string source, string destination)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(2);
+            while (true)
+            {
+                try { Directory.Move(source, destination); return; }
+                catch (IOException error) when ((error.HResult & 0xffff) == 32 && DateTime.UtcNow < deadline) { Thread.Sleep(25); }
+            }
+        }
+
+        [Fact]
+        public void AliasCommitSharingAllowsChildRenameButPinsLeafAncestorsAndNonemptyReparseGuard()
+        {
+            string parent = Path.Combine(directory, "Editor"), leaf = Path.Combine(parent, "config"), target = Path.Combine(directory, "Target");
+            Directory.CreateDirectory(leaf); Directory.CreateDirectory(target);
+            string control = Path.Combine(directory, "UnpinnedControl"); Directory.CreateDirectory(control);
+            Assert.True(SetJunction(control, target, out int controlError), "Valid native reparse control, error " + controlError);
+            Directory.Delete(control);
+            var reader = new DesktopConfigurationFiles(leaf);
+            string source = Path.Combine(leaf, "source.tmp"), destination = Path.Combine(leaf, "destination.tmp");
+            File.WriteAllText(source, "owned fixture");
+            using (reader.PinRoot(false)) Assert.Throws<IOException>(() => File.Move(source, destination));
+            File.Delete(source);
+            using (var pins = reader.PinRoot(false))
+            {
+                reader.AllowAliasChildWrites(pins);
+                // Only the nondeletable guard exists here. Its own handle keeps
+                // the directory nonempty even when every other file is absent.
+                string guard = Assert.Single(Directory.GetFiles(leaf));
+                Assert.Throws<IOException>(() => File.Delete(guard));
+                Assert.False(SetJunction(leaf, target, out int error)); Assert.Equal(145, error);
+                Assert.Throws<IOException>(() => Directory.Move(leaf, leaf + "-blocked"));
+                Assert.Throws<IOException>(() => Directory.Move(parent, parent + "-blocked"));
+                File.WriteAllText(source, "owned fixture"); File.Move(source, destination);
+                Assert.Equal("owned fixture", File.ReadAllText(destination));
+                Assert.Throws<ArgumentException>(() => reader.AllowAliasChildWrites(pins));
+            }
+            Assert.Equal(new[] { destination }, Directory.GetFiles(leaf));
+            MoveFixture(leaf, leaf + "-released"); MoveFixture(parent, parent + "-released");
+        }
+
+        private static bool SetJunction(string path, string target, out int error)
+        {
+            using var handle = OpenDirectory(path, 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+            if (handle.IsInvalid) { error = Marshal.GetLastWin32Error(); return false; }
+            string substitute = @"\??\" + target;
+            byte[] names = Encoding.Unicode.GetBytes(substitute + "\0" + target + "\0");
+            byte[] buffer = new byte[16 + names.Length];
+            BitConverter.GetBytes(0xa0000003u).CopyTo(buffer, 0);
+            BitConverter.GetBytes((ushort)(8 + names.Length)).CopyTo(buffer, 4);
+            BitConverter.GetBytes((ushort)(substitute.Length * 2)).CopyTo(buffer, 10);
+            BitConverter.GetBytes((ushort)((substitute.Length + 1) * 2)).CopyTo(buffer, 12);
+            BitConverter.GetBytes((ushort)(target.Length * 2)).CopyTo(buffer, 14); names.CopyTo(buffer, 16);
+            bool result = DeviceIoControl(handle, 0x900a4, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero);
+            error = result ? 0 : Marshal.GetLastWin32Error(); return result;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeviceIoControl(SafeFileHandle file, uint code, byte[] input, int length, IntPtr output, int outputLength, out int returned, IntPtr overlapped);
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle OpenDirectory(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
 
         [Fact]
         public void MissingRootAndFileMeanDefaultsWithoutCreatingAnything()

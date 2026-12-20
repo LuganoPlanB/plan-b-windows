@@ -4,6 +4,7 @@ using System.Collections.Generic;
 
 namespace CairoDesktop.Application.Interfaces
 {
+    public interface ICommandRegistryState { bool IsStarted { get; } }
    public interface ICommandService : IDisposable
     {
         /// <summary>

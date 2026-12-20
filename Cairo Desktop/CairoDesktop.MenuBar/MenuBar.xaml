@@ -26,10 +26,9 @@
                     Height="24"
                     Width="Auto"
                     x:Name="CairoMenuBar">
-            <Menu Style="{StaticResource CairoMenuBarMainContainerStyle}">
+            <Menu x:Name="ComposedMenu" Style="{StaticResource CairoMenuBarMainContainerStyle}">
                 <MenuItem Style="{StaticResource CairoMenuItemCairoMenuStyle}"
-                          Name="CairoMenu"
-						  SubmenuOpened="CairoMenu_Opened">
+                          Name="CairoMenu">
                     <MenuItem.Header>
                         <Image Name="MenuIcon"
                                Source="{DynamicResource MenuIcon}"
