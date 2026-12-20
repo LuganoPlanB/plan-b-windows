@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text.Json;
 
@@ -19,6 +21,7 @@ namespace CairoDesktop.Common
         internal bool CanRecover { get; private set; }
         internal bool PrimaryValid { get; private set; }
         internal string Diagnostic { get; private set; }
+        internal IReadOnlyCollection<string> LoadedProperties { get; private set; } = Array.Empty<string>();
 
         internal SettingsStore(string path, T defaults, Func<T, bool> validate = null, Func<string, T> read = null)
         {
@@ -27,12 +30,13 @@ namespace CairoDesktop.Common
                 throw new ArgumentException("Valid defaults are required.", nameof(defaults));
 
             Value = defaults;
-            bool primaryValid = TryRead(path, validate, read, out T primary, out string problem, out bool primaryProtected);
-            bool backupValid = TryRead(path + ".bak", validate, read, out T backup, out string backupProblem, out bool backupProtected);
+            bool primaryValid = TryRead(path, validate, read, out T primary, out string problem, out bool primaryProtected, out var primaryProperties);
+            bool backupValid = TryRead(path + ".bak", validate, read, out T backup, out string backupProblem, out bool backupProtected, out var backupProperties);
             PrimaryValid = primaryValid;
             if (primaryValid)
             {
                 Value = primary;
+                LoadedProperties = primaryProperties;
                 CanSave = !backupProtected;
                 Diagnostic = "Loaded primary settings.";
                 return;
@@ -42,6 +46,7 @@ namespace CairoDesktop.Common
             if (backupValid)
             {
                 Value = backup;
+                LoadedProperties = backupProperties;
                 CanRecover = !primaryProtected;
                 Diagnostic = $"Recovered backup; primary: {problem}. Save requires preserved original.";
                 return;
@@ -52,8 +57,9 @@ namespace CairoDesktop.Common
             Diagnostic = $"Using defaults; primary: {problem}; backup: {backupProblem}.";
         }
 
-        private static bool TryRead(string path, Func<T, bool> validate, Func<string, T> read, out T value, out string problem, out bool protect)
+        private static bool TryRead(string path, Func<T, bool> validate, Func<string, T> read, out T value, out string problem, out bool protect, out IReadOnlyCollection<string> properties)
         {
+            properties = Array.Empty<string>();
             value = default;
             protect = false;
             try
@@ -88,6 +94,8 @@ namespace CairoDesktop.Common
                     value = JsonSerializer.Deserialize<T>(json);
                     if (value == null || !validate(value))
                         throw new JsonException("Settings validation failed.");
+                    properties = Array.AsReadOnly(document.RootElement.EnumerateObject()
+                        .Select(p => p.Name).Where(name => name != "$version").ToArray());
                 }
                 problem = null;
                 return true;

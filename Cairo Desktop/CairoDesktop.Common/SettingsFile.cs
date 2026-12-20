@@ -2,6 +2,7 @@
 using ManagedShell.Common.Logging;
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -28,6 +29,7 @@ namespace CairoDesktop.Common
         private volatile bool _saveRejected;
         private string _saveError;
         public string LastSaveError => _saveError ?? _writer.LastError;
+        public IReadOnlyCollection<string> LoadedProperties { get; private set; }
 
         private T _settings;
         public T Settings
@@ -61,6 +63,7 @@ namespace CairoDesktop.Common
         {
             var store = new SettingsStore<T>(_fileName, _settings, _validate);
             _settings = store.Value;
+            LoadedProperties = store.LoadedProperties;
             _canSave = store.CanSave || store.CanRecover;
             ShellLogger.Info($"SettingsFile: {store.Diagnostic}");
         }

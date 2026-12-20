@@ -41,6 +41,7 @@ namespace CairoDesktop
         private readonly IThemeService _themeService;
         private readonly SettingsUIService _uiService;
         private readonly Settings _settings;
+        private readonly SettingsControlOwnership _configurationControls = new();
 
         internal SettingsUI(ICairoApplication cairoApplication,
             SettingsUIService uiService,
@@ -80,7 +81,37 @@ namespace CairoDesktop
             checkIfCanHibernate();
 
             _settings.PropertyChanged += Settings_PropertyChanged;
+            if (_settings.Configuration != null)
+            {
+                _settings.Configuration.OwnershipChanged += Configuration_OwnershipChanged;
+                UpdateConfigurationOwnership();
+            }
             _commandService = commandService;
+        }
+
+        private void Configuration_OwnershipChanged(object sender, EventArgs e) => UpdateConfigurationOwnership();
+
+        private void UpdateConfigurationOwnership()
+        {
+            var configuration = _settings.Configuration;
+            if (configuration == null) return;
+            SetOwnership(nameof(Settings.MenuBarEdge), radMenuBarEdgeTop, radMenuBarEdgeBottom);
+            SetOwnership(nameof(Settings.EnableMenuBarAutoHide), chkEnableMenuBarAutoHide);
+            SetOwnership(nameof(Settings.TaskbarEdge), radTaskbarPosTop, radTaskbarPosBottom);
+            SetOwnership(nameof(Settings.TaskbarMode), radTaskbarMode0, radTaskbarMode1, radTaskbarMode2);
+            SetOwnership(nameof(Settings.TaskbarIconSize), radTaskbarSize0, radTaskbarSize10, radTaskbarSize1);
+            SetOwnership(nameof(Settings.TaskbarGroupingStyle), radTaskbarGrouping0, radTaskbarGrouping1, radTaskbarGrouping2);
+            SetOwnership(nameof(Settings.ShowTaskbarLabels), chkHideTaskbarLabels);
+            SetOwnership(nameof(Settings.EnableTaskbarThumbnails), chkEnableTaskbarThumbnails);
+
+            void SetOwnership(string property, params Control[] controls)
+            {
+                foreach (var control in controls)
+                {
+                    bool owned = configuration.IsOwned(property);
+                    _configurationControls.Update(control, owned, configuration.GetProvenance(property).Key);
+                }
+            }
         }
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -643,6 +674,9 @@ namespace CairoDesktop
         /// <param name="e">Arguments for the event.</param>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_settings.Configuration != null)
+                _settings.Configuration.OwnershipChanged -= Configuration_OwnershipChanged;
+            _settings.PropertyChanged -= Settings_PropertyChanged;
             saveChanges();
             _uiService.SettingsUi = null;
         }
