@@ -142,6 +142,30 @@ Check 'live reload routing retains source pin and exclusive selection' {
     if ($hostSource -notmatch '"SettingsLiveReload"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$SettingsLiveReload' -or $wrapperSource -notmatch '\$TaskInteractions,\$SettingsLiveReload') { throw 'Missing live reload guards' }
 }
+Check 'alias refresh cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -AliasRefresh -OutputDirectory (Join-Path $workspace 'aliases-must-not-exist')
+} -Reject
+Check 'alias refresh rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'aliases-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'alias refresh routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"AliasRefresh"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$AliasRefresh' -or $wrapperSource -notmatch '\$SettingsLiveReload,\$AliasRefresh') { throw 'Missing alias refresh guards' }
+}
+Check 'alias editor cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -AliasEditor -OutputDirectory (Join-Path $workspace 'alias-editor-must-not-exist')
+} -Reject
+Check 'alias editor rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'alias-editor-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'alias editor routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"AliasEditor"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$AliasEditor' -or $wrapperSource -notmatch '\$AliasRefresh,\$AliasEditor') { throw 'Missing alias editor guards' }
+}
 Check 'synthetic settings bootstrap supports current and historical binaries' {
     $bootstrap = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/SyntheticSettings.cs') -Raw
     if ($bootstrap -notmatch '"_startup"' -or $bootstrap -notmatch '"published"' -or $bootstrap -notmatch '"_isInitializing"' -or $bootstrap -notmatch '"instance"') { throw 'Missing bootstrap compatibility' }

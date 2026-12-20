@@ -16,6 +16,7 @@ namespace CairoDesktop.AppGrabber
         private static readonly ConditionalWeakTable<ApplicationInfo, CatalogApplicationLabel> labels = new();
         private static AppNameResolver resolver = new(genericLabel: DisplayString.sSettings_Taskbar_GroupByApplication);
         public static event EventHandler Changed;
+        static CatalogApplicationNames() => ApplicationAliases.Changed += (_, _) => ReloadAliases(null);
         internal static void MetadataChanged() => Changed?.Invoke(null, EventArgs.Empty);
         internal static CatalogApplicationLabel For(ApplicationInfo app) => labels.GetValue(app,
             value => new CatalogApplicationLabel(value, () => resolver, ApplicationInfo.ReadDisplayMetadata));
@@ -27,27 +28,11 @@ namespace CairoDesktop.AppGrabber
             Changed?.Invoke(null, EventArgs.Empty);
         }
 
-        internal static bool IsApplication(ApplicationInfo app) => app.IsStoreApp ||
-            new[] { ".exe", ".com", ".appref-ms", ".url", ".msc" }.Any(ext => Ends(app.Target, ext) || Ends(app.Path, ext)) ||
-            (Ends(app.Path, ".lnk") && !IsKnownNonApplication(app.Target));
-        private static bool IsKnownNonApplication(string target) =>
-            Ends(target, ".cmd") || Ends(target, ".bat") || Ends(target, ".ps1");
-        private static bool Ends(string value, string suffix) => value?.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) == true;
+        internal static bool IsApplication(ApplicationInfo app) => ApplicationTargetSyntax.IsApplication(app);
         internal static AppNameInput Identity(ApplicationInfo app)
         {
             if (app.IsStoreApp) return new AppNameInput(ExactAumid: app.Target);
-            string target = app.Target;
-            // Accept an exact image path or executable leaf; never parse a command line,
-            // use the shortcut's filename, or perform shell target resolution here.
-            if (!Ends(target, ".exe")) return new AppNameInput();
-            for (int end = target.IndexOf(".exe", StringComparison.OrdinalIgnoreCase); end >= 0;
-                end = target.IndexOf(".exe", end + 4, StringComparison.OrdinalIgnoreCase))
-                if (end + 4 < target.Length && char.IsWhiteSpace(target[end + 4])) return new AppNameInput();
-            // Validate the entire target first. A second drive/path in arguments
-            // must never become an apparently valid executable leaf.
-            string path = target.Contains('\\') ? target : @"C:\" + target;
-            return FileMetadataLookup.TryImagePath(path, out string leaf)
-                ? new AppNameInput(ExecutableLeaf: leaf) : new AppNameInput();
+            return ApplicationTargetSyntax.TryExecutableTarget(app.Target, out var leaf) ? new AppNameInput(ExecutableLeaf: leaf) : new AppNameInput();
         }
         internal static string AccessibleName(ApplicationInfo app)
         {

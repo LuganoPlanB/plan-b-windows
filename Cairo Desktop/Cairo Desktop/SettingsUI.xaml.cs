@@ -45,6 +45,7 @@ namespace CairoDesktop
         private readonly SettingsUIService _uiService;
         private readonly Settings _settings;
         private readonly DesktopConfigurationService _configurationService;
+        private readonly ApplicationAliasEditor _aliasEditor;
         private readonly SettingsControlOwnership _configurationControls = new();
         private bool _configurationRefreshPending;
         private bool _refreshingConfigurationControls;
@@ -57,7 +58,7 @@ namespace CairoDesktop
             IAppGrabber appGrabber,
             IThemeService themeService,
             ICommandService commandService,
-            Settings settings, DesktopConfigurationService configurationService = null)
+            Settings settings, DesktopConfigurationService configurationService = null, ApplicationAliasEditor aliasEditor = null)
         {
             InitializeComponent();
 
@@ -70,6 +71,9 @@ namespace CairoDesktop
             _uiService = uiService;
             _settings = settings;
             _configurationService = configurationService;
+            _aliasEditor = aliasEditor;
+            ApplicationsAliases.Bind(aliasEditor);
+            TabApplications.Visibility = aliasEditor == null ? Visibility.Collapsed : Visibility.Visible;
             configurationStatus.DataContext = configurationService;
             configurationStatus.Visibility = configurationService == null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -743,6 +747,7 @@ namespace CairoDesktop
         /// <param name="e">Arguments for the event.</param>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            _aliasEditor?.Dispose();
             if (_settings.Configuration != null)
             {
                 _settings.Configuration.OwnershipChanged -= Configuration_OwnershipChanged;

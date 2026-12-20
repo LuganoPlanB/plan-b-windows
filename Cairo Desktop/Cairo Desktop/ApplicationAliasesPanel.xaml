@@ -1,0 +1,96 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl x:Class="CairoDesktop.ApplicationAliasesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common"
+             xmlns:support="clr-namespace:CairoDesktop.SupportingClasses"
+             AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Heading)}">
+    <UserControl.Resources>
+        <support:AliasEditorTextConverter x:Key="AliasText" />
+        <support:InvertBoolConverter x:Key="NotBusy" />
+        <BooleanToVisibilityConverter x:Key="VisibleWhen" />
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#ffe9ecf4" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource CairoButtonStyle}">
+            <Setter Property="MinWidth" Value="80" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Width="520" Margin="0,0,0,8">
+        <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Heading)}" FontSize="16" FontWeight="Bold" Margin="0,0,0,6" />
+        <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Intro)}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <Button x:Name="DiscoverAliases" Content="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Discover)}"
+                Click="Discover_Click" IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}" HorizontalAlignment="Left" Padding="8,4" Margin="0,0,0,8" />
+        <Grid Margin="24,0,0,4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Current)}" TextWrapping="Wrap" />
+            <TextBlock Grid.Column="1" Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Proposed)}" />
+            <TextBlock Grid.Column="2" Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Preview)}" />
+        </Grid>
+        <ListBox x:Name="AliasEditorRows" ItemsSource="{Binding Rows}" MinHeight="100" MaxHeight="210" HorizontalContentAlignment="Stretch"
+                 Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                 IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}" AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Heading)}">
+            <ListBox.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" />
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="MinWidth" Value="0" />
+                </Style>
+            </ListBox.Resources>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Caption}" />
+                    <Setter Property="AutomationProperties.HelpText" Value="{Binding CurrentSource, Converter={StaticResource AliasText}}" />
+                    <Setter Property="Padding" Value="2" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,3">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="160" /><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Caption}" VerticalAlignment="Center" Margin="0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" FontWeight="Bold" />
+                            <TextBlock Text="{Binding CurrentSource, Converter={StaticResource AliasText}}" TextWrapping="Wrap" FontSize="11" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBox Text="{Binding ProposedAlias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="0,2,6,2" MaxLength="128"
+                                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                                     AutomationProperties.Name="{Binding Caption}" ToolTip="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Proposed)}" />
+                            <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_ResetHelp)}" Visibility="{Binding IsReset, Converter={StaticResource VisibleWhen}}" TextWrapping="Wrap" FontSize="11" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="3" Text="{Binding PreviewLabel}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.Name="{Binding PreviewLabel}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                                   Visibility="{Binding RequiresSelection, Converter={StaticResource VisibleWhen}}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0">
+                            <Run Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_SharedHelp), Mode=OneWay}" /><Run Text="{Binding AffectedTargets, Mode=OneWay}" />
+                        </TextBlock>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Margin="0,4" TextWrapping="Wrap">
+            <Run Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Unresolved), Mode=OneWay}" /><Run Text="{Binding UnresolvedCount, Mode=OneWay}" />
+            <Run Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Failed), Mode=OneWay}" /><Run Text="{Binding FailedSources, Mode=OneWay}" />
+            <Run Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Truncated), Mode=OneWay}" /><Run Text="{Binding TruncatedSources, Mode=OneWay}" />
+        </TextBlock>
+        <CheckBox x:Name="ConfirmAliasChanges" IsChecked="{Binding ConfirmChanges, Mode=TwoWay}" Margin="0,8,0,4" IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}">
+            <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Confirmation)}" TextWrapping="Wrap" />
+        </CheckBox>
+        <CheckBox x:Name="ConfirmSharedAliases" IsChecked="{Binding ConfirmSharedNames, Mode=TwoWay}" Margin="0,0,0,6"
+                  Visibility="{Binding HasSharedSelection, Converter={StaticResource VisibleWhen}}" IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}">
+            <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_SharedConfirmation)}" TextWrapping="Wrap" />
+        </CheckBox>
+        <WrapPanel>
+            <Button x:Name="ApplyAliases" Content="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Apply)}" Click="Apply_Click" IsEnabled="{Binding CanApply}" Padding="8,4" Margin="0,0,6,4" />
+            <Button x:Name="ResetAliases" Content="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Reset)}" Click="Reset_Click" IsEnabled="{Binding CanReset}" Padding="8,4" Margin="0,0,6,4" />
+            <Button x:Name="UndoAliases" Content="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Undo)}" Click="Undo_Click" IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}" Padding="8,4" Margin="0,0,6,4" />
+            <Button x:Name="ExportAliases" Content="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Export)}" Click="Export_Click" IsEnabled="{Binding CanExport}" Padding="8,4" Margin="0,0,6,4" />
+        </WrapPanel>
+        <TextBlock x:Name="AliasEditorStatus" Text="{Binding Message, Converter={StaticResource AliasText}}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding Diagnostic, Converter={StaticResource AliasText}}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+    </StackPanel>
+</UserControl>

@@ -147,6 +147,11 @@ namespace CairoDesktop
                     services.AddSingleton<ICairoApplication>(provider => provider.GetRequiredService<CairoApplication>());
 
                     services.AddSingleton<IAppGrabber, AppGrabberService>();
+                    services.AddSingleton(new AliasEditorStore(Path.Combine(ApplicationIdentity.Profile.RoamingDirectory,"config")));
+                    services.AddSingleton(provider => ApplicationDiscoveryService.ForDesktop(
+                        provider.GetRequiredService<IAppGrabber>(), provider.GetRequiredService<CairoDesktop.Infrastructure.Services.ShellManagerService>(),
+                        provider.GetRequiredService<CairoDesktop.Infrastructure.Services.FileMetadataLookup>(), provider.GetRequiredService<CairoDesktop.Infrastructure.Services.WindowIdentityLookup>(),
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
 
                     services.AddSingleton<ISettingsUIService, SettingsUIService>();
 

@@ -10,7 +10,7 @@ using Tomlyn.Syntax;
 namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
-        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null)
+        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null)
     {
         internal bool Success => Diagnostic == null;
     }
@@ -52,7 +52,11 @@ namespace CairoDesktop.Common
                 if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
             }
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (!file.Value.Missing && file.Key != "desktop.toml") return Failed(file.Key, default, "$", "inactive-file");
+                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml")) return Failed(file.Key, default, "$", "inactive-file");
+
+            files.TryGetValue("aliases.toml", out var aliasFile);
+            var aliases = AliasConfigurationCompiler.Compile(aliasFile, out var aliasError);
+            if (aliasError != null) return new(Diagnostic: aliasError);
 
             var entries = new Dictionary<string, KeyValueSyntax>(StringComparer.Ordinal);
             ConfigurationDiagnostic diagnostic = null;
@@ -118,7 +122,7 @@ namespace CairoDesktop.Common
                 var span = validation.Key != null && entries.TryGetValue(validation.Key, out var item) ? item.Key.Span : default;
                 return Failed("desktop.toml", span, Fields.Contains(validation.Key ?? "") ? validation.Key : "$", "settings-" + validation.Status.ToString().ToLowerInvariant());
             }
-            return new(overrides, snapshot);
+            return new(overrides, snapshot, Aliases: aliases);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

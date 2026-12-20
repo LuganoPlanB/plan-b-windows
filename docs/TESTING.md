@@ -529,6 +529,85 @@ required, along with hosted guard fixtures. Historical component comparisons use
 the shared synthetic bootstrap, selecting current SettingsStartup publication or
 the reviewed historical singleton fields without loading a real profile.
 
+## Application alias refresh
+
+Use the guarded candidate component procedure with `-AliasRefresh`, candidate
+`-ComponentHost`, `-AfterBin`, `-ReviewedSourceTree` and the explicit approved
+draft PR, branch and head arguments. Run Low/Create then High/Verify on fresh
+hosted Windows AMD64 guests. All existing guest, source pin, output, display and
+exclusive-scenario guards apply. Do not run this visible fixture on an operator
+desktop. No task/tray inventory ingestion, appbars or installed app execution starts.
+
+The host uses owned hidden HWNDs, real identity lookup, configuration watcher and
+coordinator, taskbar/list controls, Programs, Quick Launch, tray and Settings rows.
+It detects deliberate WPF/UIA canaries first, checks exact equal-profile selection
+and dispatch, active search, adding/replacing/removing aliases, invalid-file byte
+preservation, unchanged catalog bytes and lower-layer restoration. Pure regressions
+separately hold delayed metadata and identity revalidation at deterministic barriers.
+Retain `components/cold-after-AliasRefresh/AliasRefresh-after-cold-<resolution>.json`
+and `alias-refresh-{Low,High}` plus `alias-refresh-settings-{Low,High}` PNG/UIA pairs.
+Inspect clipping, keyboard focus, disabled controls and localized category text.
+The Settings capture requires the actual pinned row and Pinned Icons heading
+inside the real ScrollViewer viewport after layout. The same open window replaces
+and restores its alias while retaining the realized row and keyboard focus.
+Tooltip, help text and scoped UIA names must follow both changes. Retain the
+additional `alias-refresh-settings-{before,replaced,restored}-{Low,High}.uia.json`
+probes and the receipt's viewport bounds with the final visible capture.
+Focused `AliasConfigurationTests` run with existing naming, catalog, task/tray,
+reader/compiler, startup, settings transition and watcher regressions. The full
+`./build.ps1 -Target Verify` remains required.
+
+`ApplicationDiscoveryTests` and `ApplicationDiscoveryServiceTests` cover the pure
+suggestion compiler and production discovery orchestration with synthetic sources.
+They exercise package/catalog/window deduplication, cross-source known aliases,
+shared hosts and basenames, localized metadata, missing and inaccessible images,
+source failure, bounds and cancellation. The catalog integration opens synthetic
+XML and verifies original catalog, backup and manual configuration bytes after
+repeated discovery. It does not scan directories, enumerate real user profiles or
+start installed apps. The discovery compiler, service and shared stateless target
+grammar retain the 80% coverage floor. Native metadata lookup already has separate
+controlled Windows regressions.
+
+## Application alias editor
+
+The alias editor adds `ApplicationAliasEditorTests` to the application filter and
+`AliasDocumentEditorTests` plus `AliasEditorStoreTests` to the store filter. They
+cover confirmation invalidation, selection, shipped/manual sources, ambiguous
+scope, undo/reset, revision conflicts before and after reload, exact-byte no-op,
+BOM/CRLF and inline comments, atomic backup, read-only and redirected paths,
+malformed protected files, export collisions and temporary-file ownership.
+All three extracted logic files retain the 80% executed-line floor.
+
+Run the guarded candidate component with `-AliasEditor` through the same reviewed
+PR and source procedure as `-AliasRefresh`. Use Low/Create and High/Verify on
+fresh hosted Windows AMD64 guests. The scenario opens the real Settings panel
+with an owned synthetic imported menu and copied test images. Only its explicit
+catalog snapshot is supplied. No live task inventory or installed packages are
+enumerated and no catalog entry is executed. It checks actual row bindings,
+selection, preview, confirmation, undo, no-op accept, conflicting manual save,
+read-only refusal, reset to the shipped source and separate protected export.
+The main capture requires visible disambiguated rows, source text, safe UIA and
+real keyboard focus inside the actual scrolling viewport.
+
+Retain `components/cold-after-AliasEditor/AliasEditor-after-cold-<resolution>.json`
+and `application-alias-editor-{Low,High}` PNG/UIA pairs. The component then exits
+its WPF application and launches a fresh guarded component process against only
+the same owned synthetic profile. That process reloads the confirmed alias using
+the production coordinator and reopens Settings. It preserves imported settings,
+menu and import backups byte-for-byte. Retain the additional receipt
+`components/cold-after-AliasEditor/restart/AliasEditor-after-cold-<resolution>.json`
+and `application-alias-editor-restarted-{Low,High}` PNG/UIA pairs in that restart
+directory. This verifies a real process restart of the hosted Settings and
+configuration components. It does not replace full sign-in or installer gates.
+An independent profile is never imported. It first adopts a confirmed name
+through the production editor and verifies the exact revision and current source
+again in the restarted process. Both profiles retain their own aliases. The
+imported profile also retains an unselected localized manual name. The capture
+checks that name, visible actions and real backward/forward keyboard traversal
+between the row selection and proposed-name editor.
+Rerun `-AliasRefresh` on the same candidate to verify existing Settings surfaces.
+The full `./build.ps1 -Target Verify` remains required after all alias checkpoints.
+
 ## Historical measured baseline
 
 Local Release measurements on 2026-12-16, SDK 10.0.401, preserve 10 folder

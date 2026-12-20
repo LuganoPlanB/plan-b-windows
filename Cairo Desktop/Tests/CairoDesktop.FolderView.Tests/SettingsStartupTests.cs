@@ -56,6 +56,26 @@ namespace CairoDesktop.Tests
             AssertTree(before);
         }
 
+        [Fact]
+        public void AliasesPublishBeforeFirstSettingsConsumerWithoutRewritingProfileOrCatalog()
+        {
+            var previous = ApplicationAliases.Current;
+            try
+            {
+                Write("aliases.toml", "schema=1\n[aliases.exe]\n'Code.exe'='Editor'\n[aliases.aumid]\n'Example_abc!Draw'='制作'");
+                File.WriteAllText(profile.AppGrabberFile, "synthetic imported menu");
+                var before = Tree();
+                var resolver = new AppNameResolver();
+                var file = Open(); var startup = Startup(file);
+                using var owner = startup.Value.Configuration;
+                Assert.Null(startup.Diagnostic);
+                Assert.Equal("Editor", resolver.Resolve(new(ExecutableLeaf: "CODE.EXE")).Label);
+                Assert.Equal("制作", resolver.Resolve(new("Example_abc!Draw", "ApplicationFrameHost.exe")).Label);
+                AssertTree(before);
+            }
+            finally { ApplicationAliases.Publish(previous); }
+        }
+
         [Theory]
         [InlineData("schema=1\ntaskbar.labels=Budget-private-2026.xlsx")]
         [InlineData("schema=1\ntaskbar.labels='Budget-private-2026.xlsx'")]
@@ -113,7 +133,7 @@ namespace CairoDesktop.Tests
         }
 
         [Theory]
-        [InlineData("aliases.toml", "schema=1")]
+        [InlineData("aliases.toml", "schema=1\n[aliases.exe]\n'Code.exe'='' ")]
         [InlineData("menus.toml", "schema=1")]
         [InlineData("keybindings.toml", "schema=1")]
         [InlineData("rules.toml", "schema=1")]

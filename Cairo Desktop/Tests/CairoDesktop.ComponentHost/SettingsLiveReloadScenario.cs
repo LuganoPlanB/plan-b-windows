@@ -630,7 +630,7 @@ namespace CairoDesktop.Testing
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (!condition()) { if (DateTime.UtcNow >= deadline) throw new TimeoutException("reload condition"); await Task.Delay(50); }
         }
-        private sealed class ApplicationFacade : ICairoApplication
+        internal sealed class ApplicationFacade : ICairoApplication
         {
             private readonly Dispatcher dispatcher;
             internal ApplicationFacade(Dispatcher dispatcher) => this.dispatcher = dispatcher;

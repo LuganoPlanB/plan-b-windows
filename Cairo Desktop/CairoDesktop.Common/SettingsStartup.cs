@@ -29,7 +29,7 @@ namespace CairoDesktop.Common
                     var owner = load();
                     var candidate = DesktopConfigurationCompiler.Read(root, owner);
                     Diagnostic = candidate.Diagnostic;
-                    if (candidate.Success) owner.Apply(candidate.Overrides);
+                    if (candidate.Success && owner.Apply(candidate.Overrides).Applied) ApplicationAliases.Publish(candidate.Aliases);
                     Volatile.Write(ref published, owner.Effective);
                     return published;
                 }
