@@ -1,8 +1,6 @@
 name: Verify horizontal bar runtime
 # L15.2 restart-recovery verification: synchronization retry; delivery unchanged.
 on:
-  push:
-    branches: [ci/modular-desktop-verify]
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, converted_to_draft]
@@ -523,13 +521,3 @@ jobs:
           artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-reloaded-High-popup.png
         if-no-files-found: warn
         retention-days: 7
-  l15-push-event-diagnostic:
-    name: L15.2 push event diagnostic
-    if: >-
-      github.event_name == 'push' && github.repository == 'LuganoPlanB/windows' && github.ref == 'refs/heads/ci/modular-desktop-verify'
-    permissions: {}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-    - name: Emit static event diagnostic
-      run: echo "L15.2 push event diagnostic reached"
