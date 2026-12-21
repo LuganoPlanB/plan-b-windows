@@ -1,6 +1,6 @@
 # Check a Plan-B Windows candidate
 
-Start with a clean checkout on Windows AMD64. Use PowerShell 7, NSIS 3.10
+Start with a clean checkout on Windows AMD64. Use PowerShell 7, NSIS 3.10 or newer
 and the SDK in [global.json](../global.json). The only supported target is
 `net10.0-windows` on `win-x64`.
 

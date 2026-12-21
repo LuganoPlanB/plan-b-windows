@@ -11,6 +11,27 @@ $stream = [IO.MemoryStream]::new($original, $false)
 $reader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
 try { $corOffset = $reader.PEHeaders.CorHeaderStartOffset } finally { $reader.Dispose(); $stream.Dispose() }
 $checks = @()
+$probe = Join-Path $run 'makensis.ps1'
+foreach ($case in @(
+    @{ output='v3.09'; accept=$false }
+    @{ output='v3.10'; accept=$true }
+    @{ output='v3.13'; accept=$true }
+    @{ output='v3.10.1'; accept=$true }
+    @{ output='v4.0'; accept=$true }
+    @{ output='v3.10beta'; accept=$false }
+    @{ output='unknown'; accept=$false }
+    @{ output='v3.13'; accept=$false; code=1 }
+)) {
+    Set-Content -LiteralPath $probe -Value "if (`$args[0] -ne '/VERSION') { exit 2 }; '$($case.output)'; exit $([int]$case.code)"
+    $caught = $null
+    try { $resolved = Resolve-Nsis $probe } catch { $caught = $_ }
+    if ($case.accept) {
+        if ($caught -or $resolved -cne $probe) { throw "Expected NSIS $($case.output) to resolve: $caught" }
+    } elseif (!$caught -or $caught.Exception.Message -notlike 'Expected NSIS 3.10 or newer*') {
+        throw "Expected NSIS $($case.output) with exit $([int]$case.code) to fail version validation: $caught"
+    }
+    $checks += @{ scenario="nsis-$($case.output)-exit-$([int]$case.code)"; passed=$true; expectedRejection=!$case.accept; observedAt=[DateTime]::UtcNow.ToString('o') }
+}
 foreach ($scenario in @('anycpu', 'amd64', 'arm64', 'managed32', 'malformed', 'empty')) {
     $directory = Join-Path $run $scenario
     New-Item -ItemType Directory -Path $directory -Force | Out-Null

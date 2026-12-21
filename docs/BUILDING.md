@@ -143,7 +143,7 @@ committed paths or lock files.
 
 ## Build an unsigned installer
 
-Use NSIS **3.10** on Windows. The build checks the compiler version and won't
+Use NSIS **3.10 or newer** on Windows. The build checks the compiler version and won't
 install it for you. If PowerShell can't find it on PATH or in the usual Program
 Files (x86) folder, pass the path explicitly.
 

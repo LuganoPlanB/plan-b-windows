@@ -7,7 +7,7 @@ supply production keys.
 
 ## Build and keep the evidence
 
-On Windows AMD64, use the [pinned SDK and NSIS 3.10](BUILDING.md).
+On Windows AMD64, use the [pinned SDK and NSIS 3.10 or newer](BUILDING.md).
 
 ```powershell
 ./build.ps1 -Target Verify
