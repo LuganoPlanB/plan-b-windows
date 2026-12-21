@@ -75,8 +75,7 @@ namespace CairoDesktop.Testing
             string config = Program.ProfileSettingsPath();
             if (File.Exists(config)) throw new InvalidOperationException("Existing application profile");
             var settings = new Settings();
-            typeof(Settings).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, settings);
-            typeof(Settings).GetField("_isInitializing", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, true);
+            SyntheticSettings.Publish(settings);
             settings.DesktopDirectory = fixtures;
             settings.EnableDynamicDesktop = false;
             settings.FoldersOpenDesktopOverlay = false;

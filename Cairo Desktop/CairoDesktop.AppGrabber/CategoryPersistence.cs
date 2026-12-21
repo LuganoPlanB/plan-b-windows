@@ -1,6 +1,5 @@
 using System;
 using System.Xml;
-using ManagedShell.Common.Helpers;
 
 namespace CairoDesktop.AppGrabber
 {
@@ -12,7 +11,7 @@ namespace CairoDesktop.AppGrabber
             CairoDesktop.Common.SettingsAtomicWrite.Commit(ConfigFile, xml, new CategoryList(true), null, read: ReadXml);
         }
 
-        private string ToXml() {
+        internal string ToXml() {
             XmlDocument doc = new XmlDocument();
             XmlElement root = doc.CreateElement("CategoryList");
             doc.AppendChild(root);
@@ -68,8 +67,13 @@ namespace CairoDesktop.AppGrabber
         }
 
         public static CategoryList Deserialize(string ConfigFile)
+            => Deserialize(ConfigFile, AppGrabberService.ReadStoreEntryPoint);
+
+        internal static CategoryList Deserialize(string ConfigFile, Func<string, string> readStoreEntryPoint)
         {
-            return new CairoDesktop.Common.SettingsStore<CategoryList>(ConfigFile, new CategoryList(true), read: ReadXml).Value;
+            var selected = new CairoDesktop.Common.SettingsStore<CategoryList>(ConfigFile, new CategoryList(true), read: ReadXml).Value;
+            LegacyCatalogMetadata.Apply(selected, readStoreEntryPoint);
+            return selected;
         }
 
         internal static CategoryList ReadXml(string path)
@@ -146,17 +150,10 @@ namespace CairoDesktop.AppGrabber
                         throw new XmlException("Store application target is required.");
                     if (appElement.HasAttribute("AllowRunAsAdmin"))
                         app.AllowRunAsAdmin = ReadBool(appElement, "AllowRunAsAdmin", false);
-                    else if (app.IsStoreApp && EnvironmentHelper.IsWindows8OrBetter)
+                    else if (app.IsStoreApp)
                     {
-                        try
-                        {
-                            var storeApp = ManagedShell.UWPInterop.StoreAppHelper.AppList.GetAppByAumid(app.Target);
-                            app.AllowRunAsAdmin = storeApp?.EntryPoint == "Windows.FullTrustApplication";
-                        }
-                        catch (System.Runtime.InteropServices.COMException)
-                        {
-                            app.AllowRunAsAdmin = false;
-                        }
+                        app.AllowRunAsAdmin = false;
+                        list.LegacyAdminCandidates.Add(app);
                     }
                     else app.AllowRunAsAdmin = true;
                     category.Add(app);

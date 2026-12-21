@@ -3,11 +3,29 @@ using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Interop;
 using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace CairoDesktop.Infrastructure.ObjectModel
 {
     public class CairoAppBarWindow : AppBarWindow
     {
+        public virtual bool IsConfigurationPopupOpen => HasOpenPopup(this);
+        public virtual bool IsConfigurationMenuBar => false;
+        public virtual void SuspendConfigurationPresentation(bool suspended) { }
+        public virtual bool ToggleNavigation(bool programs) => false;
+        public void ApplyConfigurationGeometry(AppBarScreen screen, AppBarEdge edge, double height)
+        { Screen = screen; AppBarEdge = edge; DesiredHeight = height; }
+        private static bool HasOpenPopup(DependencyObject node)
+        {
+            if (node is Popup popup && popup.IsOpen || node is ContextMenu menu && menu.IsOpen ||
+                node is MenuItem item && item.IsSubmenuOpen) return true;
+            if (node is FrameworkElement element && element.ContextMenu?.IsOpen == true) return true;
+            foreach (var child in LogicalTreeHelper.GetChildren(node))
+                if (child is DependencyObject dependency && HasOpenPopup(dependency)) return true;
+            return false;
+        }
         protected readonly ICairoApplication _cairoApplication;
         protected readonly IWindowManager _windowManager;
         

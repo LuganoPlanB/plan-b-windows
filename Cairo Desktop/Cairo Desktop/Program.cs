@@ -4,6 +4,7 @@ using CairoDesktop.Common.Logging;
 using CairoDesktop.Common;
 using CairoDesktop.Infrastructure.DependencyInjection;
 using CairoDesktop.Infrastructure.Options;
+using DesktopConfigurationService = CairoDesktop.Infrastructure.Services.DesktopConfigurationService;
 using CairoDesktop.MenuBarExtensions;
 using CairoDesktop.Services;
 using Microsoft.Extensions.Configuration;
@@ -120,6 +121,12 @@ namespace CairoDesktop
             LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
                 () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
 
+            // Finish optional configuration before logging, extensions or any
+            // hosted consumer can resolve the stable Settings object.
+            var settings = Settings.Instance;
+            if (Settings.StartupConfigurationDiagnostic is { } diagnostic)
+                LifecycleRecovery.Current.Record("configuration rejected", diagnostic.ToString());
+
             _host = new HostBuilder()
                 .ConfigureAppConfiguration((context, builder) =>
                 {
@@ -129,7 +136,11 @@ namespace CairoDesktop
                 {
                     services.Configure<CommandLineOptions>(context.Configuration);
 
-                    services.AddSingleton<Settings>(s => Settings.Instance);
+                    services.AddSingleton(settings);
+                    services.AddSingleton<SettingsConfiguration>(s => s.GetRequiredService<Settings>().Configuration);
+                    services.AddSingleton<DesktopConfigurationService>();
+                    services.AddSingleton<MenuConfigurationIntegration>();
+                    services.AddHostedService(s => s.GetRequiredService<DesktopConfigurationService>());
 
                     services.AddSingleton<IInitializationService, CairoApplicationInitializationService>();
 
@@ -137,6 +148,11 @@ namespace CairoDesktop
                     services.AddSingleton<ICairoApplication>(provider => provider.GetRequiredService<CairoApplication>());
 
                     services.AddSingleton<IAppGrabber, AppGrabberService>();
+                    services.AddSingleton(new AliasEditorStore(Path.Combine(ApplicationIdentity.Profile.RoamingDirectory,"config")));
+                    services.AddSingleton(provider => ApplicationDiscoveryService.ForDesktop(
+                        provider.GetRequiredService<IAppGrabber>(), provider.GetRequiredService<CairoDesktop.Infrastructure.Services.ShellManagerService>(),
+                        provider.GetRequiredService<CairoDesktop.Infrastructure.Services.FileMetadataLookup>(), provider.GetRequiredService<CairoDesktop.Infrastructure.Services.WindowIdentityLookup>(),
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
 
                     services.AddSingleton<ISettingsUIService, SettingsUIService>();
 
@@ -147,8 +163,14 @@ namespace CairoDesktop
                     services.AddSingleton<IThemeService, CairoApplicationThemeService>();
 
                     services.AddSingleton<IDesktopManager, DesktopManager>();
-                    services.AddSingleton<IWindowService, MenuBarWindowService>();
-                    services.AddSingleton<IWindowService, TaskbarWindowService>();
+                    services.AddSingleton<MenuBarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<MenuBarWindowService>());
+                    services.AddSingleton<CairoDesktop.Infrastructure.Services.MenuBarWidgetService>();
+                    services.AddSingleton<CairoDesktop.Taskbar.TaskWidgetRuntime>();
+                    services.AddSingleton<TaskbarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<TaskbarWindowService>());
+                    services.AddSingleton<HorizontalBarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<HorizontalBarWindowService>());
 
 #if ENABLEFIRSTRUN
                     services.AddHostedService<FirstRunService>();
@@ -205,6 +227,7 @@ namespace CairoDesktop
                     services.AddSingleton<ICairoCommand, ToggleProgramsMenuCommand>();
                     services.AddSingleton<ICairoCommand, ToggleCalendarCommand>();
                     services.AddSingleton<ICairoCommand, ToggleSearchCommand>();
+                    services.AddDesktopActions();
                 })
                 .ConfigureLogging((context, logging) =>
                 {
@@ -212,7 +235,7 @@ namespace CairoDesktop
 
                     logging.AddManagedShellLogging(options =>
                     {
-                        var severity = Settings.Instance.LogSeverity;
+                        var severity = settings.LogSeverity;
                         options.LogLevel = severity.ToLogLevel();
                         options.LogsFolderPath = CairoApplication.LogsFolder;
                     });

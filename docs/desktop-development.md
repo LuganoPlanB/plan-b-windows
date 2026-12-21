@@ -56,6 +56,9 @@ Paths below start in `Cairo Desktop/`.
 
 ## How the bars interact
 
+See [command registration](commands.md) for stable IDs, compatibility aliases,
+extension collision rules and the command service lifecycle.
+
 `Program.cs` registers the menu bar service before the taskbar service.
 `WindowManager` and `AppBarWindowService` create, refresh and close windows
 for the available screens. Explorer restarts can recreate both bars. Keep

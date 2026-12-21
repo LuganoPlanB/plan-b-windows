@@ -526,7 +526,8 @@
           "CairoDesktop.Interop": "[1.0.0, )",
           "ManagedShell": "[0.0.379, )",
           "Microsoft.Extensions.Logging": "[8.0.1, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )"
+          "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
+          "Tomlyn": "[2.11.6, )"
         }
       },
       "cairodesktop.dynamicdesktop": {
@@ -621,6 +622,12 @@
         "requested": "[8.0.0, )",
         "resolved": "8.0.0",
         "contentHash": "bGhUX5BTivJ9Wax0qnJy7uGq7dn/TQkEpJ2Fpu1etg8dbPwyDkUzNPc1d3I2/jUr9y4wDI3a1dkSmi8X21Pzbw=="
+      },
+      "Tomlyn": {
+        "type": "CentralTransitive",
+        "requested": "[2.11.6, )",
+        "resolved": "2.11.6",
+        "contentHash": "WWnd+AHvYU/aK5TbzeQHU6BW8NrdKI7woVUIVBFZoD2Ril+2lpDBCzj8K98Xo8FcAhYKiFfJBaCanA1lzTb0cA=="
       }
     },
     "net10.0-windows7.0/win-x64": {

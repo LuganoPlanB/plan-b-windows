@@ -831,10 +831,31 @@
                                     </Border>
                                 </Border>
                             </Popup>
+                            <!-- Draw inside the existing row, independently of
+                                 mouse hover, without changing its layout. -->
+                            <Rectangle x:Name="KeyboardFocusCue"
+                                       Grid.ColumnSpan="4"
+                                       Panel.ZIndex="1"
+                                       Margin="2"
+                                       Focusable="False"
+                                       IsHitTestVisible="False"
+                                       SnapsToDevicePixels="True"
+                                       Stroke="{TemplateBinding Foreground}"
+                                       StrokeThickness="1"
+                                       StrokeDashArray="1,1"
+                                       RadiusX="2"
+                                       RadiusY="2"
+                                       Visibility="Collapsed" />
                         </Grid>
                     </Border>
                     <!-- These triggers re-configure the four arrangements of MenuItem to show different levels of menu via Role -->
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused"
+                                 Value="True">
+                            <Setter TargetName="KeyboardFocusCue"
+                                    Property="Visibility"
+                                    Value="Visible" />
+                        </Trigger>
                         <!-- Role = TopLevelHeader : this is the root menu item in a menu; the Popup expands down -->
                         <Trigger Property="Role"
                                  Value="TopLevelHeader">

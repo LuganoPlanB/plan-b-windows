@@ -5,19 +5,29 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace CairoDesktop.Infrastructure.Services
 {
-    public class CommandService : ICommandService
+    public class CommandService : ICommandService, ICommandRegistryState
     {
         private readonly IHost _host;
         private readonly ILogger<CommandService> _logger;
 
-        private IEnumerable<ICairoCommand> _commands;
-        private IReadOnlyCollection<ICairoCommandInfo> _registeredCommands = new List<ICairoCommandInfo>().AsReadOnly();
+        private CommandRegistry _registry;
+        private bool _starting;
+        private bool _disposed;
+        private static readonly IReadOnlyCollection<ICairoCommandInfo> Empty = Array.AsReadOnly(Array.Empty<ICairoCommandInfo>());
 
-        public IReadOnlyCollection<ICairoCommandInfo> Commands => _registeredCommands;
+        public IReadOnlyCollection<ICairoCommandInfo> Commands => _registry?.Commands ?? Empty;
+
+        internal bool IsActive => !_disposed && _registry != null;
+        public bool IsStarted => IsActive;
+
+        internal bool TryGetRegistered(string identifier, out CommandRegistry.Entry entry)
+        {
+            entry = null;
+            return IsActive && _registry.TryGet(identifier, out entry);
+        }
 
         public event EventHandler<CommandInvokedEventArgs> CommandInvoked;
 
@@ -29,71 +39,67 @@ namespace CairoDesktop.Infrastructure.Services
 
         public void Start()
         {
+            if (_disposed || _registry != null || _starting)
+                return;
+
             // Retrieve all commands. We get them here rather than via the constructor to prevent a circular dependency
             // when a command depends on a service that also invokes commands.
-            _commands = _host.Services.GetServices<ICairoCommand>();
-            var identifiers = new List<string>();
-            var registeredCommands = new List<ICairoCommandInfo>();
-
-            foreach (var command in _commands)
+            _starting = true;
+            try
             {
-                if (string.IsNullOrEmpty(command.Info.Identifier))
-                {
-                    _logger.LogError($"Unable to register command with missing identifier");
-                    continue;
-                }
-                if (identifiers.Contains(command.Info.Identifier))
-                {
-                    _logger.LogError($"Unable to register command with duplicate identifier {command.Info.Identifier}");
-                    continue;
-                }
-                try
-                {
-                    registeredCommands.Add(command.Info);
-                    identifiers.Add(command.Info.Identifier);
-                    _logger.LogDebug($"Registered command {command.Info.Identifier}");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError($"Unable to register command {command.Info.Identifier}: {ex.Message}");
-                }
+                var registry = new CommandRegistry(_host.Services.GetServices<ICairoCommand>(),
+                    reason => _logger.LogError("Unable to register command: {Reason}", reason));
+                if (!_disposed)
+                    _registry = registry;
             }
-
-            _registeredCommands = registeredCommands.AsReadOnly();
+            finally
+            {
+                _starting = false;
+            }
         }
 
         public bool InvokeCommand(string identifier, params (string name, object value)[] parameters)
         {
-            if (_commands == null)
+            if (_disposed || _registry == null)
             {
-                _logger.LogError($"Unable to execute command {identifier}: No commands are registered.");
+                _logger.LogError("Unable to execute command: No commands are registered.");
                 return false;
             }
 
+            return TryGetRegistered(identifier, out var entry) && InvokeRegistered(entry, parameters);
+        }
+
+        internal bool InvokeRegistered(CommandRegistry.Entry entry, (string name, object value)[] parameters)
+        {
             try
             {
-                var command = _commands.First(c => c.Info.Identifier == identifier);
+                if (entry == null || !TryGetRegistered(entry.Info.Identifier, out var current) || !ReferenceEquals(entry, current))
+                    return false;
 
-                if (!command.Info.IsAvailable)
+                if (!entry.Info.IsAvailable)
                 {
-                    _logger.LogError($"Unable to execute command {identifier}: The command is currently unavailable.");
+                    _logger.LogError("Unable to execute command: The command is currently unavailable.");
                     return false;
                 }
 
-                var result = command.Execute(parameters);
+                // Plugin availability getters can call back into the service.
+                if (_disposed)
+                    return false;
+
+                var result = entry.Command.Execute(parameters);
 
                 CommandInvoked?.Invoke(this, new CommandInvokedEventArgs
                 {
-                    CommandInfo = command.Info,
+                    CommandInfo = entry.Info,
                     Parameters = parameters,
                     Result = result
                 });
 
                 return result;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                _logger.LogError($"Unable to execute command {identifier}: {ex.Message}");
+                _logger.LogError("Unable to execute command: Invocation failed.");
             }
 
             return false;
@@ -101,20 +107,11 @@ namespace CairoDesktop.Infrastructure.Services
 
         public void Dispose()
         {
-            if (_commands == null)
-            {
-                return;
-            }
-
-            foreach (var command in _commands)
-            {
-                if (command is IDisposable disposable)
-                {
-                    disposable.Dispose();
-                }
-            }
-
-            _registeredCommands = new List<ICairoCommandInfo>().AsReadOnly();
+            // Commands are owned and disposed by the host service provider.
+            // Do not double-dispose them or retain an invokable disposed index.
+            _disposed = true;
+            _registry = null;
+            CommandInvoked = null;
         }
     }
 }

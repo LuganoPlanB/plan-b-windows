@@ -1,0 +1,523 @@
+name: Verify horizontal bar runtime
+# L15.2 restart-recovery verification: synchronization retry; delivery unchanged.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, converted_to_draft]
+permissions:
+  contents: read
+env:
+  REVIEWED_SOURCE_TREE: '12bfcc37986a5d03f8add31a5084a5a26ef2e7e4'
+jobs:
+  layout-focused:
+    if: >-
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+    - name: Checkout the exact approved event head
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify the independently reviewed source tree
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_HEAD) { throw 'Checkout does not match approved event head.' }
+        if ($env:REVIEWED_SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') { throw 'Missing reviewed source tree.' }
+        git diff --exit-code HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dirty reviewed checkout.' }
+        if ((git status --porcelain --untracked-files=normal)) { throw 'Unreviewed source files.' }
+        $taskIndex = Join-Path $env:RUNNER_TEMP ('task-names-source-' + [guid]::NewGuid().ToString('N') + '.index')
+        try {
+          $env:GIT_INDEX_FILE = $taskIndex
+          git read-tree HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read reviewed tree.' }
+          git update-index --force-remove .github/workflows/taskbar-names-verify.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot isolate delivery tree.' }
+          $actual = (git write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_SOURCE_TREE) { throw 'Unreviewed delivery source tree.' }
+        } finally {
+          Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+          if (Test-Path -LiteralPath $taskIndex) { Remove-Item -LiteralPath $taskIndex }
+        }
+    - name: Select the pinned SDK
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Run horizontal bar and shared runtime tests and require all 947 cases
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $project = 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj'
+        dotnet --version
+        Write-Host "Candidate $env:REVIEWED_SOURCE_TREE, CI head $(git rev-parse HEAD), attempt $env:GITHUB_RUN_ATTEMPT"
+        dotnet restore $project --locked-mode -p:Platform=x64 -r win-x64 --artifacts-path artifacts/widget-focused-build
+        if ($LASTEXITCODE -ne 0) { throw 'Locked restore failed' }
+        dotnet test $project --no-restore -c Release -f net10.0-windows -p:RestoreLockedMode=true -p:Platform=x64 -r win-x64 --collect 'XPlat Code Coverage' --settings coverage.runsettings --artifacts-path artifacts/widget-focused-build --filter 'FullyQualifiedName~BarBehaviorTests|FullyQualifiedName~TaskInputPolicyTests|FullyQualifiedName~TaskInputSessionTests|FullyQualifiedName~TaskGroupStateTests|FullyQualifiedName~TaskNameBindingTests|FullyQualifiedName~TaskPreviewSessionTests|FullyQualifiedName~WidgetHostTests|FullyQualifiedName~MenuBarWidgetTests|FullyQualifiedName~NavigationWidgetTests|FullyQualifiedName~TaskWidgetTests|FullyQualifiedName~BarLayoutTests|FullyQualifiedName~HorizontalBarTests|FullyQualifiedName~DesktopConfigurationCompilerTests|FullyQualifiedName~SettingsTransitionTests|FullyQualifiedName~SettingsConfigurationTests|FullyQualifiedName~FeatureSettingsTests|FullyQualifiedName~MenuConfigurationTransactionTests|FullyQualifiedName~WindowManagerTests' --logger 'trx;LogFileName=widgets.trx' --results-directory artifacts/widget-focused-results
+        $code = $LASTEXITCODE
+        [xml]$result = Get-Content -Raw -LiteralPath artifacts/widget-focused-results/widgets.trx
+        $totals = $result.TestRun.ResultSummary.Counters
+        $cases = @($result.TestRun.Results.UnitTestResult)
+        foreach ($case in $cases) { Write-Host "WIDGET $($case.outcome) $($case.testName)" }
+        Write-Host "Widget tests exit=$code executed=$($totals.executed) failed=$($totals.failed) skipped=$($totals.notExecuted) total=$($totals.total)"
+        if ($code -ne 0 -or $cases.Count -ne 947 -or [int]$totals.total -ne 947 -or [int]$totals.passed -ne 947 -or @($cases | Where-Object outcome -ne Passed).Count -gt 0) { throw 'Widget tests failed or discovery changed' }
+        if ([int]$totals.executed -ne 947 -or [int]$totals.failed -ne 0 -or [int]$totals.notExecuted -ne 0) { throw 'Widget execution counts changed' }
+        foreach ($expected in @(@{Name='BarBehaviorTests';Count=48},@{Name='TaskInputPolicyTests';Count=602},@{Name='TaskInputSessionTests';Count=15},@{Name='TaskGroupStateTests';Count=4},@{Name='TaskNameBindingTests';Count=10},@{Name='TaskPreviewSessionTests';Count=18},@{Name='WidgetHostTests';Count=24},@{Name='MenuBarWidgetTests';Count=5},@{Name='NavigationWidgetTests';Count=9},@{Name='TaskWidgetTests';Count=10},@{Name='BarLayoutTests';Count=47},@{Name='HorizontalBarTests';Count=23},@{Name='DesktopConfigurationCompilerTests';Count=46},@{Name='SettingsTransitionTests';Count=20},@{Name='SettingsConfigurationTests';Count=22},@{Name='FeatureSettingsTests';Count=26},@{Name='MenuConfigurationTransactionTests';Count=5},@{Name='WindowManagerTests';Count=13})) {
+          if (@($cases | Where-Object { $_.testName -match ('^CairoDesktop\.Tests\.' + [regex]::Escape($expected.Name) + '\.') }).Count -ne $expected.Count) { throw ('Task widget test identities changed: ' + $expected.Name) }
+        }
+        # Require the four pure layout/binding files; full repository policy remains a separate required gate.
+        $reportFile = Get-ChildItem artifacts/widget-focused-results -Filter coverage.cobertura.xml -Recurse -File | Select-Object -First 1
+        if (!$reportFile) { throw "Missing focused coverage" }
+        if ($reportFile) {
+          [xml]$coverage = Get-Content -Raw -LiteralPath $reportFile.FullName
+          $classes = $coverage.SelectNodes('/coverage/packages/package/classes/class')
+          $targets = (Get-Content coverage-policy.json -Raw | ConvertFrom-Json).newLogic | Where-Object { $_ -match '(BarLayout(Compiler)?|BarConfigurationState|HorizontalRegionLayout)\.cs$' } | ForEach-Object { [IO.Path]::GetFileName($_) }
+          foreach ($name in @($targets)) {
+            $lines = @{}
+            foreach ($class in $classes) {
+              if ([IO.Path]::GetFileName([string]$class.filename) -cne $name) { continue }
+              foreach ($line in $class.SelectNodes('lines/line')) {
+                $key = [int]$line.number
+                $lines[$key] = $lines[$key] -or [int]$line.hits -gt 0
+              }
+            }
+            $covered = @($lines.Values | Where-Object { $_ }).Count
+            $miss = @($lines.Keys | Where-Object { !$lines[$_] } | Sort-Object)
+            Write-Host "Focused lines $name $covered/$($lines.Count) uncovered=$($miss -join ',')"
+            if ($lines.Count -eq 0 -or 100.0*$covered/$lines.Count -lt 80) { throw "Focused layout coverage below 80%: $name" }
+          }
+        }
+    - name: Run existing startup regressions
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $project = 'Cairo Desktop/Tests/CairoDesktop.FolderView.Tests/CairoDesktop.FolderView.Tests.csproj'
+        dotnet restore $project --locked-mode -p:Platform=x64 -r win-x64 --artifacts-path artifacts/layout-startup-build
+        if ($LASTEXITCODE -ne 0) { throw 'Locked startup restore failed' }
+        dotnet test $project --no-restore -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 --collect 'XPlat Code Coverage' --settings coverage.runsettings --artifacts-path artifacts/layout-startup-build --filter 'FullyQualifiedName~SettingsStartupTests|FullyQualifiedName~MenuStartupConfigurationTests' --logger 'trx;LogFileName=startup.trx' --results-directory artifacts/widget-focused-results/startup
+        $code = $LASTEXITCODE
+        [xml]$result = Get-Content -Raw artifacts/widget-focused-results/startup/startup.trx
+        $totals = $result.TestRun.ResultSummary.Counters
+        $cases = @($result.TestRun.Results.UnitTestResult)
+        if ($code -ne 0 -or [int]$totals.total -ne 18 -or [int]$totals.executed -ne 18 -or [int]$totals.passed -ne 18 -or [int]$totals.failed -ne 0 -or [int]$totals.notExecuted -ne 0) { throw 'Startup execution counts changed' }
+        foreach ($expected in @(@{Name='SettingsStartupTests';Count=16},@{Name='MenuStartupConfigurationTests';Count=2})) {
+          if (@($cases | Where-Object { $_.testName -match ('^CairoDesktop\.Tests\.' + [regex]::Escape($expected.Name) + '\.') }).Count -ne $expected.Count) { throw 'Startup identities changed' }
+        }
+    - name: Retain focused results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: widget-focused-results
+        path: artifacts/widget-focused-results
+        if-no-files-found: error
+  horizontal-low:
+    if: >-
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+    - name: Checkout the exact approved event head
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify the independently reviewed source tree
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_HEAD) { throw 'Checkout does not match approved event head.' }
+        if ($env:REVIEWED_SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') { throw 'Missing reviewed source tree.' }
+        git diff --exit-code HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dirty reviewed checkout.' }
+        if ((git status --porcelain --untracked-files=normal)) { throw 'Unreviewed source files.' }
+        $taskIndex = Join-Path $env:RUNNER_TEMP ('task-names-source-' + [guid]::NewGuid().ToString('N') + '.index')
+        try {
+          $env:GIT_INDEX_FILE = $taskIndex
+          git read-tree HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read reviewed tree.' }
+          git update-index --force-remove .github/workflows/taskbar-names-verify.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot isolate delivery tree.' }
+          $actual = (git write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_SOURCE_TREE) { throw 'Unreviewed delivery source tree.' }
+        } finally {
+          Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+          if (Test-Path -LiteralPath $taskIndex) { Remove-Item -LiteralPath $taskIndex }
+        }
+    - name: Select the pinned SDK
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Build reviewed production and controlled host
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        ./build.ps1 -Target Build -Profile x64
+        if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
+        $assemblies = @(Get-ChildItem -LiteralPath artifacts/build/x64/bin -Filter CairoDesktop.dll -Recurse -File)
+        if ($assemblies.Count -ne 1) { throw 'Production binary directory is ambiguous.' }
+        $bin = $assemblies[0].Directory.FullName
+        dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$bin" --artifacts-path artifacts/task-host
+        if ($LASTEXITCODE -ne 0) { throw 'Task host compilation failed.' }
+        "CAIRO_AFTER_BIN=$bin" >> $env:GITHUB_ENV
+    - name: Verify Low HorizontalBars in the guarded fresh guest
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+        # Let guest startup settle before the unchanged desktop preflight.
+        Start-Sleep -Seconds 42
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        if ($LASTEXITCODE -ne 0) { throw 'Guarded HorizontalBars verification failed.' }
+    - name: Expose only approved synthetic captures and receipts for review
+      if: always()
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $directory = 'artifacts/hosted-desktop/Low-Create'
+        if (!(Test-Path -LiteralPath $directory -PathType Container)) { return }
+        $hostDir = "$directory/components/cold-after-HorizontalBars"
+        $files = @("$directory/metadata.json", "$hostDir/HorizontalBars-after-cold-1366x768.json")
+        if ((Test-Path -LiteralPath "$directory/metadata.json") -and (Get-Content -Raw -LiteralPath "$directory/metadata.json" | ConvertFrom-Json).status -eq 'passed') {
+          $files += @("$hostDir/horizontal-bars-Low.png", "$hostDir/horizontal-bars-Low.uia.json")
+        }
+        foreach ($file in $files) {
+          if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+          $info = Get-Item -LiteralPath $file
+          if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 1500000) { throw 'Unexpected evidence size or link.' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($info.FullName))
+          $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          Write-Host "Receipt $($info.Name) $($info.Length) $digest"
+          for ($i=0; $i -lt $encoded.Length; $i+=2048) {
+            Write-Host "Chunk $($info.Name) $i $($encoded.Substring($i,[Math]::Min(2048,$encoded.Length-$i)))"
+          }
+        }
+    - name: Retain sanitized Low HorizontalBars evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: horizontal-Low-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          artifacts/hosted-desktop/Low-Create/metadata.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-HorizontalBars/HorizontalBars-after-cold-1366x768.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-HorizontalBars/horizontal-bars-Low.png
+          artifacts/hosted-desktop/Low-Create/components/cold-after-HorizontalBars/horizontal-bars-Low.uia.json
+        if-no-files-found: warn
+        retention-days: 7
+  horizontal-high:
+    needs: horizontal-low
+    if: >-
+      needs.horizontal-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+    - name: Checkout the exact approved event head
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify the independently reviewed source tree
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_HEAD) { throw 'Checkout does not match approved event head.' }
+        if ($env:REVIEWED_SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') { throw 'Missing reviewed source tree.' }
+        git diff --exit-code HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dirty reviewed checkout.' }
+        if ((git status --porcelain --untracked-files=normal)) { throw 'Unreviewed source files.' }
+        $taskIndex = Join-Path $env:RUNNER_TEMP ('task-names-source-' + [guid]::NewGuid().ToString('N') + '.index')
+        try {
+          $env:GIT_INDEX_FILE = $taskIndex
+          git read-tree HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read reviewed tree.' }
+          git update-index --force-remove .github/workflows/taskbar-names-verify.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot isolate delivery tree.' }
+          $actual = (git write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_SOURCE_TREE) { throw 'Unreviewed delivery source tree.' }
+        } finally {
+          Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+          if (Test-Path -LiteralPath $taskIndex) { Remove-Item -LiteralPath $taskIndex }
+        }
+    - name: Select the pinned SDK
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Build reviewed production and controlled host
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        ./build.ps1 -Target Build -Profile x64
+        if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
+        $assemblies = @(Get-ChildItem -LiteralPath artifacts/build/x64/bin -Filter CairoDesktop.dll -Recurse -File)
+        if ($assemblies.Count -ne 1) { throw 'Production binary directory is ambiguous.' }
+        $bin = $assemblies[0].Directory.FullName
+        dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$bin" --artifacts-path artifacts/task-host
+        if ($LASTEXITCODE -ne 0) { throw 'Task host compilation failed.' }
+        "CAIRO_AFTER_BIN=$bin" >> $env:GITHUB_ENV
+    - name: Verify High HorizontalBars in the guarded fresh guest
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+        # Let guest startup settle before the unchanged desktop preflight.
+        Start-Sleep -Seconds 42
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        if ($LASTEXITCODE -ne 0) { throw 'Guarded HorizontalBars verification failed.' }
+    - name: Expose only approved synthetic captures and receipts for review
+      if: always()
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $directory = 'artifacts/hosted-desktop/High-Verify'
+        if (!(Test-Path -LiteralPath $directory -PathType Container)) { return }
+        $hostDir = "$directory/components/cold-after-HorizontalBars"
+        $files = @("$directory/metadata.json", "$hostDir/HorizontalBars-after-cold-1920x1080.json")
+        if ((Test-Path -LiteralPath "$directory/metadata.json") -and (Get-Content -Raw -LiteralPath "$directory/metadata.json" | ConvertFrom-Json).status -eq 'passed') {
+          $files += @("$hostDir/horizontal-bars-High.png", "$hostDir/horizontal-bars-High.uia.json")
+        }
+        foreach ($file in $files) {
+          if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+          $info = Get-Item -LiteralPath $file
+          if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 1500000) { throw 'Unexpected evidence size or link.' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($info.FullName))
+          $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          Write-Host "Receipt $($info.Name) $($info.Length) $digest"
+          for ($i=0; $i -lt $encoded.Length; $i+=2048) {
+            Write-Host "Chunk $($info.Name) $i $($encoded.Substring($i,[Math]::Min(2048,$encoded.Length-$i)))"
+          }
+        }
+    - name: Retain sanitized High HorizontalBars evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: horizontal-High-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          artifacts/hosted-desktop/High-Verify/metadata.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-HorizontalBars/HorizontalBars-after-cold-1920x1080.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-HorizontalBars/horizontal-bars-High.png
+          artifacts/hosted-desktop/High-Verify/components/cold-after-HorizontalBars/horizontal-bars-High.uia.json
+        if-no-files-found: warn
+        retention-days: 7
+  tasks-low:
+    if: >-
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+    - name: Checkout the exact approved event head
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify the independently reviewed source tree
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_HEAD) { throw 'Checkout does not match approved event head.' }
+        if ($env:REVIEWED_SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') { throw 'Missing reviewed source tree.' }
+        git diff --exit-code HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dirty reviewed checkout.' }
+        if ((git status --porcelain --untracked-files=normal)) { throw 'Unreviewed source files.' }
+        $taskIndex = Join-Path $env:RUNNER_TEMP ('task-names-source-' + [guid]::NewGuid().ToString('N') + '.index')
+        try {
+          $env:GIT_INDEX_FILE = $taskIndex
+          git read-tree HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read reviewed tree.' }
+          git update-index --force-remove .github/workflows/taskbar-names-verify.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot isolate delivery tree.' }
+          $actual = (git write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_SOURCE_TREE) { throw 'Unreviewed delivery source tree.' }
+        } finally {
+          Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+          if (Test-Path -LiteralPath $taskIndex) { Remove-Item -LiteralPath $taskIndex }
+        }
+    - name: Select the pinned SDK
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Build reviewed production and controlled host
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        ./build.ps1 -Target Build -Profile x64
+        if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
+        $assemblies = @(Get-ChildItem -LiteralPath artifacts/build/x64/bin -Filter CairoDesktop.dll -Recurse -File)
+        if ($assemblies.Count -ne 1) { throw 'Production binary directory is ambiguous.' }
+        $bin = $assemblies[0].Directory.FullName
+        dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$bin" --artifacts-path artifacts/task-host
+        if ($LASTEXITCODE -ne 0) { throw 'Task host compilation failed.' }
+        "CAIRO_AFTER_BIN=$bin" >> $env:GITHUB_ENV
+    - name: Verify Low TaskWidgets in the guarded fresh guest
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+        # Let guest startup settle before the unchanged desktop preflight.
+        Start-Sleep -Seconds 42
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        if ($LASTEXITCODE -ne 0) { throw 'Guarded TaskWidgets verification failed.' }
+    - name: Expose only approved synthetic captures and receipts for review
+      if: always()
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $directory = 'artifacts/hosted-desktop/Low-Create'
+        if (!(Test-Path -LiteralPath $directory -PathType Container)) { return }
+        $hostDir = "$directory/components/cold-after-TaskWidgets"
+        $files = @("$directory/metadata.json", "$hostDir/TaskWidgets-after-cold-1366x768.json")
+        if ((Test-Path -LiteralPath "$directory/metadata.json") -and (Get-Content -Raw -LiteralPath "$directory/metadata.json" | ConvertFrom-Json).status -eq 'passed') {
+          $files += @("$hostDir/task-widgets-Low.png", "$hostDir/task-widgets-Low.uia.json", "$hostDir/task-widgets-reloaded-Low.png", "$hostDir/task-widgets-reloaded-Low.uia.json", "$hostDir/task-widgets-Low-popup.png", "$hostDir/task-widgets-reloaded-Low-popup.png", "$hostDir/task-widgets-Low-closed.uia.json", "$hostDir/task-widgets-reloaded-Low-closed.uia.json")
+        }
+        foreach ($file in $files) {
+          if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+          $info = Get-Item -LiteralPath $file
+          if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 1500000) { throw 'Unexpected evidence size or link.' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($info.FullName))
+          $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          Write-Host "Receipt $($info.Name) $($info.Length) $digest"
+          for ($i=0; $i -lt $encoded.Length; $i+=2048) {
+            Write-Host "Chunk $($info.Name) $i $($encoded.Substring($i,[Math]::Min(2048,$encoded.Length-$i)))"
+          }
+        }
+    - name: Retain sanitized Low TaskWidgets evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: tasks-Low-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          artifacts/hosted-desktop/Low-Create/metadata.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/TaskWidgets-after-cold-1366x768.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-Low.png
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-Low.uia.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-Low-closed.uia.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-reloaded-Low.png
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-reloaded-Low.uia.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-reloaded-Low-closed.uia.json
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-Low-popup.png
+          artifacts/hosted-desktop/Low-Create/components/cold-after-TaskWidgets/task-widgets-reloaded-Low-popup.png
+        if-no-files-found: warn
+        retention-days: 7
+  tasks-high:
+    needs: tasks-low
+    if: >-
+      needs.tasks-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+    - name: Checkout the exact approved event head
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify the independently reviewed source tree
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ((git rev-parse HEAD).Trim() -cne $env:REVIEWED_HEAD) { throw 'Checkout does not match approved event head.' }
+        if ($env:REVIEWED_SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') { throw 'Missing reviewed source tree.' }
+        git diff --exit-code HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Dirty reviewed checkout.' }
+        if ((git status --porcelain --untracked-files=normal)) { throw 'Unreviewed source files.' }
+        $taskIndex = Join-Path $env:RUNNER_TEMP ('task-names-source-' + [guid]::NewGuid().ToString('N') + '.index')
+        try {
+          $env:GIT_INDEX_FILE = $taskIndex
+          git read-tree HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read reviewed tree.' }
+          git update-index --force-remove .github/workflows/taskbar-names-verify.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot isolate delivery tree.' }
+          $actual = (git write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:REVIEWED_SOURCE_TREE) { throw 'Unreviewed delivery source tree.' }
+        } finally {
+          Remove-Item Env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+          if (Test-Path -LiteralPath $taskIndex) { Remove-Item -LiteralPath $taskIndex }
+        }
+    - name: Select the pinned SDK
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Build reviewed production and controlled host
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        ./build.ps1 -Target Build -Profile x64
+        if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
+        $assemblies = @(Get-ChildItem -LiteralPath artifacts/build/x64/bin -Filter CairoDesktop.dll -Recurse -File)
+        if ($assemblies.Count -ne 1) { throw 'Production binary directory is ambiguous.' }
+        $bin = $assemblies[0].Directory.FullName
+        dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true "-p:CairoComponentBin=$bin" --artifacts-path artifacts/task-host
+        if ($LASTEXITCODE -ne 0) { throw 'Task host compilation failed.' }
+        "CAIRO_AFTER_BIN=$bin" >> $env:GITHUB_ENV
+    - name: Verify High TaskWidgets in the guarded fresh guest
+      shell: pwsh
+      env:
+        REVIEWED_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+        # Let guest startup settle before the unchanged desktop preflight.
+        Start-Sleep -Seconds 42
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        if ($LASTEXITCODE -ne 0) { throw 'Guarded TaskWidgets verification failed.' }
+    - name: Expose only approved synthetic captures and receipts for review
+      if: always()
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $directory = 'artifacts/hosted-desktop/High-Verify'
+        if (!(Test-Path -LiteralPath $directory -PathType Container)) { return }
+        $hostDir = "$directory/components/cold-after-TaskWidgets"
+        $files = @("$directory/metadata.json", "$hostDir/TaskWidgets-after-cold-1920x1080.json")
+        if ((Test-Path -LiteralPath "$directory/metadata.json") -and (Get-Content -Raw -LiteralPath "$directory/metadata.json" | ConvertFrom-Json).status -eq 'passed') {
+          $files += @("$hostDir/task-widgets-High.png", "$hostDir/task-widgets-High.uia.json", "$hostDir/task-widgets-reloaded-High.png", "$hostDir/task-widgets-reloaded-High.uia.json", "$hostDir/task-widgets-High-popup.png", "$hostDir/task-widgets-reloaded-High-popup.png", "$hostDir/task-widgets-High-closed.uia.json", "$hostDir/task-widgets-reloaded-High-closed.uia.json")
+        }
+        foreach ($file in $files) {
+          if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+          $info = Get-Item -LiteralPath $file
+          if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $info.Length -gt 1500000) { throw 'Unexpected evidence size or link.' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($info.FullName))
+          $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          Write-Host "Receipt $($info.Name) $($info.Length) $digest"
+          for ($i=0; $i -lt $encoded.Length; $i+=2048) {
+            Write-Host "Chunk $($info.Name) $i $($encoded.Substring($i,[Math]::Min(2048,$encoded.Length-$i)))"
+          }
+        }
+    - name: Retain sanitized High TaskWidgets evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: tasks-High-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          artifacts/hosted-desktop/High-Verify/metadata.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/TaskWidgets-after-cold-1920x1080.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-High.png
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-High.uia.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-High-closed.uia.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-reloaded-High.png
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-reloaded-High.uia.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-reloaded-High-closed.uia.json
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-High-popup.png
+          artifacts/hosted-desktop/High-Verify/components/cold-after-TaskWidgets/task-widgets-reloaded-High-popup.png
+        if-no-files-found: warn
+        retention-days: 7

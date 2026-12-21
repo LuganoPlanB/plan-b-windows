@@ -83,6 +83,22 @@ Check 'native declarations compile and DEVMODE ABI is 220 bytes' {
     if (-not ('HostedDesktopNative' -as [type])) { Add-Type -Path (Join-Path $repo 'scripts/HostedDesktop.Native.cs') }
     if ([Runtime.InteropServices.Marshal]::SizeOf([type][HostedDesktopNative+Mode]) -ne 220) { throw 'DEVMODE ABI mismatch' }
 }
+Check 'taskbar selection ignores a ManagedShell owner before Explorer' {
+    $selected = [HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(101,202), [uint[]]@(11,22), [string[]]@('Shell_TrayWnd','Shell_TrayWnd'), 22, 11)
+    if ($selected -ne [IntPtr]202) { throw 'The first class match is not necessarily Explorer.' }
+}
+Check 'taskbar selection rejects missing shell self and wrong class' {
+    foreach ($pair in @(@(0,11),@(11,11))) {
+        if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(101), [uint[]]@(11), [string[]]@('Shell_TrayWnd'), $pair[0], $pair[1]) -ne [IntPtr]::Zero) { throw 'Unverified shell accepted.' }
+    }
+    if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202), [uint[]]@(22), [string[]]@('OtherWindow'), 22, 11) -ne [IntPtr]::Zero) { throw 'Wrong taskbar class accepted.' }
+}
+Check 'taskbar selection fails closed for ambiguous Explorer bars' {
+    if ([HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202,303), [uint[]]@(22,22), [string[]]@('Shell_TrayWnd','Shell_TrayWnd'), 22, 11) -ne [IntPtr]::Zero) { throw 'Ambiguous taskbar accepted.' }
+}
+Check 'taskbar selection rejects inconsistent inventory' {
+    [HostedDesktopNative]::SelectExplorerTaskbar([IntPtr[]]@(202), [uint[]]@(), [string[]]@('Shell_TrayWnd'), 22, 11)
+} -Reject
 Check 'recovery mode cannot bypass explicit hosted review' {
     & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -RecoveryScenarios -AfterBin 'missing' -RecoveryFixture 'missing' -OutputDirectory (Join-Path $workspace 'recovery-must-not-exist')
 } -Reject
@@ -93,6 +109,152 @@ Check 'recovery module parses' {
     $parseErrors=$null
     [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'scripts/HostedRecovery.psm1'),[ref]$null,[ref]$parseErrors) | Out-Null
     if ($parseErrors.Count) { throw 'Parser error' }
+}
+Check 'launcher names cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -LauncherNames -OutputDirectory (Join-Path $workspace 'launcher-must-not-exist')
+} -Reject
+Check 'launcher rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'launcher-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'launcher scenario retains source pin and synthetic-only capture routing' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"LauncherNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$LauncherNames' -or $wrapperSource -notmatch '\$TaskbarNames,\$ProgramsRecovery,\$LauncherNames') { throw 'Missing launcher guard routing' }
+}
+Check 'tray settings names cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TraySettingsNames -OutputDirectory (Join-Path $workspace 'tray-must-not-exist')
+} -Reject
+Check 'tray rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'tray-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'tray settings scenario retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TraySettingsNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TraySettingsNames' -or $wrapperSource -notmatch '\$LauncherNames,\$TraySettingsNames') { throw 'Missing tray guard routing' }
+}
+Check 'task interactions cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TaskInteractions -OutputDirectory (Join-Path $workspace 'interactions-must-not-exist')
+} -Reject
+Check 'task interaction rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'interactions-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'task interaction routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TaskInteractions"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TaskInteractions' -or $wrapperSource -notmatch '\$TraySettingsNames,\$TaskInteractions') { throw 'Missing interaction guard routing' }
+}
+Check 'live reload cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -SettingsLiveReload -OutputDirectory (Join-Path $workspace 'reload-must-not-exist')
+} -Reject
+Check 'live reload rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'reload-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'live reload routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"SettingsLiveReload"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$SettingsLiveReload' -or $wrapperSource -notmatch '\$TaskInteractions,\$SettingsLiveReload') { throw 'Missing live reload guards' }
+}
+Check 'alias refresh cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -AliasRefresh -OutputDirectory (Join-Path $workspace 'aliases-must-not-exist')
+} -Reject
+Check 'alias refresh rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'aliases-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'alias refresh routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"AliasRefresh"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$AliasRefresh' -or $wrapperSource -notmatch '\$SettingsLiveReload,\$AliasRefresh') { throw 'Missing alias refresh guards' }
+}
+Check 'alias editor cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -AliasEditor -OutputDirectory (Join-Path $workspace 'alias-editor-must-not-exist')
+} -Reject
+Check 'alias editor rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'alias-editor-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'alias editor routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"AliasEditor"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$AliasEditor' -or $wrapperSource -notmatch '\$AliasRefresh,\$AliasEditor') { throw 'Missing alias editor guards' }
+}
+Check 'synthetic settings bootstrap supports current and historical binaries' {
+    $bootstrap = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/SyntheticSettings.cs') -Raw
+    if ($bootstrap -notmatch '"_startup"' -or $bootstrap -notmatch '"published"' -or $bootstrap -notmatch '"_isInitializing"' -or $bootstrap -notmatch '"instance"') { throw 'Missing bootstrap compatibility' }
+    foreach ($name in 'ComponentScenario','LauncherNamesScenario','ProgramsRecoveryScenario','SettingsUpdateScenario','TaskInteractionsScenario','TaskbarNamesScenario','TraySettingsNamesScenario','MenuCompositionScenario') {
+        $source = Get-Content -LiteralPath (Join-Path $repo "Cairo Desktop/Tests/CairoDesktop.ComponentHost/$name.cs") -Raw
+        if ($source -notmatch 'SyntheticSettings.Publish' -or $source -match 'GetField\("instance"|GetField\("_isInitializing"') { throw 'Stale synthetic bootstrap' }
+    }
+}
+Check 'menu composition cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -MenuComposition -OutputDirectory (Join-Path $workspace 'menus-must-not-exist')
+} -Reject
+Check 'menu composition rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'menus-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'menu composition routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"MenuComposition"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$MenuComposition' -or $wrapperSource -notmatch '\$AliasEditor,\$MenuComposition') { throw 'Missing menu composition guards' }
+}
+Check 'menu extras host cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -MenuExtrasHost -OutputDirectory (Join-Path $workspace 'widgets-must-not-exist')
+} -Reject
+Check 'menu extras host rejection has no output side effects' {
+    if (Test-Path (Join-Path $workspace 'widgets-must-not-exist')) { throw 'Output created before preflight' }
+}
+Check 'menu extras routing retains source pin and exclusive selection' {
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"MenuExtrasHost"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$MenuExtrasHost' -or $wrapperSource -notmatch '\$MenuComposition,\$MenuExtrasHost' -or
+        $wrapperSource -notmatch '\$MenuExtrasHost\) \{ @\(''MenuExtrasHost''\)' ) { throw 'Missing menu extras host guards' }
+    $scenario = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/MenuExtrasHostScenario.cs') -Raw
+    if ($scenario -notmatch 'SyntheticSettings.Publish' -or $scenario -notmatch 'RestartExplorer' -or
+        $scenario -notmatch 'menu-extras-host' -or $scenario -notmatch '\.uia.json') { throw 'Missing widget integration evidence' }
+}
+Check 'navigation widgets cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -NavigationWidgets -OutputDirectory (Join-Path $workspace 'navigation-must-not-exist')
+} -Reject
+Check 'navigation rejection preserves output and source pin guards' {
+    if (Test-Path (Join-Path $workspace 'navigation-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"NavigationWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$NavigationWidgets' -or $wrapperSource -notmatch '\$MenuExtrasHost,\$NavigationWidgets' -or
+        $wrapperSource -notmatch '\$NavigationWidgets\) \{ @\(''NavigationWidgets''\)') { throw 'Missing navigation guards' }
+}
+Check 'task widgets cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -TaskWidgets -OutputDirectory (Join-Path $workspace 'task-widgets-must-not-exist')
+} -Reject
+Check 'task widget routing retains source pin and exclusive selection' {
+    if (Test-Path (Join-Path $workspace 'task-widgets-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"TaskWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$TaskWidgets' -or $wrapperSource -notmatch '\$NavigationWidgets,\$TaskWidgets' -or
+        $wrapperSource -notmatch '\$TaskWidgets\) \{ @\(''TaskWidgets''\)') { throw 'Missing task widget guards' }
+}
+Check 'horizontal bars cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -HorizontalBars -OutputDirectory (Join-Path $workspace 'horizontal-bars-must-not-exist')
+} -Reject
+Check 'horizontal bar routing retains source pin and exclusive selection' {
+    if (Test-Path (Join-Path $workspace 'horizontal-bars-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"HorizontalBars"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$HorizontalBars' -or $wrapperSource -notmatch '\$TaskWidgets,\$HorizontalBars' -or
+        $wrapperSource -notmatch '\$HorizontalBars\) \{ @\(''HorizontalBars''\)') { throw 'Missing horizontal guards' }
+    if ([regex]::Matches($wrapperSource, 'if \(\$TraySettingsNames -or \$HorizontalBars\) \{').Count -ne 2 -or
+        $wrapperSource -notmatch 'if \(-not \$componentReport.restart\)' -or
+        $wrapperSource.IndexOf('$report.shellRenewedAfterComponent = $true') -gt $wrapperSource.IndexOf("if (`$componentExit -ne 0)")) {
+        throw 'Missing Explorer restart receipt or failure-path cleanup refresh'
+    }
 }
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."

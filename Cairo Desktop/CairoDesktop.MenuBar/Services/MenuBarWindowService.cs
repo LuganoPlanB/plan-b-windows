@@ -15,14 +15,20 @@ namespace CairoDesktop.MenuBar.Services
         private readonly IApplicationUpdateService _updateService;
         private readonly ICommandService _commandService;
         private readonly IHost _host;
+        private readonly MenuBarWidgetService _widgets;
 
-        public MenuBarWindowService(ICairoApplication cairoApplication, IHost host, AppBarEventService appBarEventService, ShellManagerService shellManagerService, IWindowManager windowManager, IAppGrabber appGrabber, IApplicationUpdateService updateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings) : base(cairoApplication, appBarEventService, shellManagerService, windowManager, settings)
+        public MenuBarWindowService(ICairoApplication cairoApplication, IHost host, AppBarEventService appBarEventService, ShellManagerService shellManagerService, IWindowManager windowManager, IAppGrabber appGrabber, IApplicationUpdateService updateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings)
+            : this(cairoApplication, host, appBarEventService, shellManagerService, windowManager, appGrabber, updateService, settingsUiService, commandService, settings,
+                host?.Services.GetService(typeof(MenuBarWidgetService)) as MenuBarWidgetService) { }
+
+        public MenuBarWindowService(ICairoApplication cairoApplication, IHost host, AppBarEventService appBarEventService, ShellManagerService shellManagerService, IWindowManager windowManager, IAppGrabber appGrabber, IApplicationUpdateService updateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, MenuBarWidgetService widgets = null) : base(cairoApplication, appBarEventService, shellManagerService, windowManager, settings)
         {
             _appGrabber = appGrabber;
             _settingsUiService = settingsUiService;
             _updateService = updateService;
             _commandService = commandService;
             _host = host;
+            _widgets = widgets;
 
             EnableMultiMon = _settings.EnableMenuBarMultiMon;
             EnableService = _settings.EnableMenuBar;
@@ -43,7 +49,7 @@ namespace CairoDesktop.MenuBar.Services
 
         protected override void OpenWindow(AppBarScreen screen)
         {
-            MenuBar newMenuBar = new MenuBar(_cairoApplication, _appBarEventService, _shellManager, _windowManager, _host, _appGrabber, _updateService, _settingsUiService, _commandService, _settings, screen, _settings.MenuBarEdge, BarPlacement.MenuMode(_settings.EnableMenuBarAutoHide));
+            MenuBar newMenuBar = new MenuBar(_cairoApplication, _appBarEventService, _shellManager, _windowManager, _host, _appGrabber, _updateService, _settingsUiService, _commandService, _settings, screen, _settings.MenuBarEdge, BarPlacement.MenuMode(_settings.EnableMenuBarAutoHide), _widgets);
             Windows.Add(newMenuBar);
             newMenuBar.Show();
         }

@@ -18,6 +18,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
 using CairoDesktop.Infrastructure.Services;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
@@ -41,6 +44,12 @@ namespace CairoDesktop
         private readonly IThemeService _themeService;
         private readonly SettingsUIService _uiService;
         private readonly Settings _settings;
+        private readonly DesktopConfigurationService _configurationService;
+        private readonly ApplicationAliasEditor _aliasEditor;
+        private readonly SettingsControlOwnership _configurationControls = new();
+        private bool _configurationRefreshPending;
+        private bool _refreshingConfigurationControls;
+        private readonly HashSet<string> _configurationRefreshProperties = new(StringComparer.Ordinal);
 
         internal SettingsUI(ICairoApplication cairoApplication,
             SettingsUIService uiService,
@@ -49,7 +58,7 @@ namespace CairoDesktop
             IAppGrabber appGrabber,
             IThemeService themeService,
             ICommandService commandService,
-            Settings settings)
+            Settings settings, DesktopConfigurationService configurationService = null, ApplicationAliasEditor aliasEditor = null)
         {
             InitializeComponent();
 
@@ -61,6 +70,12 @@ namespace CairoDesktop
             _themeService = themeService;
             _uiService = uiService;
             _settings = settings;
+            _configurationService = configurationService;
+            _aliasEditor = aliasEditor;
+            ApplicationsAliases.Bind(aliasEditor);
+            TabApplications.Visibility = aliasEditor == null ? Visibility.Collapsed : Visibility.Visible;
+            configurationStatus.DataContext = configurationService;
+            configurationStatus.Visibility = configurationService == null ? Visibility.Collapsed : Visibility.Visible;
 
             DataContext = _settings;
 
@@ -80,7 +95,85 @@ namespace CairoDesktop
             checkIfCanHibernate();
 
             _settings.PropertyChanged += Settings_PropertyChanged;
+            if (_settings.Configuration != null)
+            {
+                _settings.Configuration.OwnershipChanged += Configuration_OwnershipChanged;
+                _settings.Configuration.PreferenceEditCompleted += Configuration_PreferenceEditCompleted;
+                UpdateConfigurationOwnership();
+            }
             _commandService = commandService;
+        }
+
+        private void Configuration_OwnershipChanged(object sender, EventArgs e) => UpdateConfigurationOwnership();
+
+        private void Configuration_PreferenceEditCompleted(object sender, PreferenceEditEventArgs e)
+        {
+            if (e.Result.Applied || e.Result.Status == SettingsChangeStatus.Busy) return;
+            _configurationRefreshProperties.UnionWith(e.Properties);
+            if (_configurationRefreshPending) return;
+            _configurationRefreshPending = true;
+            // Finish the initiating control's source update first. Refresh only
+            // presentation bindings; do not replay Settings/native participants.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _configurationRefreshPending = false;
+                var rejectedProperties = new HashSet<string>(_configurationRefreshProperties, StringComparer.Ordinal);
+                _configurationRefreshProperties.Clear();
+                if (!IsLoaded) return;
+                _refreshingConfigurationControls = true;
+                try { RefreshBindings(this, new(), rejectedProperties); loadRadioGroups(rejectedProperties); }
+                finally { _refreshingConfigurationControls = false; }
+            }), DispatcherPriority.DataBind);
+
+            void RefreshBindings(DependencyObject element, HashSet<DependencyObject> visited, HashSet<string> rejectedProperties)
+            {
+                if (!visited.Add(element)) return;
+                var properties = new List<DependencyProperty>();
+                var values = element.GetLocalValueEnumerator();
+                while (values.MoveNext()) properties.Add(values.Current.Property);
+                foreach (var property in properties)
+                {
+                    var binding = BindingOperations.GetBindingExpression(element, property);
+                    var path = binding?.ParentBinding.Path?.Path;
+                    if (ReferenceEquals(binding?.DataItem, _settings) && path != null &&
+                        rejectedProperties.Any(name => path == name || path.StartsWith(name + "[", StringComparison.Ordinal))) binding.UpdateTarget();
+                }
+                // Include unselected tab contents as well as template visuals.
+                foreach (var child in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>())
+                    RefreshBindings(child, visited, rejectedProperties);
+                if (element is Visual)
+                    for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+                        RefreshBindings(VisualTreeHelper.GetChild(element, i), visited, rejectedProperties);
+            }
+        }
+
+        private void UpdateConfigurationOwnership()
+        {
+            var configuration = _settings.Configuration;
+            if (configuration == null) return;
+            SetOwnership(nameof(Settings.MenuBarEdge), radMenuBarEdgeTop, radMenuBarEdgeBottom);
+            SetOwnership(nameof(Settings.EnableMenuBarAutoHide), chkEnableMenuBarAutoHide);
+            SetOwnership(nameof(Settings.TaskbarEdge), radTaskbarPosTop, radTaskbarPosBottom);
+            SetOwnership(nameof(Settings.TaskbarMode), radTaskbarMode0, radTaskbarMode1, radTaskbarMode2);
+            SetOwnership(nameof(Settings.TaskbarIconSize), radTaskbarSize0, radTaskbarSize10, radTaskbarSize1);
+            SetOwnership(nameof(Settings.TaskbarGroupingStyle), radTaskbarGrouping0, radTaskbarGrouping1, radTaskbarGrouping2);
+            SetOwnership(nameof(Settings.ShowTaskbarLabels), chkHideTaskbarLabels);
+            SetOwnership(nameof(Settings.EnableTaskbarThumbnails), chkEnableTaskbarThumbnails);
+
+            void SetOwnership(string property, params Control[] controls)
+            {
+                foreach (var control in controls)
+                {
+                    bool owned = configuration.IsOwned(property);
+                    var source = configuration.GetProvenance(property);
+                    _configurationControls.Update(control, owned, owned ? $"{source.Key} ({source.Line}:{source.Column})" : source.Key);
+                }
+            }
+        }
+
+        private async void ReloadConfiguration_Click(object sender, RoutedEventArgs e)
+        {
+            if (_configurationService != null) await _configurationService.ReloadAsync();
         }
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -103,8 +196,9 @@ namespace CairoDesktop
             }
         }
 
-        private void loadRadioGroups()
+        private void loadRadioGroups(ISet<string> properties = null)
         {
+            if (properties == null || properties.Contains(nameof(Settings.DesktopLabelPosition)))
             switch (_settings.DesktopLabelPosition)
             {
                 case 0:
@@ -119,6 +213,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.DesktopIconSize)))
             switch (_settings.DesktopIconSize)
             {
                 case IconSize.Large:
@@ -133,6 +228,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.MenuBarEdge)))
             switch (_settings.MenuBarEdge)
             {
                 case AppBarEdge.Top:
@@ -147,6 +243,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.ProgramsMenuLayout)))
             switch (_settings.ProgramsMenuLayout)
             {
                 case 0:
@@ -161,6 +258,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarMode)))
             switch (_settings.TaskbarMode)
             {
                 case 0:
@@ -182,6 +280,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarEdge)))
             switch (_settings.TaskbarEdge)
             {
                 case AppBarEdge.Bottom:
@@ -196,6 +295,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarIconSize)))
             switch (_settings.TaskbarIconSize)
             {
                 case IconSize.Large:
@@ -217,6 +317,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarMiddleClick)))
             switch (_settings.TaskbarMiddleClick)
             {
                 case 0:
@@ -231,6 +332,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarGroupingStyle)))
             switch (_settings.TaskbarGroupingStyle)
             {
                 case 0:
@@ -252,6 +354,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.TaskbarMultiMonMode)))
             switch (_settings.TaskbarMultiMonMode)
             {
                 case 0:
@@ -273,6 +376,7 @@ namespace CairoDesktop
                     break;
             }
 
+            if (properties == null || properties.Contains(nameof(Settings.SysTrayAlwaysExpanded)))
             switch (_settings.SysTrayAlwaysExpanded)
             {
                 case false:
@@ -643,6 +747,13 @@ namespace CairoDesktop
         /// <param name="e">Arguments for the event.</param>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            _aliasEditor?.Dispose();
+            if (_settings.Configuration != null)
+            {
+                _settings.Configuration.OwnershipChanged -= Configuration_OwnershipChanged;
+                _settings.Configuration.PreferenceEditCompleted -= Configuration_PreferenceEditCompleted;
+            }
+            _settings.PropertyChanged -= Settings_PropertyChanged;
             saveChanges();
             _uiService.SettingsUi = null;
         }
@@ -828,6 +939,7 @@ namespace CairoDesktop
 
         private void cboCairoMenuHotKey_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_refreshingConfigurationControls) return;
             if (cboCairoMenuHotKeyMod1.SelectedValue == null || cboCairoMenuHotKeyMod2.SelectedValue == null || cboCairoMenuHotKeyKey.SelectedValue == null)
             {
                 return;
@@ -843,6 +955,7 @@ namespace CairoDesktop
 
         private void cboDesktopOverlayHotKey_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_refreshingConfigurationControls) return;
             if (cboDesktopOverlayHotKeyMod1.SelectedValue == null || cboDesktopOverlayHotKeyMod2.SelectedValue == null || cboDesktopOverlayHotKeyKey.SelectedValue == null)
             {
                 return;

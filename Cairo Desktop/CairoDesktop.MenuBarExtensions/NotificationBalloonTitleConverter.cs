@@ -13,17 +13,17 @@ namespace CairoDesktop.MenuBarExtensions
 
             if (value is NotificationBalloon balloon)
             {
-                if (balloon.Info != string.Empty)
+                if (!string.IsNullOrEmpty(balloon.Info))
                 {
                     title = balloon.Info;
                 }
-                else if (balloon.Title != string.Empty)
+                else if (!string.IsNullOrEmpty(balloon.Title))
                 {
                     title = balloon.Title;
                 }
                 else
                 {
-                    title = balloon.NotifyIcon.Title;
+                    title = CairoDesktop.Common.Localization.DisplayString.sSettings_Taskbar_GroupByApplication;
                 }
             }
 

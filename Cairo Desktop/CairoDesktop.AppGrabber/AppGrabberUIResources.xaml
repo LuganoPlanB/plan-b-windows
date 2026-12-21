@@ -335,7 +335,7 @@
                                 </Style>
                             </Border.Style>
                         </Border>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Path=Name}"
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding AccessibleName}"
                             Margin="4,0,0,0"
                             FontFamily="Corbel"
                             FontSize="14"
@@ -385,12 +385,12 @@
                                 </Style>
                             </Border.Style>
                         </Border>
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding Path=Name}"
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding DisplayName}"
                             Margin="4,0,0,0"
                             FontFamily="Corbel"
                             FontSize="14"
                             TextTrimming="CharacterEllipsis" />
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Path=PathDirectory}"
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding SecondaryText}"
                             Margin="10,0,0,0"
                             FontFamily="Corbel"
                             FontSize="10"
@@ -403,6 +403,8 @@
     </Style>
     <Style x:Key="ApplicationInfoListItemStyle"
         TargetType="ListViewItem">
+        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        <Setter Property="ToolTip" Value="{Binding AccessibleName}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ListViewItem}">
@@ -491,7 +493,7 @@
                                         ToolTip="{Binding Path=(l10n:DisplayString.sInterface_MoveUp)}">5</Button>
                                 <TextBox DockPanel.Dock="Left"
                                     Visibility="Collapsed"
-                                    Text="{Binding Path=Name}"
+                                    Text="{Binding Path=Name, Mode=OneWay}"
                                     Style="{StaticResource CategoryEditStyle}"
                                     LostFocus="Category_Label_Edit_End"
                                     KeyUp="TextBox_KeyUp" />

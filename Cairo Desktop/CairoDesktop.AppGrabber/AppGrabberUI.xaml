@@ -116,7 +116,7 @@
                     <RowDefinition Height="32" />
                     <RowDefinition Height="40" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="32" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="30" />
                     <RowDefinition Height="32" />
                 </Grid.RowDefinitions>
@@ -173,6 +173,9 @@
                         Style="{StaticResource CategoryDisplayStyle}" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Hidden" Visibility="Hidden" />
                     </ScrollViewer>
                 </Border>
+                <TextBlock x:Name="txtSaveError" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3"
+                           TextWrapping="Wrap" Foreground="DarkRed" Margin="4" Visibility="Collapsed"
+                           AutomationProperties.AutomationId="catalog-save-error" />
                 <StackPanel HorizontalAlignment="Right"
                 Grid.Row="4"
                 Grid.Column="1">

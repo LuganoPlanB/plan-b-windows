@@ -95,6 +95,14 @@ This keeps the current layout, settings and stacks. Close all versions first.
    the app before checking XML or repairing shortcut targets. To undo, move
    the new menu and any new backups aside and restore the files from step 2.
 
+Programs edits report unsuccessful saves and keep the previous valid menu visible.
+App Grabber keeps its draft open after a save refusal so it can be retried or
+cancelled. A menu changed by another editor or process is preserved: close the
+editor, restart Plan-B Windows, then reopen the editor before retrying. Check disk
+space and profile access for other failures. If recovery is required, close the
+app and restore a valid retained menu backup using the procedure above. Error
+messages do not include shortcut targets or profile paths.
+
 ## Settings recovery
 
 Startup reads `settings.json` first, then `settings.json.bak` if the primary

@@ -8,6 +8,173 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`TaskWidgetTests` covers the task widget registry, explicit host eligibility,
+per-monitor instances, stable remounts, popup binding retention, separate running
+and popup sources, context revocation and per-window geometry ownership. Partial
+overlap during replacement must still report the queried window; removing an old
+presentation transfers ownership without losing another member's rectangle.
+The context, runtime and geometry registry retain the 80% line floor. Include
+`BarBehaviorTests`, task input/session, task group, safe name binding and preview
+session tests with the existing widget regressions.
+
+The guarded `-TaskWidgets` hosted mode uses a real native Taskbar/AppBar owner
+with an explicitly synthetic inventory and counted catalog/system actions. It
+exercises grouping, native caption switching, minimized bounds, distinct filtered
+and unfiltered sources, actual drag handlers, deferred popup reloads, twelve live
+reloads, popup detach/remount and native owner recreation. Counts include both
+geometry leases and native GetButtonRect subscriptions. Simulation covers screen
+modes/orphan policy; physical monitor transitions remain outside this fixture.
+Retain `TaskWidgets-after-cold-{1366x768,1920x1080}.json`,
+`task-widgets-{Low,High}.{png,uia.json}`, corresponding `-popup.png` crops and
+`-closed.uia.json` records, and the same files for `task-widgets-reloaded-{Low,High}`.
+The bar is captured with the popup's native window hidden; native keyboard input
+then opens the popup for its separate capture and scoped focus assertion. Both
+states retain privacy-checked UIA. Physical ownership and obstruction rejection
+are checked for each crop before and after native owner recreation. Low/Create and High/Verify
+use the unchanged approved PR, source-tree, fresh guest and display guards.
+
+`NavigationWidgetTests` covers per-surface context revocation, shared catalog data,
+independent WPF parents, default root order, retained disabled state, parent
+rejection and stacks filling the remaining bar area under constrained width.
+Run with `MenuRendererTests`, `MenuBarWidgetTests` and `WidgetHostTests` on Windows
+AMD64. `NavigationContext.cs` retains the 80% line floor. Navigation views consume
+catalog, commands, settings, popup geometry and opening operations through that
+context; they do not depend on a concrete native bar window.
+
+Use the guarded `HostedDesktop.ps1 -NavigationWidgets` candidate mode with the
+same explicit review, source-tree and fresh hosted guest arguments described
+below. Low/Create and High/Verify retain all existing guards and display checks.
+The production menu renderer and widget host run on two synthetic presentations
+sharing one synthetic catalog. The fixture checks independent parents, source
+visibility, constrained width, keyboard focus, UIA privacy positive controls and
+closing one presentation while the other popup remains usable. It retains
+the shipped localized headings: en_US has no declared Programs/Places mnemonic.
+Keyboard checks focus the real Programs root, send native Enter, wait for the
+loaded popup and native input readiness, then send Tab inside the search control.
+Bounded failures retain the exact check, root flags, safe focus role, header
+access-key codes and native readiness reason; they contain no app or window text.
+The fixture retains
+`NavigationWidgets-after-cold-{1366x768,1920x1080}.json`,
+`navigation-widgets-{Low,High}.{png,uia.json}` and
+`navigation-widgets-secondary-{Low,High}.{png,uia.json}` plus corresponding
+`navigation-widgets-{Low,High}-popup.png` and secondary popup crops. Inspect both scales for
+order, focus, localized text, disabled Places and clipping. These synthetic
+presentations do not establish physical multi-monitor or docking behavior.
+
+`WidgetHostTests` exercises production widget descriptors and the session-wide
+host policy with fake bar adapters. Cases cover control-free preflight, typed
+settings/defaults, duplicate IDs, required services, location and singleton
+conflicts, independent per-monitor views, idempotent mount/update/teardown,
+reparent rejection, failed factories, partial attachment, cleanup failures and
+owning-thread enforcement. The three contract/policy files are registered at the
+80% line threshold. Run `FullyQualifiedName~WidgetHostTests` with the focused
+Windows x64 TRX and coverage arguments below. A portable linked-source probe
+does not establish WPF parent handling, native ownership, Windows test execution
+or coverage. Built-in adapters and their visual/Explorer scenarios are separate
+integration gates.
+
+`MenuBarWidgetTests` adds pumped-STA coverage for the production WPF adapter:
+clock-only enablement, retained controls, registration-order compatibility slots,
+column reordering without reparenting, per-monitor views, factory isolation,
+descriptor collisions, parent rejection and repeated shell extension start/stop.
+Same-ID extension replacement must retire all old presentations and release the
+old registration before the replacement can create controls.
+Include it with `WidgetHostTests`, `MenuRendererTests`, `BarBehaviorTests`,
+`TrayOwnerNameTests` and the existing configuration/settings focused filters.
+
+Run the guarded candidate component with `-MenuExtrasHost`, `-ComponentHost`,
+`-AfterBin`, `-ReviewedSourceTree` and the same explicit approved draft PR,
+branch and pinned-head arguments as `-MenuComposition`. Use fresh hosted Windows
+AMD64 Low/Create and High/Verify jobs. This mode retains the source, output,
+display, cold-only, exclusive-selection and marker guards. It is never run on
+an operator desktop. The fixture hosts real built-in extensions through the
+production WPF widget service, controlled bar hosts, synthetic icon inventories
+and owned native notification icons. Two presentation identities test monitor
+unload; this is not physical multi-monitor or docking evidence. Existing OS/shell
+eligibility still controls volume/action center and search provider availability.
+The shared native owner starts before either presentation is constructed. Both
+presentations bind fixed owned synthetic collections; live notification input is
+detached from these test surfaces. Assertions require exactly the synthetic tray
+rows on each capture. Promotion cleanup is exercised through the production
+promotion method with a synthetic icon. The calendar command is exercised with
+only the primary clock mounted to avoid competing WPF popups.
+
+Retain `MenuExtrasHost-after-cold-{1366x768,1920x1080}.json`,
+`menu-extras-host-{Low,High}.{png,uia.json}` and
+`menu-extras-host-restarted-{Low,High}.{png,uia.json}` under the component output.
+Assertions cover retained views on clock toggle/reorder, failing compatibility
+factories, repeated start/stop, actual clock timer release, UIA canary detection,
+safe tray names, keyboard focus, disabled controls and localized headings.
+The guest restarts only verified current-session Explorer, observes TaskbarCreated,
+re-registers owned icons and verifies the same shared notification service.
+Taskbar observation selects the unique `Shell_TrayWnd` owned by the verified
+current-session Explorer desktop; a hidden ManagedShell notification owner with
+the same class is never shown or accepted as Explorer. The capture receipt records
+numeric first-match/native-owner/Explorer topology and the exact physical capture
+check and metrics on failure. Capture waits boundedly for genuine Explorer and the
+synthetic window to be unoccluded, then runs the unchanged physical crop checks.
+The synthetic native icon handles startup and restart broadcasts as separate
+generations and proves registration with native modify calls. Cleanup deletes the
+owned icon and releases its HWND before WPF shutdown on success and failure.
+Inspect both scales for clipping, ordering, focus, context-menu compatibility and
+recovery. Portable tests and guard fixtures do not establish this native/visual
+gate. Full `./build.ps1 -Target Verify` with both suites/analyzers and the unchanged
+80% per-file threshold remains required for L13 acceptance.
+
+`MenuConfigurationTests` exercises the shared menu grammar, immutable compatibility
+tree, typed late binding, localization, unavailable versus absent commands,
+production configurable-action exposure and confirmation, catalog/root admission,
+nested/repeated references, extension placement, separator normalization and graph
+bounds. Include it with `BarBehaviorTests`, `ConfigurableActionTests`,
+`CommandServiceTests`, `DesktopTomlReaderTests` and
+`DesktopConfigurationCompilerTests` in focused Windows AMD64 runs. The compiler,
+binding and tree files retain the 80% executed-line floor.
+
+`MenuSourceConfigurationTests`, `MenuSourcesTests` and `MenuFolderSourceTests`
+add explicit source choices, shared consent/clear epochs, imported-catalog byte
+preservation, original action identity, safe metadata/alias refresh, duplicate
+caption ordinals, bounded readers, cancellation and closed-result revocation.
+Native folder cases use only owned synthetic Windows temporary directories. They
+cover all-entry budgets (including files), empty/mixed directories, junction
+cycles, redirected ancestors, identity replacement and an explicit dispatcher
+browser callback. No installed application or real user folder is opened.
+`DesktopActionTargetsTests` additionally verifies that menu inventory references
+are the original admitted window tokens and are revoked by identity replacement.
+The same focused app/store Windows commands and 80% executed-line threshold apply
+to the extracted source policies, adapters and lifetimes.
+
+`MenuRendererTests`, `MenuConfigurationTransactionTests` and
+`MenuStartupConfigurationTests` cover live subscriptions, repeated commands,
+rollback, late startup admission, safe literal captions, scoped invalidation,
+popup dismissal before Click, rapid reopen, active asynchronous selections and
+window disposal. The dispatcher cases run on a real pumped STA. Native reader
+tests demonstrate that the former attributes-only lease permits a rename, then
+prove production configuration pins prevent both leaf and ancestor replacement.
+Editor cases additionally prove successful create/replace/export, leaf and
+ancestor rename denial, refusal of a real reparse mutation with an unpinned
+positive control, guard cleanup after cancellation/conflict, and sharing retries
+that recheck revisions. Preexisting unowned temporary files stay unchanged.
+
+The guarded hosted scenario uses `HostedDesktop.ps1 -MenuComposition` with the
+same reviewed source/tree, candidate binaries, `-ComponentHost` and paired
+Low `-Phase Create` and High `-Phase Verify` invocation as `-SettingsLiveReload`. It emits
+`MenuComposition-after-cold-{1366x768,1920x1080}.json` and
+`menu-composition-{Low,High}.{png,uia.json}`. Additional `menu-default`,
+`menu-programs` and `menu-places` pairs retain compatibility evidence. Inspect all
+four popup crops and real UIA at both scales. The scenario uses production bars,
+registry, coordinator, WPF menus and native local folder pins. Installed-app and
+system dispatch, catalog discovery and drag payloads are controlled synthetic
+inputs. Actual keyboard/mouse activation requires owned foreground and an
+unobstructed popup; drag/drop uses the original application object through real
+production routed handlers. Checks cover an open nested submenu during reload,
+retired controls, bar recreation, canary negative controls and unchanged profiles.
+Reload assertions wait for structural menu/settings/aliases convergence and the
+current queued diagnostic, since a single reload task can be superseded. Open
+submenu tests first observe the coordinator's actual pending state. Failures
+retain only bounded diagnostic codes/locations, counts, digests and state flags.
+Local guard fixtures perform no desktop system calls; Linux syntax/linked-source
+probes do not establish native WPF or screenshot success.
+
 Give each production change a named regression test. Cover failure cases too.
 For example, profile import tests should check which menu the importer picks,
 what it saves as a backup and whether a second import preserves local edits.
@@ -114,7 +281,7 @@ The parent verification still runs `./build.ps1 -Target Verify`.
 ## Hosted component reproduction
 
 The [regular build](CI.md) runs `.github/scripts/Test-HostedDesktop.ps1` with simulated job and
-desktop observations. Its 68 cases make no desktop system calls. Real component
+desktop observations. Its 74 cases make no desktop system calls. Real component
 checks require a separately reviewed, same-repository draft job on `windows-2022`.
 The helper requires the AMD64 process and runner architecture, the exact approved
 PR and branch pair, a pinned reviewed checkout and explicit system-test consent.
@@ -209,6 +376,198 @@ and reload results against the paired reference. Early failures report bounded
 stage and exception information without account fields or raw desktop contents.
 Never upload fixture directories, event payloads, environment dumps or raw logs.
 
+## Task name surfaces
+
+The guarded component host also accepts `-TaskbarNames` through
+`scripts/HostedDesktop.ps1`. This mode requires candidate binaries, a compiled
+component host and `-ReviewedSourceTree <reviewed-delivery-tree>`, in addition to
+the existing explicit hosted Windows AMD64, draft PR, repository, branch and
+pinned head checks. It rejects reference binaries and other scenario modes.
+The host verifies a clean checkout and its Git tree after excluding only the
+separate verification workflow `.github/workflows/taskbar-names-verify.yml`.
+Keep that PR-specific workflow outside the delivery change and review its
+independent source-tree pin before running it.
+
+Use separate fresh Low/Create and High/Verify jobs with the existing marker,
+effective display/text measurement and restoration checks. This scenario uses
+the production task list, buttons, grouped navigation and thumbnail captions
+with synthetic windows and aliases. The real asynchronous Windows metadata
+service runs behind a controlled UI-publication barrier. A deliberately unsafe
+binding must first be detected by both the WPF and real UI Automation probes;
+its diagnostic retains only the canary kinds. Candidate checks cover grouping,
+labels off, category transitions, duplicate applications, title churn, identity
+refresh, monitor/orphan simulation, closure, rebinding, keyboard focus, disabled
+actions, theme changes and native selection of the intended synthetic HWND.
+
+Only contained, unobstructed synthetic task surfaces are captured as
+`taskbar-names-Low.png` and `taskbar-names-High.png`, with corresponding `.uia.json`
+files and per-scenario assertions. This mode does not produce the older full
+Explorer desktop capture. Review both crops for clipping, order, localized
+labels, keyboard focus and usable navigation. The same guarded scenario also
+produces `task-preview-privacy-{Low,High}.png` and UIA. Its preview phase forwards
+counted calls to the production native adapter for an enabled-thumbnail and Peek
+positive control, then asserts zero acquisition, refresh and Peek-enable calls
+while globally or individually suppressed. Cleanup calls are recorded separately.
+It checks disable during a real hover delay and while open, fresh re-enable,
+identity replacement with the same label, group size six to five and back,
+public handle retargeting, queued selection and caption-only keyboard selection.
+Controlled native status failures wrap the real adapter to exercise registration,
+refresh and uncertain cleanup. Uncertain removal tears down the popup HWND and
+keeps subsequent navigation in captions until the setting is explicitly enabled
+again. The test captures only suppressed navigation; it never claims pixel
+redaction from a safe caption. No appbar, shell task enumeration, updater,
+installation or production profile is started by this host.
+
+`Settings.EnableTaskbarThumbnails` controls images and Peek before native work.
+Disabling it synchronously revokes registrations, ends active Peek and cancels
+pending hover requests. Group navigation remains available through safe captions,
+including Enter/Space and Escape. Enabled previews display live content and can
+contain private pixels even when their labels are safe. `TaskDisplayNames.Previews`
+provides a reference-keyed `SetSuppressed(window, bool)` seam for later per-app
+rules; callers must use the current window lifetime, never its displayed label.
+Validated identity revisions invalidate imagery independently of label changes.
+Unknown identity, missing composition and groups larger than five use captions.
+
+## Task and shortcut interactions
+
+Use the same guarded candidate host procedure with `-TaskInteractions`,
+`-ReviewedSourceTree`, `-AfterBin` and the explicit approved PR, head and branch
+arguments. This mode requires cold components and refuses reference binaries or
+another scenario. Run Low/Create then High/Verify on separate fresh hosted AMD64
+Windows guests. The existing display, text, marker, source pin, output and cleanup
+guards apply. Do not execute this visible fixture on an operator desktop.
+
+Build the candidate with `./build.ps1 -Target Build -Profile x64`, then build the
+component host with the `CairoComponentBin` argument in the component procedure.
+Invoke the existing `scripts/HostedDesktop.ps1` command there with
+`-TaskInteractions -ReviewedSourceTree <reviewed-delivery-tree>` and candidate
+`-ComponentHost` and `-AfterBin` only. Keep the independently reviewed verification
+workflow `.github/workflows/taskbar-names-verify.yml` outside the delivery tree.
+
+Under `components/cold-after-TaskInteractions/`, retain
+`TaskInteractions-after-cold-<resolution>.json`, `task-interactions-{Low,High}.png`
+and matching `.uia.json`. The receipt lists assertion IDs, per-action counts,
+profile byte preservation and a bounded failed-check ID. Inspect both captures
+for visible controls, clipping, localized headings, focus and disabled shortcuts.
+
+The fixture uses real handlers, native owned synthetic HWNDs, real dispatcher
+timers and real UI Automation providers. It checks group navigation and caption
+focus, single versus group close, launch target references, cancel, unmatched
+releases, rebind, delayed hover and drag, failed dispatch recovery, unloaded work
+and queued UIA cancellation. Final launch/close/pin callbacks are replaced with
+counted collaborators. An isolated catalog proxy blocks all modal or mutating
+calls. This proves adapter decisions without claiming native launch or close
+coverage. Deliberate WPF/UIA canaries must first be detected, then removed before
+the safe final capture. No appbar, shell inventory, updater or profile is started.
+
+Focused deterministic coverage includes `TaskInputPolicyTests`,
+`TaskInputSessionTests`, `BarBehaviorTests`, `TaskNameBindingTests`,
+`TaskPreviewSessionTests`, `TaskGroupStateTests`, `CatalogApplicationNamesTests`
+and `ConfigurableActionTests`. Use the same locked restore, x64 net10.0-windows,
+TRX and coverage arguments as the focused procedure, selecting these classes.
+The full `./build.ps1 -Target Verify` remains required for L7 acceptance.
+
+## Programs menu save recovery
+
+Use the guarded component procedure above with `-ProgramsRecovery`, a candidate
+`-ComponentHost`, `-AfterBin` and an independently reviewed `-ReviewedSourceTree`.
+Supply the same explicit hosted Windows AMD64, draft PR, pinned head and approved
+branch arguments. This mode refuses reference binaries and other scenario modes.
+Use fresh Low/Create and High/Verify jobs in the same run. The source check excludes
+only the separate verification workflow `.github/workflows/taskbar-names-verify.yml`.
+Never run this visible host on an operator desktop.
+
+The host imports a synthetic upstream menu through the production importer and
+opens the actual Programs menu and App Grabber editor. It checks cancel, a native
+sharing refusal during atomic replacement, rollback, one outcome notification,
+retry and a newly constructed catalog reading the saved file. It supplies a
+synthetic discovery list and disables unrelated system actions. It starts no
+appbar, shell inventory, updater or installed application. A catalog restart is
+checked; reboot and interactive sign-in are outside this scenario.
+
+Under `components/cold-after-ProgramsRecovery/`, retain
+`ProgramsRecovery-after-cold-<resolution>.json`,
+`programs-save-recovery-{Low,High}.png` and corresponding `.uia.json` files.
+The additional `programs-save-restarted-{Low,High}` PNG/UIA pair shows the reloaded
+menu. Inspect both scales for wrapped errors, localized headings, focus, disabled
+actions, navigation and restored entries. Captures contain only the unobstructed
+synthetic component crop. Assertion IDs and bounded failures remain in metadata.
+
+## Launcher application names
+
+The guarded component procedure accepts `-LauncherNames` with the same candidate
+host, binary directory and independently reviewed source tree as Programs recovery.
+It requires fresh Low/Create and High/Verify jobs and preserves every hosted,
+AMD64, draft PR, source pin and display guard. Run no visible host on an operator
+desktop. Unknown shortcuts use a neutral application label; direct folders and
+explicit script commands retain their authored labels. The projection never probes
+folder shortcuts, resolves launch actions or writes aliases into the menu XML.
+
+Under `components/cold-after-LauncherNames/`, retain
+`LauncherNames-after-cold-<resolution>.json`, `launcher-names-{Low,High}.png`
+and matching `.uia.json`. The additional `launcher-grabber-{Low,High}` PNG/UIA
+pair shows the real App Grabber. Inspect concise names, neutral duplicate profile
+ordinals, localized headings, focus, clipping and disabled pins at both scales.
+The `launcher-search-{Low,High}` PNG/UIA pair retains the production search rows.
+UIA assertions require visible Firefox, packaged app and folder MenuItems in the
+categorized view and both distinct actions in search before and after alias reload.
+The same search control must also expose an empty result, a new synthetic Chrome
+model, restored original profiles, and an exact ordinal query after alias refresh.
+Retain `launcher-search-{empty,repopulated,ordinal,mixed}-{Low,High}.uia.json` as scoped
+UIA probes. Every probe requires the actual production List and exactly its current
+realized MenuItem peers, with visible positive rows for nonempty results; the host
+never invalidates the peer cache. Dispatch comes
+from those actual rows. An ambiguous command target ending in another executable
+must remain a visible neutral application entry with its original action intact.
+App Grabber captures crop its opaque content border, excluding transparent margins.
+The host proves the WPF and UIA canary probes fail on a deliberate unsafe label,
+then checks Programs, Quick Launch, search, alias changes, App Grabber and unchanged
+primary/backup byte hashes after browsing and reload. Two real synthetic shortcuts
+retain their original arguments, custom icon locations and complete byte hashes.
+Production Programs click
+handlers dispatch each original action reference to a controlled launch collaborator;
+this scenario does not execute installed applications or claim native launch coverage.
+
+## Tray and Settings application names
+
+Use the same guarded candidate host procedure with `-TraySettingsNames`,
+`-ReviewedSourceTree`, `-AfterBin` and the explicit approved PR/branch arguments.
+Run Low/Create then High/Verify on fresh hosted Windows AMD64 guests. This mode
+retains the source-tree pin, review, exclusive scenario and display guards. Never
+run the visible host or Explorer restart on an operator desktop.
+
+The host displays real pinned, unpinned and promoted tray controls and actual
+Settings rows. Real owned hidden HWNDs supply exact synthetic identities to L2.
+It requires successful native Shell_NotifyIcon registration, a verified current-session
+Explorer replacement, observed TaskbarCreated broadcasts, native re-registration
+and successful deletion before the owned HWNDs or dispatcher are disposed. After
+restart it reconstructs synthetic NotifyIcon collections; it does not start the
+ManagedShell tray-ingestion service. See the [surface matrix](application-label-surfaces.md)
+for the content exceptions and this verification boundary.
+
+Under `components/cold-after-TraySettingsNames/`, retain
+`TraySettingsNames-after-cold-<resolution>.json` and these PNG/UIA pairs:
+
+- `tray-settings-names-{Low,High}`: collapsed/pinned/promoted and expanded tray.
+- `tray-settings-rows-{Low,High}`: actual Settings icon rows and keyboard focus.
+- `tray-settings-names-restarted-{Low,High}` and
+  `tray-settings-rows-restarted-{Low,High}`: recreated rows after Explorer restart.
+
+Assertions require visible named peers in every scoped list, including missing
+owners with a neutral label. They cover malicious status/path values, silent
+same-object HWND replacement, unload, a deliberately unsafe WPF/UIA control,
+disabled state, keyboard focus/traversal and profile absence. Inspect both scales
+for clipping, usable focus and restored icons. Deterministic TrayOwnerName tests
+separately gate delayed stale publication, same-handle refresh, shutdown and rejected
+dispatch. Launcher tests and the `-LauncherNames` pair remain required for the
+whole L5 candidate because the packaged application metadata adapter changed.
+Readiness requires each realized row to refer to its exact current NotifyIcon
+object and expected name. A separate hidden collection-reset probe reuses the
+same Settings window and retains `tray-settings-reset-probe-{Low,High}.uia.json`.
+The real UIA client must observe exactly the current visible peers in both Settings
+lists; the host never invalidates production peers itself. Failure metadata records
+allowlisted row names, current-object membership, visibility and UIA counts.
+
 ## Build and coverage failure contracts
 
 Run these checks locally and in CI to confirm that broken inputs fail the build.
@@ -289,6 +648,132 @@ areas and no strays. That procedure requires a reviewed extension for that
 fixture; do not install virtual display devices or claim simulated transitions.
 RDP support and testing remain deferred. A `passed-with-unavailable-scenarios`
 receipt covers only its listed live DPI and Explorer scenarios.
+
+## Settings live reload
+
+Run the guarded component procedure with `-SettingsLiveReload`, candidate
+`-ComponentHost`, `-AfterBin`, `-ReviewedSourceTree` and the explicit approved
+draft PR, branch and pinned head arguments. Use fresh hosted Windows AMD64
+Low/Create and High/Verify jobs. This mode retains TaskInteractions' source pin,
+exclusive selection, output, display and marker guards. Never run it on an
+operator desktop.
+
+The host runs production MenuBar/Taskbar window services, native appbar manager,
+Settings controls and configuration coordinator. Catalog data and task inventory
+are synthetic; task/tray ingestion, extensions, updater and system commands stay
+disabled. Both profile directories must be absent before the fixture creates its
+owned synthetic files. It checks all supported desktop keys, actual open-popup
+deferral, latest-generation selection, failing-listener rollback, queued DPI/work
+area notifications, native registrations/bounds, unchanged process/controls/focus
+and exact profile/file bytes. It closes owned bars, restores Explorer/work areas
+and requires zero native registrations before capturing the Settings crop.
+The real menu shortcut combo selects an occupied synthetic chord, verifies that
+the rejected choice refreshes to the retained registration, then successfully
+selects another chord through the same control. Preference errors must survive
+an unrelated no-op reload, coexist with an invalid file, and recover independently
+from that file. No synthetic preference rejection writes the owned profile.
+
+Retain `components/cold-after-SettingsLiveReload/SettingsLiveReload-after-cold-<resolution>.json`,
+`settings-live-reload-{Low,High}.png` and matching `.uia.json`. Inspect source
+ownership, disabled controls, located non-modal errors, keyboard focus, recovery
+action and clipping at both scales. The receipt records bar bounds and actual
+registration counts before cleanup; the capture contains Settings only.
+
+Receipts also retain numeric `nativeStates` for startup, the pre-fault state after
+auto-hide/layout/reservations settle, immediate compensation, settled compensation,
+read-lock release and cleanup. Each snapshot contains work area, bar modes/edges,
+rectangles/handles and normal, auto-hide and overlap registration membership.
+Rollback requires exact stable equality with the measured known-good area.
+The synthetic TOML is held exclusively during compensation observation to prevent
+periodic reapplication from masking failure, then coherence is asserted again
+after release. Fault attempts are counted. Separate prelistener faults cover an
+initially auto-hidden menu and an overlapping taskbar using actual native calls;
+all memberships and visible-generation counts are asserted independently.
+
+Focused deterministic coverage adds `SettingsTransitionTests` to the L10.1
+settings/reader/watcher filters. The full `./build.ps1 -Target Verify` remains
+required, along with hosted guard fixtures. Historical component comparisons use
+the shared synthetic bootstrap, selecting current SettingsStartup publication or
+the reviewed historical singleton fields without loading a real profile.
+
+## Application alias refresh
+
+Use the guarded candidate component procedure with `-AliasRefresh`, candidate
+`-ComponentHost`, `-AfterBin`, `-ReviewedSourceTree` and the explicit approved
+draft PR, branch and head arguments. Run Low/Create then High/Verify on fresh
+hosted Windows AMD64 guests. All existing guest, source pin, output, display and
+exclusive-scenario guards apply. Do not run this visible fixture on an operator
+desktop. No task/tray inventory ingestion, appbars or installed app execution starts.
+
+The host uses owned hidden HWNDs, real identity lookup, configuration watcher and
+coordinator, taskbar/list controls, Programs, Quick Launch, tray and Settings rows.
+It detects deliberate WPF/UIA canaries first, checks exact equal-profile selection
+and dispatch, active search, adding/replacing/removing aliases, invalid-file byte
+preservation, unchanged catalog bytes and lower-layer restoration. Pure regressions
+separately hold delayed metadata and identity revalidation at deterministic barriers.
+Retain `components/cold-after-AliasRefresh/AliasRefresh-after-cold-<resolution>.json`
+and `alias-refresh-{Low,High}` plus `alias-refresh-settings-{Low,High}` PNG/UIA pairs.
+Inspect clipping, keyboard focus, disabled controls and localized category text.
+The Settings capture requires the actual pinned row and Pinned Icons heading
+inside the real ScrollViewer viewport after layout. The same open window replaces
+and restores its alias while retaining the realized row and keyboard focus.
+Tooltip, help text and scoped UIA names must follow both changes. Retain the
+additional `alias-refresh-settings-{before,replaced,restored}-{Low,High}.uia.json`
+probes and the receipt's viewport bounds with the final visible capture.
+Focused `AliasConfigurationTests` run with existing naming, catalog, task/tray,
+reader/compiler, startup, settings transition and watcher regressions. The full
+`./build.ps1 -Target Verify` remains required.
+
+`ApplicationDiscoveryTests` and `ApplicationDiscoveryServiceTests` cover the pure
+suggestion compiler and production discovery orchestration with synthetic sources.
+They exercise package/catalog/window deduplication, cross-source known aliases,
+shared hosts and basenames, localized metadata, missing and inaccessible images,
+source failure, bounds and cancellation. The catalog integration opens synthetic
+XML and verifies original catalog, backup and manual configuration bytes after
+repeated discovery. It does not scan directories, enumerate real user profiles or
+start installed apps. The discovery compiler, service and shared stateless target
+grammar retain the 80% coverage floor. Native metadata lookup already has separate
+controlled Windows regressions.
+
+## Application alias editor
+
+The alias editor adds `ApplicationAliasEditorTests` to the application filter and
+`AliasDocumentEditorTests` plus `AliasEditorStoreTests` to the store filter. They
+cover confirmation invalidation, selection, shipped/manual sources, ambiguous
+scope, undo/reset, revision conflicts before and after reload, exact-byte no-op,
+BOM/CRLF and inline comments, atomic backup, read-only and redirected paths,
+malformed protected files, export collisions and temporary-file ownership.
+All three extracted logic files retain the 80% executed-line floor.
+
+Run the guarded candidate component with `-AliasEditor` through the same reviewed
+PR and source procedure as `-AliasRefresh`. Use Low/Create and High/Verify on
+fresh hosted Windows AMD64 guests. The scenario opens the real Settings panel
+with an owned synthetic imported menu and copied test images. Only its explicit
+catalog snapshot is supplied. No live task inventory or installed packages are
+enumerated and no catalog entry is executed. It checks actual row bindings,
+selection, preview, confirmation, undo, no-op accept, conflicting manual save,
+read-only refusal, reset to the shipped source and separate protected export.
+The main capture requires visible disambiguated rows, source text, safe UIA and
+real keyboard focus inside the actual scrolling viewport.
+
+Retain `components/cold-after-AliasEditor/AliasEditor-after-cold-<resolution>.json`
+and `application-alias-editor-{Low,High}` PNG/UIA pairs. The component then exits
+its WPF application and launches a fresh guarded component process against only
+the same owned synthetic profile. That process reloads the confirmed alias using
+the production coordinator and reopens Settings. It preserves imported settings,
+menu and import backups byte-for-byte. Retain the additional receipt
+`components/cold-after-AliasEditor/restart/AliasEditor-after-cold-<resolution>.json`
+and `application-alias-editor-restarted-{Low,High}` PNG/UIA pairs in that restart
+directory. This verifies a real process restart of the hosted Settings and
+configuration components. It does not replace full sign-in or installer gates.
+An independent profile is never imported. It first adopts a confirmed name
+through the production editor and verifies the exact revision and current source
+again in the restarted process. Both profiles retain their own aliases. The
+imported profile also retains an unselected localized manual name. The capture
+checks that name, visible actions and real backward/forward keyboard traversal
+between the row selection and proposed-name editor.
+Rerun `-AliasRefresh` on the same candidate to verify existing Settings surfaces.
+The full `./build.ps1 -Target Verify` remains required after all alias checkpoints.
 
 ## Historical measured baseline
 

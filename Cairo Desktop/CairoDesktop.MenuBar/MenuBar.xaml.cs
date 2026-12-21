@@ -24,18 +24,42 @@ namespace CairoDesktop.MenuBar
 {
     public partial class MenuBar : CairoAppBarWindow, IMenuBar
     {
+        public override bool IsConfigurationMenuBar => true;
         internal readonly IAppGrabber _appGrabber;
         private readonly IApplicationUpdateService _applicationUpdateService;
         private readonly ISettingsUIService _settingsUiService;
         internal readonly ICommandService _commandService;
         internal readonly IHost _host;
         private readonly Settings _settings;
+        private readonly ShellManager _menuShell;
         private readonly AppBarEventService _appBarEventService;
-        private readonly Dictionary<UserControlMenuBarExtension, UserControl> _loadedMenuExtras = new Dictionary<UserControlMenuBarExtension, UserControl>();
+        private readonly MenuBarWidgetService _widgets;
+        private NavigationContext _navigationContext;
+        private NavigationMenus _navigation;
+        private MenuRenderer _menuRenderer => _navigation?.Renderer;
+        private NavigationWidgetHost _stackWidgets;
+        private StacksContainer stacksContainer;
 
         private MenuBarShadow shadow;
+        private DispatcherTimer pendingNavigation;
+        public override bool ToggleNavigation(bool programs) => programs ? ToggleProgramsMenu() : ToggleCairoMenu();
+        public override void SuspendConfigurationPresentation(bool suspended)
+        {
+            pendingNavigation?.Stop(); pendingNavigation = null;
+            if (suspended)
+            {
+                foreach (MenuItem root in ComposedMenu.Items.OfType<MenuItem>()) root.IsSubmenuOpen = false;
+                StopMenuBarExtensions(); closeShadow();
+            }
+            else { SetupMenuBarExtensions(); setupShadow(); }
+        }
 
-        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode) : base(cairoApplication, shellManager, windowManager, screen, edge, mode, 23)
+        // Retain the constructor signature used by existing extensions.
+        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode)
+            : this(cairoApplication, appBarEventService, shellManager, windowManager, host, appGrabber, applicationUpdateService, settingsUiService, commandService, settings, screen, edge, mode,
+                host?.Services.GetService(typeof(MenuBarWidgetService)) as MenuBarWidgetService) { }
+
+        public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode, MenuBarWidgetService widgets = null) : base(cairoApplication, shellManager, windowManager, screen, edge, mode, 23)
         {
             _appBarEventService = appBarEventService;
             _appGrabber = appGrabber;
@@ -44,6 +68,8 @@ namespace CairoDesktop.MenuBar
             _commandService = commandService;
             _host = host;
             _settings = settings;
+            _menuShell = shellManager;
+            _widgets = widgets;
 
             object menuBarWindowAllowsTransparencyResource = TryFindResource("MenuBarWindowAllowsTransparency");
             if (menuBarWindowAllowsTransparencyResource is bool resourceValue)
@@ -55,6 +81,11 @@ namespace CairoDesktop.MenuBar
             RequiresScreenEdge = true;
 
             setupChildren();
+            _navigation = new NavigationMenus(_navigationContext, _cairoApplication, ComposedMenu,
+                CairoMenu, ProgramsMenu, PlacesMenu, programsMenuControl,
+                _host?.Services.GetService(typeof(IConfigurableActionService)) as IConfigurableActionService,
+                _host?.Services.GetService(typeof(IConfigurableActionTargets)) as IConfigurableActionTargets,
+                _menuShell.Tasks.GroupedWindows as System.Collections.Specialized.INotifyCollectionChanged);
 
             _settings.PropertyChanged += Settings_PropertyChanged;
 
@@ -64,8 +95,18 @@ namespace CairoDesktop.MenuBar
 
         private void setupChildren()
         {
-            stacksContainer.MenuBar = this;
-            programsMenuControl.MenuBar = this;
+            _navigationContext = new NavigationContext(_appGrabber, _commandService, _settings, StacksManager.Instance,
+                () => Width, () => (_host?.Services.GetService(typeof(IDesktopManager)) as IDesktopManager)?.IsEnabled == true,
+                OpenProgramsMenu, (catalog, app) =>
+                {
+                    var integration = _host?.Services.GetService(typeof(CairoDesktop.MenuBar.Services.MenuConfigurationIntegration)) as CairoDesktop.MenuBar.Services.MenuConfigurationIntegration;
+                    if (integration != null) integration.LaunchProgram(catalog, app); else catalog.LaunchProgram(app);
+                }, Screen.DeviceName);
+            stacksContainer = new StacksContainer { Context = _navigationContext };
+            RegisterName("stacksContainer", stacksContainer);
+            _stackWidgets = new NavigationWidgetHost(null, NavigationFillHost, Screen.DeviceName);
+            _stackWidgets.Reconcile(new[] { ("stacks", "stacks", (object)stacksContainer, (Action)(() => stacksContainer.Context = null)) });
+            programsMenuControl.Context = _navigationContext;
 
             setupPlacesMenu();
             setupProgramsMenu();
@@ -74,45 +115,24 @@ namespace CairoDesktop.MenuBar
         private void setupPlacesMenu()
         {
             PlacesMenu.Visibility = _settings.EnablePlacesMenu ? Visibility.Visible : Visibility.Collapsed;
+            _menuRenderer?.SourceVisibility("places", _settings.EnablePlacesMenu);
         }
 
         private void SetupMenuBarExtensions()
         {
-            foreach (var userControlMenuBarExtension in _cairoApplication.MenuBarExtensions.OfType<UserControlMenuBarExtension>())
+            try
             {
-                try
-                {
-                    var menuExtra = userControlMenuBarExtension.StartControl(this);
-                    if (menuExtra != null)
-                    {
-                        MenuExtrasHost.Children.Add(menuExtra);
-                        _loadedMenuExtras.Add(userControlMenuBarExtension, menuExtra);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    ShellLogger.Error($"Unable to start UserControl menu bar extension due to exception in {ex.TargetSite?.Module}: {ex.Message}");
-                }
+                if (_widgets == null) return; // Isolated bar fixtures may intentionally omit extensions.
+                foreach (var failure in _widgets.Refresh(this, MenuExtrasHost, Screen.DeviceName))
+                    ShellLogger.Error($"Unable to mount menu widget: {failure.Error.GetType().Name}");
             }
+            catch (Exception error) { ShellLogger.Error($"Unable to reconcile menu widgets: {error.GetType().Name}"); }
         }
 
         private void StopMenuBarExtensions()
         {
-            MenuExtrasHost.Children.Clear();
-
-            foreach (var extra in _loadedMenuExtras)
-            {
-                try
-                {
-                    extra.Key.StopControl(this, extra.Value);
-                }
-                catch (Exception ex)
-                {
-                    ShellLogger.Error($"Unable to stop UserControl menu bar extension due to exception in {ex.TargetSite?.Module}: {ex.Message}");
-                }
-            }
-
-            _loadedMenuExtras.Clear();
+            try { _widgets?.Remove(this); }
+            catch (Exception error) { ShellLogger.Error($"Unable to stop menu widgets: {error.GetType().Name}"); }
         }
 
         private void setupShadow()
@@ -139,62 +159,33 @@ namespace CairoDesktop.MenuBar
         private void setupProgramsMenu()
         {
             ProgramsMenu.Visibility = _settings.EnableProgramsMenu ? Visibility.Visible : Visibility.Collapsed;
+            _menuRenderer?.SourceVisibility("programs", _settings.EnableProgramsMenu);
         }
 
         internal void OpenProgramsMenu()
         {
-            if (ProgramsMenu.IsSubmenuOpen || !_settings.EnableProgramsMenu) { return; }
+            var root = _menuRenderer?.FindSource("programs");
+            if (root == null || root.IsSubmenuOpen || !_settings.EnableProgramsMenu) { return; }
 
             NativeMethods.SetForegroundWindow(Handle);
-            UnAutoHideBeforeAction(() => ProgramsMenu.IsSubmenuOpen = true);
+            UnAutoHideBeforeAction(() => _menuRenderer?.FindSource("programs")?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, true));
         }
 
-        internal void ToggleProgramsMenu()
+        internal bool ToggleProgramsMenu()
         {
-            if (!ProgramsMenu.IsSubmenuOpen)
+            var root = _menuRenderer?.FindSource("programs");
+            if (root == null || !_settings.EnableProgramsMenu) return false;
+            if (!root.IsSubmenuOpen)
             {
                 OpenProgramsMenu();
             }
             else
             {
-                ProgramsMenu.IsSubmenuOpen = false;
+                root.IsSubmenuOpen = false;
             }
+            return true;
         }
 
-        private void ProgramsMenu_SubmenuOpened(object sender, RoutedEventArgs e)
-        {
-            programsMenuControl.ResetSearch();
-            programsMenuControl.FocusSearchBox();
-        }
-
-        private void ProgramsMenu_DragOver(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                e.Effects = DragDropEffects.Link;
-            }
-            else if (!e.Data.GetDataPresent(typeof(ApplicationInfo)))
-            {
-                e.Effects = DragDropEffects.None;
-            }
-
-            e.Handled = true;
-        }
-
-        private void ProgramsMenu_Drop(object sender, DragEventArgs e)
-        {
-            string[] fileNames = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (fileNames != null)
-            {
-                _appGrabber.AddByPath(fileNames, AppCategoryType.Uncategorized);
-            }
-            else if (e.Data.GetDataPresent(typeof(ApplicationInfo)))
-            {
-                ApplicationInfo dropData = e.Data.GetData(typeof(ApplicationInfo)) as ApplicationInfo;
-
-                _appGrabber.AddByPath(dropData.Path, AppCategoryType.Uncategorized);
-            }
-        }
         #endregion
 
         #region Events
@@ -239,21 +230,26 @@ namespace CairoDesktop.MenuBar
             }
 
             closeShadow();
+            pendingNavigation?.Stop(); pendingNavigation = null;
             _settings.PropertyChanged -= Settings_PropertyChanged;
             StopMenuBarExtensions();
-            ClearCommandHandlers();
+            _navigationContext?.Revoke();
+            _navigation?.Dispose();
+            _stackWidgets?.Dispose();
         }
 
         private void UnAutoHideBeforeAction(Action action)
         {
+            pendingNavigation?.Stop(); pendingNavigation = null;
             if (AppBarMode == AppBarMode.AutoHide && AllowAutoHide)
             {
-                DispatcherTimer timer = new DispatcherTimer();
+                DispatcherTimer timer = pendingNavigation = new DispatcherTimer();
                 timer.Interval = TimeSpan.FromMilliseconds(AutoHideShowAnimationMs);
                 timer.Tick += (object sender, EventArgs e) =>
                 {
-                    action();
                     timer.Stop();
+                    if (!ReferenceEquals(pendingNavigation, timer) || IsClosing || !IsVisible) return;
+                    pendingNavigation = null; action();
                 };
 
                 PeekDuringAutoHide();
@@ -265,17 +261,20 @@ namespace CairoDesktop.MenuBar
             }
         }
 
-        internal void ToggleCairoMenu()
+        internal bool ToggleCairoMenu()
         {
-            if (!CairoMenu.IsSubmenuOpen)
+            var root = _menuRenderer?.MainRoot;
+            if (root == null) return false;
+            if (!root.IsSubmenuOpen)
             {
                 NativeMethods.SetForegroundWindow(Handle);
-                UnAutoHideBeforeAction(() => CairoMenu.IsSubmenuOpen = true);
+                UnAutoHideBeforeAction(() => _menuRenderer?.MainRoot?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, true));
             }
             else
             {
-                CairoMenu.IsSubmenuOpen = false;
+                root.IsSubmenuOpen = false;
             }
+            return true;
         }
 
         private void keyboardListener_OnKeyPressed(object sender, Common.KeyEventArgs e)
@@ -344,7 +343,7 @@ namespace CairoDesktop.MenuBar
                     case nameof(_settings.EnableMenuExtraClock):
                     case nameof(_settings.EnableMenuExtraSearch):
                     case nameof(_settings.EnableMenuExtraVolume):
-                        StopMenuBarExtensions();
+                    case nameof(_settings.EnableSysTray):
                         SetupMenuBarExtensions();
                         break;
                     case nameof(_settings.EnablePlacesMenu):

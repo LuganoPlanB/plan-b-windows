@@ -1,13 +1,15 @@
-﻿using CairoDesktop.AppGrabber;
+using CairoDesktop.AppGrabber;
 using CairoDesktop.Common;
 using CairoDesktop.Common.Localization;
 using ManagedShell.Common.Logging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -19,7 +21,37 @@ namespace CairoDesktop.MenuBar
     /// </summary>
     public partial class ProgramsMenu : UserControl
     {
-        public MenuBar MenuBar;
+        public NavigationContext Context { get; set; }
+        public IAppGrabber AppGrabber { get; set; }
+        // Standalone component hosts can supply preferences without a native bar context.
+        public Settings ViewSettings { get; set; }
+        private Settings Preferences => Context?.Settings ?? ViewSettings;
+        internal static Category PreferredCategory(CategoryList categories, Settings preferences) =>
+            categories.GetCategory(preferences?.DefaultProgramsCategory) ?? categories.FirstOrDefault(category => category.ShowInMenu);
+        internal MenuItem OwnerMenuRoot { get; set; }
+        private bool menuLifetimeRevoked;
+        internal void SetMenuLifetime(bool active) { menuLifetimeRevoked = !active; IsEnabled = active; }
+        private IAppGrabber Catalog => AppGrabber ?? Context?.Catalog;
+        private AppGrabberService observedCatalog;
+
+        private void Catalog_EditCompleted(object sender, CatalogSaveResult result)
+        {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
+            CatalogApplicationNames.Prepare(SearchApplications());
+            _searchResults.Clear();
+            if (categorizedProgramsList.SelectedIndex < 0)
+                categorizedProgramsList.SelectedItem = PreferredCategory(Catalog.CategoryList, Preferences);
+            if (!string.IsNullOrEmpty(txtProgramsSearch.Text)) RunSearch(txtProgramsSearch.Text);
+            txtCatalogError.Text = result.Message;
+            txtCatalogError.Visibility = result.Succeeded ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void UserControl_Unloaded(object sender, RoutedEventArgs e)
+        {
+            CatalogApplicationNames.Changed -= ApplicationNamesChanged;
+            if (observedCatalog != null) observedCatalog.EditCompleted -= Catalog_EditCompleted;
+            observedCatalog = null;
+        }
 
         bool hasLoaded;
 
@@ -36,15 +68,24 @@ namespace CairoDesktop.MenuBar
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            CatalogApplicationNames.Changed -= ApplicationNamesChanged;
+            CatalogApplicationNames.Changed += ApplicationNamesChanged;
+            if (Catalog == null) return;
+            if (observedCatalog == null && Catalog is AppGrabberService service)
+            {
+                observedCatalog = service;
+                service.EditCompleted += Catalog_EditCompleted;
+                Catalog_EditCompleted(service, service.LastSaveResult);
+            }
             if (!hasLoaded)
             {
                 // Set Programs Menu to use appGrabber's ProgramList as its source
-                categorizedProgramsList.ItemsSource = MenuBar._appGrabber.CategoryList;
+                categorizedProgramsList.ItemsSource = Catalog.CategoryList;
                 searchResultsList.ItemsSource = _searchResults;
                 btnClearProgramsSearch.Visibility = Visibility.Hidden;
 
                 // set tab based on user preference
-                int i = categorizedProgramsList.Items.IndexOf(MenuBar._appGrabber.CategoryList.GetCategory(Settings.Instance.DefaultProgramsCategory));
+                int i = categorizedProgramsList.Items.IndexOf(PreferredCategory(Catalog.CategoryList, Preferences));
                 categorizedProgramsList.SelectedIndex = i;
 
                 hasLoaded = true;
@@ -54,25 +95,27 @@ namespace CairoDesktop.MenuBar
         #region Sidebar items
         private void btnAppGrabber_Click(object sender, RoutedEventArgs e)
         {
-            if (MenuBar == null)
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
+            if (Catalog == null)
             {
                 return;
             }
             
-            MenuBar.ProgramsMenu.IsSubmenuOpen = false;
+            if (OwnerMenuRoot != null) OwnerMenuRoot.IsSubmenuOpen = false;
 
             // Buttons capture the mouse; need to release so that mouse events go to the intended recipient after closing
             Mouse.Capture(null);
 
-            MenuBar._appGrabber.ShowDialog();
+            Catalog.ShowDialog();
         }
 
         private void btnUninstallApps_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive != true) return;
             // Buttons capture the mouse; need to release so that mouse events go to the intended recipient after closing
             Mouse.Capture(null);
 
-            if (!MenuBar._commandService.InvokeCommand("OpenProgramsControlPanel"))
+            if (!Context.Commands.InvokeCommand("OpenProgramsControlPanel"))
                 CairoMessage.Show(DisplayString.sError_CantOpenAppWiz, DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
         }
         #endregion
@@ -101,6 +144,7 @@ namespace CairoDesktop.MenuBar
         {
             txtProgramsSearch.Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (menuLifetimeRevoked || Context?.IsActive == false || !IsLoaded) return;
                 txtProgramsSearch.Focusable = true;
                 txtProgramsSearch.Focus();
                 Keyboard.Focus(txtProgramsSearch);
@@ -114,24 +158,28 @@ namespace CairoDesktop.MenuBar
         /// </summary>
         private void RefreshSearchCache()
         {
-            if (_isFetchingSearchCache || MenuBar?._appGrabber is null)
+            if (_isFetchingSearchCache || Catalog is null)
             {
                 return;
             }
 
             _isFetchingSearchCache = true;
 
-            Task.Run(MenuBar._appGrabber.GetApps).ContinueWith(t =>
+            Task.Run(Catalog.GetApps).ContinueWith(t =>
             {
                 _isFetchingSearchCache = false;
 
+                if (menuLifetimeRevoked || Context?.IsActive == false || !IsLoaded) return;
+
                 if (t.IsFaulted)
                 {
-                    ShellLogger.Warning($"ProgramsMenu: Unable to refresh app search cache: {t.Exception?.GetBaseException().Message}");
+                    ShellLogger.Warning("ProgramsMenu: Unable to refresh app search cache.");
                     return;
                 }
 
                 _searchAppsCache = t.Result;
+                if (Catalog == null) return;
+                CatalogApplicationNames.Prepare(SearchApplications());
 
                 if (!string.IsNullOrEmpty(txtProgramsSearch.Text))
                 {
@@ -142,31 +190,73 @@ namespace CairoDesktop.MenuBar
 
         private void RunSearch(string query)
         {
-            _searchResults.Clear();
-
-            if (_searchAppsCache is null || MenuBar?._appGrabber is null)
+            if (Catalog is null)
             {
+                _searchResults.Clear();
                 return;
             }
 
-            IEnumerable<ApplicationInfo> pinned = MenuBar._appGrabber.CategoryList.FlatList;
-
-            List<ApplicationInfo> matches = pinned.Concat(_searchAppsCache)
-                .Distinct()
-                .Where(app => !string.IsNullOrEmpty(app.Name) && app.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                .OrderByDescending(app => app.Category != null)
-                .ThenBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(MAX_SEARCH_RESULTS)
-                .ToList();
-
-            foreach (ApplicationInfo app in matches)
+            var matches = CatalogApplicationNames.Search(SearchApplications(), query, MAX_SEARCH_RESULTS);
+            var focused = (Keyboard.FocusedElement as FrameworkElement)?.DataContext as ApplicationInfo;
+            bool hadFocus = focused != null && searchResultsList.IsKeyboardFocusWithin;
+            // Reconcile by action reference. Alias text and changed sort order
+            // cannot select a different launch profile or destroy unchanged rows.
+            for (int i = _searchResults.Count - 1; i >= 0; i--)
+                if (!matches.Any(app => ReferenceEquals(app, _searchResults[i]))) _searchResults.RemoveAt(i);
+            for (int i = 0; i < matches.Count; i++)
             {
-                _searchResults.Add(app);
+                int previous = -1;
+                for (int j = 0; j < _searchResults.Count; j++)
+                    if (ReferenceEquals(_searchResults[j], matches[i])) { previous = j; break; }
+                if (previous < 0) _searchResults.Insert(i, matches[i]);
+                else if (previous != i) _searchResults.Move(previous, i);
             }
+            if (hadFocus)
+            {
+                searchResultsList.UpdateLayout();
+                if (matches.Any(app => ReferenceEquals(app, focused)))
+                {
+                    int index = Enumerable.Range(0, _searchResults.Count).First(i => ReferenceEquals(_searchResults[i], focused));
+                    var container = searchResultsList.ItemContainerGenerator.ContainerFromIndex(index) as DependencyObject;
+                    FindRow(container)?.Focus();
+                }
+                else txtProgramsSearch.Focus();
+            }
+            static MenuItem FindRow(DependencyObject node)
+            {
+                if (node is MenuItem row) return row;
+                if (node == null) return null;
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    if (FindRow(System.Windows.Media.VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+                return null;
+            }
+        }
+
+        private IEnumerable<ApplicationInfo> SearchApplications() => Catalog.CategoryList.Where(category => category.Type == AppCategoryType.QuickLaunch)
+            .SelectMany(category => category).Concat(Catalog.CategoryList.FlatList)
+            .Concat(_searchAppsCache ?? Enumerable.Empty<ApplicationInfo>());
+
+        private bool namesRefreshQueued;
+        private void ApplicationNamesChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            lock (_searchResults)
+            {
+                if (namesRefreshQueued) return;
+                namesRefreshQueued = true;
+            }
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                lock (_searchResults) namesRefreshQueued = false;
+                if (!IsLoaded || Catalog == null) return;
+                if (!string.IsNullOrEmpty(txtProgramsSearch.Text)) RunSearch(txtProgramsSearch.Text);
+                else CatalogApplicationNames.Prepare(SearchApplications());
+            }));
         }
 
         private void txtProgramsSearch_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             string query = txtProgramsSearch.Text;
             bool isEmpty = string.IsNullOrEmpty(query);
 
@@ -193,12 +283,13 @@ namespace CairoDesktop.MenuBar
 
         private void txtProgramsSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             if (e.Key is Key.Return)
             {
                 if (_searchResults.Count > 0)
                 {
-                    MenuBar._appGrabber.LaunchProgram(_searchResults[0]);
-                    MenuBar.ProgramsMenu.IsSubmenuOpen = false;
+                    LaunchFromMenu(_searchResults[0]);
+                    OwnerMenuRoot?.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, false);
                 }
 
                 e.Handled = true;
@@ -213,6 +304,7 @@ namespace CairoDesktop.MenuBar
 
         private void btnClearProgramsSearch_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             txtProgramsSearch.Clear();
 
             FocusSearchTextBox();
@@ -220,6 +312,7 @@ namespace CairoDesktop.MenuBar
 
         private void ctxSearchResultItem_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
             ApplicationInfo app = menu?.DataContext as ApplicationInfo;
 
@@ -249,16 +342,17 @@ namespace CairoDesktop.MenuBar
 
         private void searchResults_AddToMenu(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
             if (app.IsStoreApp)
             {
-                MenuBar._appGrabber.AddStoreApp(app.Target, AppCategoryType.Standard);
+                Catalog.AddStoreApp(app.Target, AppCategoryType.Standard);
             }
             else
             {
-                MenuBar._appGrabber.AddByPath(app.Path, AppCategoryType.Standard);
+                Catalog.AddByPath(app.Path, AppCategoryType.Standard);
             }
 
             // re-run the filter so this item now reflects its pinned state
@@ -269,6 +363,7 @@ namespace CairoDesktop.MenuBar
         #region Context menu
         private void ctxProgramsItem_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
 
             foreach (Control item in menu.Items)
@@ -291,74 +386,89 @@ namespace CairoDesktop.MenuBar
 
         private void programsMenu_Open(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.LaunchProgram(app);
+            LaunchFromMenu(app);
+        }
+
+        private void LaunchFromMenu(ApplicationInfo app)
+        {
+            if (menuLifetimeRevoked) return;
+            if (Context != null) Context.Launch(app);
+            else Catalog.LaunchProgram(app);
         }
 
         private void programsMenu_OpenAsAdmin(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.LaunchProgramAdmin(app);
+            Catalog.LaunchProgramAdmin(app);
         }
 
         private void programsMenu_OpenRunAs(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.LaunchProgramVerb(app, "runasuser");
+            Catalog.LaunchProgramVerb(app, "runasuser");
         }
 
         private void programsMenu_AddToQuickLaunch(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.QuickLaunchManager.AddToQuickLaunch(app);
+            Catalog.QuickLaunchManager.AddToQuickLaunch(app);
         }
 
         private void programsMenu_Rename(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.RenameAppDialog(app, (bool? result) =>
+            Catalog.RenameAppDialog(app, (bool? result) =>
             {
-                MenuBar.OpenProgramsMenu();
+                Context?.OpenPrograms();
             });
         }
 
         private void programsMenu_Remove(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.RemoveAppConfirm(app, (bool? result) =>
+            Catalog.RemoveAppConfirm(app, (bool? result) =>
             {
-                MenuBar.OpenProgramsMenu();
+                Context?.OpenPrograms();
             });
         }
 
         private void programsMenu_Properties(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem item = (MenuItem)sender;
             ApplicationInfo app = item.DataContext as ApplicationInfo;
 
-            MenuBar._appGrabber.ShowAppProperties(app);
+            Catalog.ShowAppProperties(app);
         }
 
         private void miProgramsChangeCategory_SubmenuOpened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             ApplicationInfo ai = mi.DataContext as ApplicationInfo;
             mi.Items.Clear();
 
             // Dynamically add existing categories
-            foreach (Category cat in MenuBar._appGrabber.CategoryList)
+            foreach (Category cat in Catalog.CategoryList)
             {
                 if (cat.Type == 0 && cat != ai.Category)
                 {
@@ -389,19 +499,18 @@ namespace CairoDesktop.MenuBar
 
         private void miProgramsChangeCategory_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             object[] appNewCat = mi.DataContext as object[];
             ApplicationInfo ai = appNewCat[0] as ApplicationInfo;
             Category newCat = appNewCat[1] as Category;
 
-            ai.Category.Remove(ai);
-            newCat.Add(ai);
-
-            MenuBar._appGrabber.Save();
+            CatalogEditor.For(Catalog).Move(ai, newCat);
         }
 
         private void miProgramsAddCategory_Click(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem mi = sender as MenuItem;
             ApplicationInfo ai = mi.DataContext as ApplicationInfo;
 
@@ -417,16 +526,10 @@ namespace CairoDesktop.MenuBar
                 (bool? result) => {
                     if (result == true)
                     {
-                        Category newCat = new Category(inputControl.Text);
-                        MenuBar._appGrabber.CategoryList.Add(newCat);
-
-                        ai.Category.Remove(ai);
-                        newCat.Add(ai);
-
-                        MenuBar._appGrabber.Save();
+                        CatalogEditor.For(Catalog).AddCategory(inputControl.Text, ai);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
         #endregion
@@ -434,6 +537,7 @@ namespace CairoDesktop.MenuBar
         #region Category context menu
         private void ContextMenu_Opened(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             ContextMenu menu = sender as ContextMenu;
             Category category = menu.DataContext as Category;
 
@@ -459,6 +563,7 @@ namespace CairoDesktop.MenuBar
         
         private void categoryMenu_Rename(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
 
@@ -474,21 +579,21 @@ namespace CairoDesktop.MenuBar
                 (bool? result) => {
                     if (result == true)
                     {
-                        category.Name = inputControl.Text;
-                        MenuBar._appGrabber.Save();
+                        CatalogEditor.For(Catalog).Rename(category, inputControl.Text);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
 
         private void categoryMenu_Delete(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;
 
-            CairoMessage.ShowOkCancel(string.Format(DisplayString.sProgramsMenu_DeleteCategoryInfo, category.DisplayName, MenuBar._appGrabber.CategoryList.GetSpecialCategory(AppCategoryType.All)),
+            CairoMessage.ShowOkCancel(string.Format(DisplayString.sProgramsMenu_DeleteCategoryInfo, category.DisplayName, Catalog.CategoryList.GetSpecialCategory(AppCategoryType.All)),
                 string.Format(DisplayString.sProgramsMenu_DeleteCategoryTitle, category.DisplayName),
                 CairoMessageImage.Warning,
                 DisplayString.sInterface_Yes,
@@ -496,33 +601,145 @@ namespace CairoDesktop.MenuBar
                 (bool? result) => {
                     if (result == true)
                     {
-                        catList.Remove(category);
-                        MenuBar._appGrabber.Save();
+                        CatalogEditor.For(Catalog).Delete(category);
                     }
 
-                    MenuBar.OpenProgramsMenu();
+                    Context?.OpenPrograms();
                 });
         }
 
         private void categoryMenu_MoveUp(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;
 
-            catList.MoveCategory(category, -1);
-            MenuBar._appGrabber.Save();
+            CatalogEditor.For(Catalog).Reorder(category, catList.IndexOf(category) - 1);
         }
 
         private void categoryMenu_MoveDown(object sender, RoutedEventArgs e)
         {
+            if (menuLifetimeRevoked || Context?.IsActive == false) return;
             MenuItem menuItem = sender as MenuItem;
             Category category = menuItem.DataContext as Category;
             CategoryList catList = category.ParentCategoryList;
 
-            catList.MoveCategory(category, 1);
-            MenuBar._appGrabber.Save();
+            CatalogEditor.For(Catalog).Reorder(category, catList.IndexOf(category) + 1);
         }
         #endregion
+    }
+
+    // TabControl's item peer exposes its categories but omits buttons supplied
+    // by this template. Retain the category peers and expose the actual actions.
+    public sealed class ProgramsCategoryTabs : TabControl
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new ProgramsCategoryTabsPeer(this);
+
+        private sealed class ProgramsCategoryTabsPeer : TabControlAutomationPeer
+        {
+            internal ProgramsCategoryTabsPeer(ProgramsCategoryTabs owner) : base(owner) { }
+
+            protected override List<AutomationPeer> GetChildrenCore()
+            {
+                var children = base.GetChildrenCore() ?? new List<AutomationPeer>();
+                var tabs = (ProgramsCategoryTabs)Owner;
+                tabs.ApplyTemplate();
+                foreach (string part in new[] { "btnAppGrabber", "btnUninstallApps" })
+                {
+                    if (tabs.Template?.FindName(part, tabs) is Button button && button.IsVisible)
+                    {
+                        var peer = UIElementAutomationPeer.CreatePeerForElement(button);
+                        if (peer != null && !children.Contains(peer)) children.Add(peer);
+                    }
+                }
+                return children;
+            }
+        }
+    }
+
+    // ItemsControl's data-item peer does not expose a MenuItem nested in a
+    // ContentPresenter. Publish the actual realized controls and their bindings.
+    public sealed class ProgramsApplicationList : ItemsControl
+    {
+        private bool automationRefreshQueued;
+        private readonly HashSet<MenuItem> observedRows = new();
+        public ProgramsApplicationList()
+        {
+            ItemContainerGenerator.StatusChanged += (_, __) => RefreshAutomationChildren();
+            Loaded += (_, __) => RefreshAutomationChildren();
+            IsVisibleChanged += (_, __) => RefreshAutomationChildren();
+            Unloaded += (_, __) => { ObserveRows(Array.Empty<MenuItem>()); RefreshAutomationChildren(); };
+        }
+        protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
+        {
+            base.OnItemsChanged(e);
+            RefreshAutomationChildren();
+        }
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            RefreshAutomationChildren();
+        }
+        private void RowLoaded(object sender, RoutedEventArgs e) => RefreshAutomationChildren();
+        private void RowChanged(object sender, DependencyPropertyChangedEventArgs e) => RefreshAutomationChildren();
+        private void ObserveRows(IEnumerable<MenuItem> rows)
+        {
+            var current = rows.ToHashSet();
+            foreach (var row in observedRows.Except(current).ToArray())
+            {
+                row.Loaded -= RowLoaded; row.Unloaded -= RowLoaded;
+                row.IsVisibleChanged -= RowChanged; row.DataContextChanged -= RowChanged;
+                observedRows.Remove(row);
+            }
+            foreach (var row in current.Except(observedRows))
+            {
+                row.Loaded += RowLoaded; row.Unloaded += RowLoaded;
+                row.IsVisibleChanged += RowChanged; row.DataContextChanged += RowChanged;
+                observedRows.Add(row);
+            }
+        }
+        private void RefreshAutomationChildren()
+        {
+            if (automationRefreshQueued || Dispatcher.HasShutdownStarted) return;
+            automationRefreshQueued = true;
+            Dispatcher.BeginInvoke(new Action(() => {
+                automationRefreshQueued = false;
+                if (Dispatcher.HasShutdownStarted) return;
+                ObserveRows(IsLoaded ? Rows() : Array.Empty<MenuItem>());
+                if (UIElementAutomationPeer.FromElement(this) is AutomationPeer peer)
+                {
+                    peer.ResetChildrenCache();
+                    peer.InvalidatePeer();
+                }
+            }), DispatcherPriority.Loaded);
+        }
+        private IEnumerable<MenuItem> Rows()
+        {
+            for (int i = 0; i < Items.Count; i++)
+                if (ItemContainerGenerator.ContainerFromIndex(i) is DependencyObject container)
+                    foreach (var row in Descendants(container)) yield return row;
+            static IEnumerable<MenuItem> Descendants(DependencyObject node)
+            {
+                if (node is MenuItem row) { yield return row; yield break; }
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    foreach (var child in Descendants(System.Windows.Media.VisualTreeHelper.GetChild(node, i))) yield return child;
+            }
+        }
+        protected override AutomationPeer OnCreateAutomationPeer() => new ProgramsApplicationListPeer(this);
+        private sealed class ProgramsApplicationListPeer : FrameworkElementAutomationPeer
+        {
+            internal ProgramsApplicationListPeer(ProgramsApplicationList owner) : base(owner) { }
+            protected override string GetClassNameCore() => nameof(ProgramsApplicationList);
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.List;
+            protected override List<AutomationPeer> GetChildrenCore()
+            {
+                var result = new List<AutomationPeer>();
+                var list = (ProgramsApplicationList)Owner;
+                foreach (var item in list.Rows())
+                    if (item.IsVisible && UIElementAutomationPeer.CreatePeerForElement(item) is AutomationPeer peer) result.Add(peer);
+                return result;
+            }
+        }
     }
 }

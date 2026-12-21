@@ -117,7 +117,12 @@ namespace CairoDesktop.DynamicDesktop.Services
                 DesktopIconsControl = new DesktopIcons(this, _commandService, _settings);
             }
 
-            RegisterHotKey();
+            try { RegisterHotKey(); }
+            catch
+            {
+                if (_settings.Configuration?.IsApplying == true) throw;
+                System.Diagnostics.Trace.TraceWarning("Desktop overlay hotkey unavailable at startup.");
+            }
 
             ConfigureDesktopBrowser();
         }
@@ -211,9 +216,9 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         private void RegisterHotKey()
         {
-            if (IsEnabled && _settings.EnableDesktopOverlayHotKey && _overlayHotKey == null)
+            if (IsEnabled && _settings.EnableDesktopOverlayHotKey)
             {
-                _overlayHotKey = HotKeyManager.RegisterHotKey(_settings.DesktopOverlayHotKey, OnShowDesktop);
+                _overlayHotKey = HotKeyManager.Replace(_overlayHotKey, _settings.DesktopOverlayHotKey, OnShowDesktop, true);
             }
         }
 
@@ -554,7 +559,6 @@ namespace CairoDesktop.DynamicDesktop.Services
                 case "DesktopOverlayHotKey" when IsEnabled:
                     if (_settings.EnableDesktopOverlayHotKey)
                     {
-                        UnregisterHotKey();
                         RegisterHotKey();
                     }
 

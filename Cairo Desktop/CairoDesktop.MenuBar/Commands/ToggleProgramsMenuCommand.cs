@@ -6,6 +6,7 @@ using CairoDesktop.Infrastructure.ObjectModel;
 using CairoDesktop.MenuBar.Services;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CairoDesktop.Common.Helpers;
 
 namespace CairoDesktop.MenuBar.Commands
@@ -16,10 +17,12 @@ namespace CairoDesktop.MenuBar.Commands
 
         private readonly Settings _settings;
         private readonly MenuBarWindowService _windowService;
+        private readonly IWindowService[] services;
         private readonly ToggleProgramsMenuCommandInfo _info = new ToggleProgramsMenuCommandInfo();
 
         public ToggleProgramsMenuCommand(IEnumerable<IWindowService> windowServices, Settings settings)
         {
+            services = windowServices.ToArray();
             foreach (var windowService in windowServices)
             {
                 if (windowService is MenuBarWindowService menuBarWindowService)
@@ -30,13 +33,15 @@ namespace CairoDesktop.MenuBar.Commands
 
             _settings = settings;
             _settings.PropertyChanged += Settings_PropertyChanged;
+            MenuConfigurationState.Changed += MenuChanged;
             SetAvailable();
         }
 
         private void SetAvailable()
         {
-            _info.IsAvailable = _settings.EnableProgramsMenu;
+            _info.IsAvailable = _settings.EnableProgramsMenu && MenuConfigurationState.Current.Roots.Any(root => root.Source == "programs");
         }
+        private void MenuChanged(object sender, EventArgs args) => SetAvailable();
 
         private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
@@ -48,6 +53,13 @@ namespace CairoDesktop.MenuBar.Commands
 
         public bool Execute(params (string name, object value)[] parameters)
         {
+            if (BarConfigurationState.IsExplicit && _settings.EnableProgramsMenu)
+            {
+                foreach (var window in services.SelectMany(service => service.Windows).Where(w => w.IsVisible && !w.IsClosing)
+                    .OrderByDescending(w => CursorHelper.IsCursorOnScreen(w.Screen)).ThenByDescending(w => w.Screen.Primary))
+                    if (window.ToggleNavigation(true)) return true;
+                return false;
+            }
             if (_windowService == null || !_settings.EnableProgramsMenu)
             {
                 return false;
@@ -57,8 +69,7 @@ namespace CairoDesktop.MenuBar.Commands
             {
                 if (!_settings.EnableMenuBarMultiMon || CursorHelper.IsCursorOnScreen(menuBar.Screen))
                 {
-                    menuBar.ToggleProgramsMenu();
-                    return true;
+                    return menuBar.ToggleProgramsMenu();
                 }
             }
 
@@ -68,10 +79,11 @@ namespace CairoDesktop.MenuBar.Commands
         public void Dispose()
         {
             _settings.PropertyChanged -= Settings_PropertyChanged;
+            MenuConfigurationState.Changed -= MenuChanged;
         }
     }
 
-    public class ToggleProgramsMenuCommandInfo : ICairoCommandInfo
+    public class ToggleProgramsMenuCommandInfo : ICairoCommandInfo, System.ComponentModel.INotifyPropertyChanged
     {
         public string Identifier => "ToggleProgramsMenu";
 
@@ -85,9 +97,12 @@ namespace CairoDesktop.MenuBar.Commands
             get => _isAvailable;
             internal set
             {
+                if (_isAvailable == value) return;
                 _isAvailable = value;
+                PropertyChanged?.Invoke(this, new(nameof(IsAvailable)));
             }
         }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
 
         public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }

@@ -84,7 +84,7 @@ namespace CairoDesktop.Common
     internal static class SettingsAtomicWrite
     {
         internal static void Commit<T>(string path, string json, T defaults, Func<T, bool> validate,
-            CancellationToken cancellation = default, Action<string> phase = null, Func<string, T> read = null)
+            CancellationToken cancellation = default, Action<string> phase = null, Func<string, T> read = null, Action beforeCommit = null)
         {
             path = Path.GetFullPath(path);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -106,6 +106,7 @@ namespace CairoDesktop.Common
                 var store = new SettingsStore<T>(path, defaults, validate, read);
                 if (!store.CanSave && !store.CanRecover)
                     throw new IOException("Settings originals require manual recovery.");
+                beforeCommit?.Invoke();
                 if (store.PrimaryValid)
                     File.Replace(temporary, path, path + ".bak");
                 else if (File.Exists(path))

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using CairoDesktop.Infrastructure.ObjectModel;
 using CairoDesktop.Infrastructure.Services;
 using Xunit;
@@ -9,6 +11,25 @@ namespace CairoDesktop.Tests
 {
     public class WindowManagerTests
     {
+        [Fact]
+        public void ExplorerPublicationUsesItsDeclaredDelegateAndIsolatesFailureBeforeRenewal()
+        {
+            // Publication itself needs no dispatcher or native owner. Exercise
+            // the real manager method without constructing shell resources.
+            var manager = (WindowManager)RuntimeHelpers.GetUninitializedObject(typeof(WindowManager));
+            var publish = typeof(WindowManager).GetMethod("PublishTaskbarCreated", BindingFlags.NonPublic | BindingFlags.Instance);
+            var trace = new List<string>(); var sender = new object(); int renewals = 0;
+            manager.TaskbarCreated += (source, args) => { Assert.Same(sender, source); Assert.Same(EventArgs.Empty, args); trace.Add("first"); };
+            EventHandler<EventArgs> failed = (_, _) => { trace.Add("failed"); throw new InvalidOperationException("synthetic-participant"); };
+            manager.TaskbarCreated += failed;
+            manager.TaskbarCreated += (_, _) => { renewals++; trace.Add("renew"); };
+            publish.Invoke(manager, new[] { sender });
+            Assert.Equal(new[] { "first", "failed", "renew" }, trace); Assert.Equal(1, renewals);
+            Assert.True((bool)typeof(WindowManager).GetField("requiresReconciliation", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(manager));
+            manager.TaskbarCreated -= failed; trace.Clear();
+            publish.Invoke(manager, new[] { sender });
+            Assert.Equal(new[] { "first", "renew" }, trace); Assert.Equal(2, renewals);
+        }
         [Fact]
         public void ThrowThenRetryRestoresFlagsAndConsumesFailure()
         {

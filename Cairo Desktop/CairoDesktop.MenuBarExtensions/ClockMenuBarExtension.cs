@@ -8,11 +8,13 @@ using CairoDesktop.Common.Helpers;
 
 namespace CairoDesktop.MenuBarExtensions
 {
-    class ClockMenuBarExtension : UserControlMenuBarExtension
+    class ClockMenuBarExtension : UserControlMenuBarExtension, IDisposable
     {
         private readonly ICommandService _commandService;
         private readonly Settings _settings;
         private readonly List<Clock> _clocks = new List<Clock>();
+        public override CairoDesktop.Application.Structs.WidgetDescriptor WidgetDescriptor => Describe("clock");
+        public override bool IsEnabled(IMenuBar host) => _settings.EnableMenuExtraClock;
 
         internal ClockMenuBarExtension(ICommandService commandService, Settings settings)
         {
@@ -41,6 +43,7 @@ namespace CairoDesktop.MenuBarExtensions
             {
                 clock.Host = null;
                 _clocks.Remove(clock);
+                clock.Stop();
             }
         }
 
@@ -66,6 +69,14 @@ namespace CairoDesktop.MenuBarExtensions
         private void TimeChanged(object sender, EventArgs e)
         {
             TimeZoneInfo.ClearCachedData();
+        }
+        public void Dispose()
+        {
+            Microsoft.Win32.SystemEvents.TimeChanged -= TimeChanged;
+            var errors = new List<Exception>();
+            foreach (var clock in _clocks.ToArray())
+                try { StopControl(clock.Host, clock); } catch (Exception error) { errors.Add(error); }
+            if (errors.Count != 0) throw new AggregateException(errors);
         }
     }
 }

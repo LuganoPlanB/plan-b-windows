@@ -36,9 +36,9 @@
         </Style>
     </UserControl.Resources>
     <StackPanel Orientation="Horizontal">
-        <ItemsControl ItemsSource="{Binding Path=UnpinnedIcons}" Name="UnpinnedItems" Visibility="Collapsed" />
+        <local:TrayIconList ItemsSource="{Binding Path=UnpinnedIcons}" x:Name="UnpinnedItems" Style="{StaticResource {x:Type ItemsControl}}" Visibility="Collapsed" />
         <ToggleButton Name="btnToggle" Click="btnToggle_Click" Visibility="Collapsed" ToolTip="{Binding Path=(l10n:DisplayString.sMenuBar_ToggleNotificationArea)}" ToolTipService.Placement="Bottom" Style="{StaticResource CairoSystrayExpanderStyle}" />
-        <ItemsControl ItemsSource="{Binding Path=PromotedIcons, ElementName=CairoSystemTray}" Name="PromotedItems" />
-        <ItemsControl ItemsSource="{Binding Path=PinnedIcons}" Name="PinnedItems" />
+        <local:TrayIconList ItemsSource="{Binding Path=PromotedIcons, ElementName=CairoSystemTray}" x:Name="PromotedItems" Style="{StaticResource {x:Type ItemsControl}}" />
+        <local:TrayIconList ItemsSource="{Binding Path=PinnedIcons}" x:Name="PinnedItems" Style="{StaticResource {x:Type ItemsControl}}" />
     </StackPanel>
 </UserControl>

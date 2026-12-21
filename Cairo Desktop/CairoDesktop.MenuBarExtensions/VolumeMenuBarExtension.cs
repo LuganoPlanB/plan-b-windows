@@ -9,7 +9,8 @@ namespace CairoDesktop.MenuBarExtensions
     class VolumeMenuBarExtension : UserControlMenuBarExtension
     {
         private readonly Settings _settings;
-        private Volume _volume;
+        public override CairoDesktop.Application.Structs.WidgetDescriptor WidgetDescriptor => Describe("volume");
+        public override bool IsEnabled(IMenuBar host) => _settings.EnableMenuExtraVolume && EnvironmentHelper.IsWindows10OrBetter && EnvironmentHelper.IsAppRunningAsShell;
 
         internal VolumeMenuBarExtension(Settings settings)
         {
@@ -21,8 +22,7 @@ namespace CairoDesktop.MenuBarExtensions
             if (!_settings.EnableMenuExtraVolume || !EnvironmentHelper.IsWindows10OrBetter || !EnvironmentHelper.IsAppRunningAsShell)
                 return null;
 
-            _volume = new Volume();
-            return _volume;
+            return new Volume();
         }
     }
 }

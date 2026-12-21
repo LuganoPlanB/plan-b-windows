@@ -14,5 +14,9 @@ namespace CairoDesktop.Taskbar
 
         internal static bool MatchesScreen(bool primary, bool sameMonitor, bool validMonitor) =>
             sameMonitor || (primary && !validMonitor);
+        // Configured layouts can put windows on a secondary display while the
+        // primary has only a popup. Reachability follows actual widget hosts.
+        internal static bool ShowsConfigured(int mode, bool fallback, bool sameMonitor, bool represented) =>
+            mode == 0 || mode == 2 && fallback || sameMonitor || fallback && !represented;
     }
 }

@@ -6,7 +6,10 @@ namespace CairoDesktop.Application.Interfaces
     public interface ICairoCommandInfo
     {
         /// <summary>
-        /// Unique identifier for the command. If already in use, the command will not be registered.
+        /// Stable, ordinal, case-sensitive identifier (1-128 ASCII letters,
+        /// digits, dots, underscores or hyphens). The service snapshots this at
+        /// Start. Duplicate identifiers and conflicting aliases reject the
+        /// whole registration. Labels and availability remain live.
         /// </summary>
         string Identifier { get; }
 

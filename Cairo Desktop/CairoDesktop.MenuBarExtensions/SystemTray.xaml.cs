@@ -9,6 +9,7 @@ using ManagedShell.Interop;
 using ManagedShell.WindowsTray;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
+using System.Collections.Generic;
 
 namespace CairoDesktop.MenuBarExtensions
 {
@@ -17,6 +18,8 @@ namespace CairoDesktop.MenuBarExtensions
         private bool _isLoaded;
         private readonly NotificationArea _notificationArea;
         private readonly Settings _settings;
+        internal Settings Settings => _settings;
+        private readonly Dictionary<DispatcherTimer, (NotifyIcon Icon, EventHandler Handler)> _promotions = new();
 
         internal IMenuBar Host;
 
@@ -41,16 +44,11 @@ namespace CairoDesktop.MenuBarExtensions
                 PromotedItems.Visibility = Visibility.Collapsed;
                 UnpinnedItems.Visibility = Visibility.Visible;
             }
-
-            if (_settings.EnableSysTray && _notificationArea.Handle == IntPtr.Zero)
-            {
-                _notificationArea.Initialize();
-            }
         }
 
         public void SetTrayHostSizeData()
         {
-            if (Host != null)
+            if (Host?.GetIsPrimaryDisplay() == true)
             {
                 // set current menu bar to return placement for ABM_GETTASKBARPOS message
                 _notificationArea.SetTrayHostSizeData(GetTrayHostSizeData());
@@ -91,6 +89,11 @@ namespace CairoDesktop.MenuBarExtensions
                 Host.PeekDuringAutoHide(duration);
             }
 
+            Promote(notifyIcon, duration);
+        }
+
+        private void Promote(NotifyIcon notifyIcon, int duration)
+        {
             if (_notificationArea.PinnedIcons.Contains(notifyIcon))
             {
                 // Do not promote pinned icons (they're already there!)
@@ -109,14 +112,17 @@ namespace CairoDesktop.MenuBarExtensions
             {
                 Interval = TimeSpan.FromMilliseconds(duration + 400) // Keep it around a few ms for the animation to complete
             };
-            unpromoteTimer.Tick += (object timerSender, EventArgs timerE) =>
+            EventHandler handler = (object timerSender, EventArgs timerE) =>
             {
+                unpromoteTimer.Stop();
+                if (_promotions.Remove(unpromoteTimer, out var promotion)) unpromoteTimer.Tick -= promotion.Handler;
                 if (PromotedIcons.Contains(notifyIcon))
                 {
                     PromotedIcons.Remove(notifyIcon);
                 }
-                unpromoteTimer.Stop();
             };
+            _promotions.Add(unpromoteTimer, (notifyIcon, handler));
+            unpromoteTimer.Tick += handler;
             unpromoteTimer.Start();
         }
 
@@ -210,15 +216,22 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void CairoSystemTray_Unloaded(object sender, RoutedEventArgs e)
         {
-            if (!_isLoaded)
+            Stop();
+        }
+        internal void Stop()
+        {
+            foreach (var promotion in _promotions) { promotion.Key.Stop(); promotion.Key.Tick -= promotion.Value.Handler; }
+            _promotions.Clear();
+            try { PromotedIcons.Clear(); }
+            finally
             {
-                return;
+                if (_isLoaded)
+                {
+                    _settings.PropertyChanged -= Settings_PropertyChanged;
+                    _notificationArea.NotificationBalloonShown -= NotificationArea_NotificationBalloonShown;
+                    _isLoaded = false;
+                }
             }
-
-            _settings.PropertyChanged -= Settings_PropertyChanged;
-            _notificationArea.NotificationBalloonShown -= NotificationArea_NotificationBalloonShown;
-
-            _isLoaded = false;
         }
     }
 }
