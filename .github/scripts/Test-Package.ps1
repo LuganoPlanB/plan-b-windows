@@ -26,7 +26,9 @@ try {
     Import-Module (Join-Path $root 'scripts/ReleaseManifest.psm1') -Force
     $missing = Join-Path $output 'nonexistent-nsis/makensis.exe'
     try { Resolve-Nsis $missing; throw 'Missing NSIS accepted' }
-    catch { Assert ($_.Exception.Message -like 'NSIS 3.10 is required*') 'missing NSIS fails clearly' }
+    catch { Assert ($_.Exception.Message -like 'NSIS 3.10 or newer is required*') 'missing NSIS fails clearly' }
+    $compiler = Resolve-Nsis $NsisPath
+    $expectedNsis = (& $compiler /VERSION | Out-String).Trim().TrimStart('v')
     $packages = @()
     foreach ($iteration in 1..2) {
         $destination = Join-Path $root 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64'
@@ -46,6 +48,9 @@ try {
         Assert (@($release.files | Where-Object { $_.path -match 'WinSparkle' }).Count -eq 0) "pass $iteration disabled WinSparkle excluded"
         Assert (@($release.files | Where-Object { $_.architecture -eq 'AMD64' -and !$_.origins.Count }).Count -eq 0) "pass $iteration native provenance complete"
         $sbom = Get-Content -LiteralPath $package.release.sbom -Raw | ConvertFrom-Json
+        $nsis = @($sbom.metadata.tools.components | Where-Object name -eq 'NSIS')
+        Assert ($package.nsis -ceq $expectedNsis -and $release.toolchain.nsis -ceq $expectedNsis -and
+            $nsis.Count -eq 1 -and $nsis[0].version -ceq $expectedNsis) "pass $iteration records actual NSIS version"
         $tomlyn = @($sbom.components | Where-Object name -eq 'Tomlyn')
         Assert ($tomlyn.Count -eq 1 -and $tomlyn[0].version -eq '2.11.6' -and $tomlyn[0].licenses[0].expression -eq 'BSD-2-Clause') "pass $iteration Tomlyn pinned SBOM and license"
         Assert (@($package.inputs | Where-Object path -eq 'Tomlyn.dll').Count -eq 1) "pass $iteration ships Tomlyn parser"

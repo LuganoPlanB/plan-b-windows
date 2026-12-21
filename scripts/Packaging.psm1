@@ -10,10 +10,19 @@ function Resolve-Nsis([string]$Path) {
         if ($command) { $Path = $command.Source }
         elseif (${env:ProgramFiles(x86)}) { $Path = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe' }
     }
-    if (!$Path -or !(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'NSIS 3.10 is required. Supply -NsisPath pointing to makensis.exe.' }
-    $version = (& $Path /VERSION | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $version -cne 'v3.10') { throw "Expected NSIS v3.10; found '$version'." }
+    if (!$Path -or !(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'NSIS 3.10 or newer is required. Supply -NsisPath pointing to makensis.exe.' }
+    $null = Get-NsisVersion $Path
     return [IO.Path]::GetFullPath($Path)
+}
+
+function Get-NsisVersion([string]$Path) {
+    $output = (& $Path /VERSION | Out-String).Trim()
+    $version = $null
+    if ($LASTEXITCODE -ne 0 -or $output -cnotmatch '^v([0-9]+(?:\.[0-9]+){1,3})$' -or
+        ![version]::TryParse($Matches[1], [ref]$version) -or $version -lt [version]'3.10') {
+        throw "Expected NSIS 3.10 or newer, found '$output' (exit $LASTEXITCODE)."
+    }
+    return $Matches[1]
 }
 
 function Get-PackageInputs([string]$Directory) {
@@ -49,6 +58,7 @@ function Assert-NsisLog([string]$Path) {
 }
 
 function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [string]$Compiler, [string]$RepositoryRoot) {
+    $nsisVersion = Get-NsisVersion $Compiler
     $manifest = @(Get-PackageInputs $PublishDirectory)
     $app = Join-Path $PublishDirectory 'CairoDesktop.exe'
     $assembly = Join-Path $PublishDirectory 'CairoDesktop.dll'
@@ -95,7 +105,7 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $output)) { throw "NSIS packaging failed. See $log" }
         Assert-NsisLog $log
     } finally { Pop-Location }
-    $result = @{ version = $version; profile = 'x64'; framework = 'net10.0-windows'; inputs = $manifest; installer = $output; sha256 = (Get-FileHash -LiteralPath $output).Hash; nsis = '3.10' }
+    $result = @{ version = $version; profile = 'x64'; framework = 'net10.0-windows'; inputs = $manifest; installer = $output; sha256 = (Get-FileHash -LiteralPath $output).Hash; nsis = $nsisVersion }
     $sdk = (& dotnet --version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Cannot record SDK provenance.' }
     $info = (& dotnet --info | Out-String)
@@ -103,7 +113,7 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     $packageRoot = (& dotnet nuget locals global-packages --list --force-english-output | Out-String).Trim() -replace '^global-packages:\s*', ''
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $packageRoot)) { throw 'Cannot locate package license metadata.' }
     $result.release = New-ReleaseManifest -PublishDirectory $PublishDirectory -OutputDirectory $OutputDirectory -Installer $output -Inputs $manifest `
-        -Source (Get-ReleaseSource $RepositoryRoot) -Toolchain @{sdk=$sdk;dotnetInfo=$info;packageRoot=$packageRoot;nsis='3.10';nsisSha256=(Get-FileHash -LiteralPath $Compiler).Hash;os=[Runtime.InteropServices.RuntimeInformation]::OSDescription}
+        -Source (Get-ReleaseSource $RepositoryRoot) -Toolchain @{sdk=$sdk;dotnetInfo=$info;packageRoot=$packageRoot;nsis=$nsisVersion;nsisSha256=(Get-FileHash -LiteralPath $Compiler).Hash;os=[Runtime.InteropServices.RuntimeInformation]::OSDescription}
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'package.json')
     return $result
 }
