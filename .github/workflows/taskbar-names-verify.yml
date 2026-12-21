@@ -11,7 +11,7 @@ env:
 jobs:
   layout-focused:
     if: >-
-      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 5 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-windows' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -117,7 +117,7 @@ jobs:
         if-no-files-found: error
   horizontal-low:
     if: >-
-      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 5 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-windows' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -176,7 +176,7 @@ jobs:
         $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
         # Let guest startup settle before the unchanged desktop preflight.
         Start-Sleep -Seconds 42
-        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 5 -ApprovedHeadRef ci/modular-desktop-windows -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
         if ($LASTEXITCODE -ne 0) { throw 'Guarded HorizontalBars verification failed.' }
     - name: Expose only approved synthetic captures and receipts for review
       if: always()
@@ -216,7 +216,7 @@ jobs:
   horizontal-high:
     needs: horizontal-low
     if: >-
-      needs.horizontal-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+      needs.horizontal-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 5 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-windows' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -275,7 +275,7 @@ jobs:
         $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
         # Let guest startup settle before the unchanged desktop preflight.
         Start-Sleep -Seconds 42
-        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -HorizontalBars -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 5 -ApprovedHeadRef ci/modular-desktop-windows -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
         if ($LASTEXITCODE -ne 0) { throw 'Guarded HorizontalBars verification failed.' }
     - name: Expose only approved synthetic captures and receipts for review
       if: always()
@@ -314,7 +314,7 @@ jobs:
         retention-days: 7
   tasks-low:
     if: >-
-      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+      github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 5 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-windows' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -373,7 +373,7 @@ jobs:
         $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
         # Let guest startup settle before the unchanged desktop preflight.
         Start-Sleep -Seconds 42
-        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale Low -Phase Create -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 5 -ApprovedHeadRef ci/modular-desktop-windows -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
         if ($LASTEXITCODE -ne 0) { throw 'Guarded TaskWidgets verification failed.' }
     - name: Expose only approved synthetic captures and receipts for review
       if: always()
@@ -419,7 +419,7 @@ jobs:
   tasks-high:
     needs: tasks-low
     if: >-
-      needs.tasks-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 4 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-verify' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
+      needs.tasks-low.result == 'success' && github.event_name == 'pull_request' && github.repository == 'LuganoPlanB/windows' && github.event.pull_request.number == 5 && github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.base.repo.full_name == 'LuganoPlanB/windows' && github.event.pull_request.head.ref == 'ci/modular-desktop-windows' && github.event.pull_request.base.ref == 'master' && github.event.pull_request.base.sha == '8e518b49578a91384a4a39b3679386f32e7778fb'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -478,7 +478,7 @@ jobs:
         $hostAssembly = Join-Path $env:GITHUB_WORKSPACE 'artifacts/task-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
         # Let guest startup settle before the unchanged desktop preflight.
         Start-Sleep -Seconds 42
-        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 4 -ApprovedHeadRef ci/modular-desktop-verify -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
+        pwsh -NoLogo -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 -TaskWidgets -Scale High -Phase Verify -ReviewedSystemTest -TrustedRepository LuganoPlanB/windows -ReviewedHeadSha $env:REVIEWED_HEAD -ReviewedSourceTree $env:REVIEWED_SOURCE_TREE -ApprovedPullRequest 5 -ApprovedHeadRef ci/modular-desktop-windows -ApprovedBaseRef master -ComponentHost $hostAssembly -AfterBin $env:CAIRO_AFTER_BIN
         if ($LASTEXITCODE -ne 0) { throw 'Guarded TaskWidgets verification failed.' }
     - name: Expose only approved synthetic captures and receipts for review
       if: always()
