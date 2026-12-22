@@ -144,6 +144,7 @@ namespace CairoDesktop.Taskbar
 
             _taskbarItems = _shellManager.Tasks.CreateGroupedWindowsCollection();
             _taskbarItems.Filter = Tasks_Filter;
+            if (TaskNames != null) TaskNames.RulePresentationChanged += RulesChanged;
 
             TasksList.ItemsSource = _taskbarItems;
             TasksList2.ItemsSource = _shellManager.Tasks.GroupedWindows;
@@ -172,6 +173,7 @@ namespace CairoDesktop.Taskbar
         {
             if (obj is not ApplicationWindow window) return true;
             if (!window.ShowInTaskbar) return false;
+            if (TaskNames?.ResolveRules(window).Taskbar.Value == false) return false;
 
             // Reading HMonitor may call Windows. Skip it for mirrored taskbars.
             if (TaskbarFilter.ShowsAll(_settings.EnableTaskbarMultiMon, _settings.TaskbarMultiMonMode, Screen.Primary))
@@ -181,6 +183,8 @@ namespace CairoDesktop.Taskbar
             return TaskbarFilter.MatchesScreen(Screen.Primary, monitor == Screen.HMonitor,
                 !Screen.Primary || IsValidHMonitor(monitor));
         }
+
+        private void RulesChanged(object sender, EventArgs args) { if (args is not TaskDisplayNames.RuleChanges { Layout: false }) _taskbarItems?.Refresh(); }
 
         private void setupTaskbarAppearance()
         {
@@ -282,6 +286,7 @@ namespace CairoDesktop.Taskbar
         {
             if (_windowManager?.IsSettingDisplays == true || AllowClose)
             {
+                if (TaskNames != null) TaskNames.RulePresentationChanged -= RulesChanged;
                 _taskbarItems.Filter = null;
                 _taskbarItems.CollectionChanged -= GroupedWindows_Changed;
                 _windowManager.ScreensChanged -= WindowManager_ScreensChanged;

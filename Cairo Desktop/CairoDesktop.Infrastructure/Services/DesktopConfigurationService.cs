@@ -122,6 +122,10 @@ namespace CairoDesktop.Infrastructure.Services
                             status.SetPending(true);
                             return new("menus.toml", 1, 1, "$", "configuration-deferred");
                         }
+                        var candidate = DesktopConfigurationCompiler.Compile(set.Files, owner);
+                        if (!candidate.Success) { RuleConfigurationState.Prepare(null); return candidate.Diagnostic; }
+                        if (candidate.BindingDiagnostic != null) { RuleConfigurationState.Prepare(null); return candidate.BindingDiagnostic; }
+                        RuleConfigurationState.Prepare(candidate.Rules);
                         if (!Ready())
                         {
                             waiting = true;
@@ -136,9 +140,6 @@ namespace CairoDesktop.Infrastructure.Services
                             _ = watch?.ReloadAsync();
                             return new("desktop.toml", 1, 1, "$", "configuration-deferred");
                         }
-                        var candidate = DesktopConfigurationCompiler.Compile(set.Files, owner);
-                        if (!candidate.Success) return candidate.Diagnostic;
-                        if (candidate.BindingDiagnostic != null) return candidate.BindingDiagnostic;
                         if (candidate.NeedsMenuBinding)
                         {
                             waiting = true;
@@ -168,7 +169,7 @@ namespace CairoDesktop.Infrastructure.Services
             if (dispatcher.HasShutdownStarted) return;
             dispatcher.BeginInvoke(new Action(() =>
             {
-                if (!disposed) lease.TryPublish(() => { status.ReportFile(error); return null; }, out _);
+                if (!disposed) lease.TryPublish(() => { if (error != null && error.Code != "configuration-deferred") RuleConfigurationState.Prepare(null); status.ReportFile(error); return null; }, out _);
             }), DispatcherPriority.Background);
         }
 
@@ -214,6 +215,7 @@ namespace CairoDesktop.Infrastructure.Services
             owner.PreferenceEditCompleted -= PreferenceEditCompleted;
             status.Changed -= StatusChanged;
             owner.Transition = null;
+            RuleConfigurationState.Prepare(null);
             PropertyChanged = null;
         }
     }

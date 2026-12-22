@@ -31,11 +31,12 @@ namespace CairoDesktop.Common
                     Diagnostic = candidate.Diagnostic;
                     if (candidate.Success && Diagnostic == null)
                     {
-                        if (candidate.NeedsMenuBinding || candidate.NeedsBarBinding || candidate.NeedsBindingConsumer)
+                        if (candidate.NeedsMenuBinding || candidate.NeedsBarBinding || candidate.NeedsBindingConsumer || candidate.NeedsRuleConsumer)
                         {
                             // Keep the entire candidate inert until accepted
                             // commands and live catalog identities are available.
                             owner.PendingStartupCandidate = candidate;
+                            RuleConfigurationState.Prepare(candidate.Rules);
                             owner.StartupDiagnostic = error => Diagnostic = error;
                         }
                         else if (!candidate.Apply(owner).Applied)

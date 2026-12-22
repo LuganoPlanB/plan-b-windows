@@ -45,11 +45,44 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             this.resolver = resolver ?? new AppNameResolver();
             changes.CollectionChanged += CollectionChanged;
+            RuleConfigurationState.Changed += RulesChanged;
             Reconcile();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
         public TaskPreviewPolicy Previews { get; } = new TaskPreviewPolicy();
+        internal sealed class RuleChanges(object[] windows, bool layout = true) : EventArgs
+        { internal object[] Windows { get; } = windows; internal bool Layout { get; } = layout; }
+        internal event EventHandler<RuleChanges> RulePresentationChanged;
+        internal RuleResolution ResolveRules(object window)
+        {
+            var state = GetName(window);
+            var keys = state?.IdentityKeys;
+            var identity = keys == null ? null : new RuleIdentity(keys.ExecutableLeaf, keys.ExactAumid);
+            var result = RuleConfigurationState.Current.Resolve(identity,
+                null, null, true, state?.HasIdentity != true);
+            if (RuleConfigurationState.Pending?.Resolve(identity, null, null, true, state?.HasIdentity != true).Previews.Value == false)
+                result = result with { Previews = new(false, result.Previews.RuleIndex) };
+            return result;
+        }
+        private readonly Dictionary<object, RuleResolution> ruleStates = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ApplicationNameState, object> ruleOwners = new();
+        private void RulesChanged(object sender, EventArgs args) => UpdateRules();
+        private void UpdateRules(object affected = null, bool identityChanged = false)
+        {
+            var changed = new List<object>();
+            bool layout = identityChanged;
+            foreach (var window in affected == null ? entries.Keys.ToArray() : new[] { affected })
+            {
+                var next = ResolveRules(window);
+                if (ruleStates.TryGetValue(window, out var previous) && previous == next)
+                { if (identityChanged) changed.Add(window); continue; }
+                layout |= previous == null || previous.Group.Value != next.Group.Value || previous.Category.Value != next.Category.Value || previous.Taskbar.Value != next.Taskbar.Value;
+                ruleStates[window] = next; changed.Add(window);
+                Previews.SetSuppressed(window, !next.Previews.Value);
+            }
+            if (changed.Count > 0) RulePresentationChanged?.Invoke(this, new(changed.ToArray(), layout));
+        }
         public string DisplayName
         {
             get
@@ -85,6 +118,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
                 var state = new ApplicationNameState(resolver);
                 var entry = new Entry(state, metadata?.CreateSession(state, handle(window), dispatcher, resolver), ++nextOrdinal);
                 entries.Add(window, entry);
+                ruleOwners.Add(state, window);
                 state.PropertyChanged += NameChanged;
                 if (window is INotifyPropertyChanged observable) observable.PropertyChanged += WindowChanged;
                 Refresh(entry);
@@ -138,13 +172,20 @@ namespace CairoDesktop.Taskbar.SupportingClasses
                 catch (OperationCanceledException) { }
             }
         }
-        private void NameChanged(object sender, PropertyChangedEventArgs args) =>
+        private void NameChanged(object sender, PropertyChangedEventArgs args)
+        {
+            if (sender is ApplicationNameState state && args?.PropertyName == nameof(ApplicationNameState.IdentityRevision))
+            { if (ruleOwners.TryGetValue(state, out var window)) UpdateRules(window, true); }
+            else if (args == null) UpdateRules();
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+        }
         private void Remove(object window)
         {
             var entry = entries[window];
             Previews.Forget(window);
             entries.Remove(window);
+            ruleStates.Remove(window);
+            ruleOwners.Remove(entry.State);
             if (window is INotifyPropertyChanged observable) observable.PropertyChanged -= WindowChanged;
             entry.State.PropertyChanged -= NameChanged;
             lock (entry)
@@ -163,6 +204,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             disposed = true;
             Previews.Dispose();
             changes.CollectionChanged -= CollectionChanged;
+            RuleConfigurationState.Changed -= RulesChanged;
             foreach (var window in entries.Keys.ToArray()) Remove(window);
             NameChanged(this, null);
             _ = WhenIdle.ContinueWith(_ => readers.Dispose(), TaskScheduler.Default);

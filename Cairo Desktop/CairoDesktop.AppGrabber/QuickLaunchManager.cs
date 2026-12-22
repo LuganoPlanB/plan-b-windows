@@ -47,18 +47,17 @@ namespace CairoDesktop.AppGrabber
 
         public ApplicationInfo GetQuickLaunchApplicationInfo(ApplicationWindow window)
         {
+            if (!string.IsNullOrEmpty(window.AppUserModelID))
+                foreach (ApplicationInfo app in _appGrabber.QuickLaunch)
+                    if (app.Target == window.AppUserModelID) return app;
             // it would be nice to cache this, but need to handle case of user adding/removing app via various means after first access
             foreach (ApplicationInfo ai in _appGrabber.QuickLaunch)
             {
-                if (ai.Target.ToLower() == window.WinFileName.ToLower() || (window.IsUWP && ai.Target == window.AppUserModelID))
+                if (StableTaskIdentity.Matches(ai.Target, window.WinFileName, window.AppUserModelID))
                 {
                     return ai;
                 }
                 
-                if (window.Title.ToLower().Contains(ai.Name.ToLower()))
-                {
-                    return ai;
-                }
             }
 
             return null;

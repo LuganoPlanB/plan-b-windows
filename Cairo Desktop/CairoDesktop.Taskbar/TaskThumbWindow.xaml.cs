@@ -45,6 +45,7 @@ namespace CairoDesktop.Taskbar
         private readonly TaskDisplayNames _names;
         internal Func<ITaskPreviewNative, ITaskPreviewNative> PreviewNativeDecorator;
         internal bool CanPreview(ApplicationWindow window) => !isClosing && TaskButton?.IsLoaded == true && _names != null &&
+            _names.ResolveRules(window).Previews.Value &&
             _names.Previews.Allows(window, _settings.EnableTaskbarThumbnails && !TaskButton.PreviewFailed, IsDwmEnabled,
                 TaskButton.WindowGroup?.Count ?? 0, TaskButton.WindowGroup?.Any(member => ReferenceEquals(member, window)) == true,
                 _names.GetName(window)?.HasIdentity == true);

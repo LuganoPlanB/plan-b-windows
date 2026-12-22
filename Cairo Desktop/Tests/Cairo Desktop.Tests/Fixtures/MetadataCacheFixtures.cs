@@ -26,6 +26,7 @@ namespace CairoDesktop.Tests.Fixtures
             internal uint Pid = 7;
             internal long Started = 42;
             internal string Aumid = "Example_abc!Draw", PackageRevision = "package-one";
+            internal string ProcessAumid;
             internal ImageRevision Image = new ImageRevision(1, 2, 3, 4);
             internal int PackageCalls, VersionCalls, RevisionReads;
             internal bool MissingPackage, Denied;
@@ -42,7 +43,7 @@ namespace CairoDesktop.Tests.Fixtures
             internal Frame(Model state) => this.state = state;
             public uint GetProcessId(IntPtr window) { state.BeforeCapture?.Invoke(); return state.Pid; }
             public string GetWindowAumid(IntPtr window) => state.Aumid;
-            public ProcessIdentity ReadProcess(uint processId) => new ProcessIdentity(null, @"C:\Apps\Editor.exe", state.Started);
+            public ProcessIdentity ReadProcess(uint processId) => new ProcessIdentity(state.ProcessAumid, @"C:\Apps\Editor.exe", state.Started);
             public bool IsProcessCurrent(uint processId, long started) => state.Pid == processId && state.Started == started;
             public string GetPackageRevision(string exactAumid) =>
                 Interlocked.Increment(ref state.PackageRevisionReads) == state.MissingPackageRevisionAt ? null : state.PackageRevision;
