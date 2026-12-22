@@ -263,7 +263,7 @@ namespace CairoDesktop.Testing.Physical
                             if(settingsOwners[pid] && name.ToString()=="Windows.UI.Core.CoreWindow" && cloak==2 && !minimized && !task) settingsCoreWindows++;
                             if(frameOwners[pid] && name.ToString()=="ApplicationFrameWindow" && cloak==2 && !minimized && !task && !settingsWindow)
                             { closedSettingsFrames++;return true; }
-                            if (PhysicalDesktopPolicy.BlocksCleanDesktop(name.ToString(), explorer, true, visible, minimized, task, cloaked, tool, textInputOwners[pid],width,height,osOwners[pid],settingsWindow,shellExperienceOwners[pid],cloak)) {
+                            if (PhysicalDesktopPolicy.BlocksCleanDesktop(name.ToString(), explorer, true, visible, minimized, task, cloaked, tool, textInputOwners[pid],width,height,osOwners[pid],settingsWindow,shellExperienceOwners[pid],cloak,bounds[0],bounds[1])) {
                                 string category=PhysicalDesktopPolicy.WindowBlockerCategory(minimized,task,cloaked,true);
                                 Detail(category,name.ToString(),process,window,bounds,visible,minimized,task,tool,cloaked);Block(category);
                             }

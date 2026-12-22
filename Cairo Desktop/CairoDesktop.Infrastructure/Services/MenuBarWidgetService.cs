@@ -15,13 +15,20 @@ namespace CairoDesktop.Infrastructure.Services
     public sealed class MenuBarWidgetService : IDisposable
     {
         private readonly ICairoApplication _application;
+        private readonly ExternalWidgetRegistry _external;
+        private readonly HashSet<string> _externalIds = new(StringComparer.Ordinal);
+        private readonly HashSet<WidgetInstance> _externalInstances = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<FrameworkElement> _externalViews = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<UserControlMenuBarExtension, string> _ids = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<IMenuBar, Host> _hosts = new(ReferenceEqualityComparer.Instance);
         private WidgetHostService _widgets;
         private bool _disposed;
         private int _compatibility;
         private System.Windows.Threading.Dispatcher _dispatcher;
-        public MenuBarWidgetService(ICairoApplication application) => _application = application;
+        internal int TrackedViewCount => _hosts.Values.Sum(host => host.TrackedViewCount);
+        public MenuBarWidgetService(ICairoApplication application) : this(application, null) { }
+        public MenuBarWidgetService(ICairoApplication application, ExternalWidgetRegistry external)
+        { _application = application; _external = external; }
 
         public IReadOnlyList<(string InstanceId, Exception Error)> Refresh(IMenuBar bar, Grid panel, string monitorId) => Refresh(bar, panel, monitorId, null);
         public IReadOnlyList<(string InstanceId, Exception Error)> Refresh(IMenuBar bar, Grid panel, string monitorId, HorizontalRegionHost surface)
@@ -33,6 +40,7 @@ namespace CairoDesktop.Infrastructure.Services
             if (_widgets == null)
             {
                 _ids.Clear();
+                _externalIds.Clear();
                 var registrations = new List<WidgetRegistration>();
                 _compatibility = 0;
                 foreach (var extension in extensions)
@@ -40,6 +48,43 @@ namespace CairoDesktop.Infrastructure.Services
                     var descriptor = extension.WidgetDescriptor ?? new WidgetDescriptor("compat-" + ++_compatibility, new[] { WidgetLocation.MenuBar });
                     _ids.Add(extension, descriptor.Id);
                     registrations.Add(Registration(extension, descriptor));
+                }
+                foreach (var registration in _external?.Registrations ?? Array.Empty<WidgetRegistration>())
+                {
+                    if (registrations.Any(r => r.Descriptor.Id == registration.Descriptor.Id))
+                    { _external.Report("External widget ID conflicts with a legacy extension; choose another external- ID."); continue; }
+                    _externalIds.Add(registration.Descriptor.Id);
+                    registrations.Add(new(registration.Descriptor, context =>
+                    {
+                        var instance = registration.Create(context);
+                        if (instance != null && !_externalInstances.Add(instance))
+                            throw new InvalidOperationException("External factory reused an owned instance.");
+                        FrameworkElement acquiredView = null;
+                        bool mayDispose = true;
+                        try
+                        {
+                            if (instance != null)
+                            {
+                                var view = instance.View as FrameworkElement ?? throw new InvalidOperationException("External widget requires a WPF view.");
+                                if (_externalViews.Contains(view) || !context.Host.CanAttach(view))
+                                { mayDispose = false; throw new InvalidOperationException("External factory reused a parented or owned view."); }
+                                _externalViews.Add(view); acquiredView = view;
+                                view.MinWidth = Math.Max(view.MinWidth, registration.Descriptor.MinimumWidth);
+                                view.MinHeight = Math.Max(view.MinHeight, registration.Descriptor.MinimumHeight);
+                                ((Host)context.Host).Remember(view, registration.Descriptor.Id, true);
+                                return new ExternalInstance(instance, view, (Host)context.Host, _external,
+                                    () => { _externalInstances.Remove(instance); _externalViews.Remove(view); });
+                            }
+                        }
+                        catch
+                        {
+                            _externalInstances.Remove(instance);
+                            if (acquiredView != null) _externalViews.Remove(acquiredView);
+                            if (mayDispose) instance?.Dispose();
+                            throw;
+                        }
+                        return instance;
+                    }));
                 }
                 _widgets = new WidgetHostService(registrations);
             }
@@ -53,7 +98,7 @@ namespace CairoDesktop.Infrastructure.Services
             }
             if (!_hosts.TryGetValue(bar, out var host))
             {
-                host = new Host(bar, panel, monitorId, surface); _hosts.Add(bar, host);
+                host = new Host(bar, panel, monitorId, surface, _external); _hosts.Add(bar, host);
             }
             var failures = new List<(string, Exception)>();
             var placements = new List<WidgetPlacement>();
@@ -63,13 +108,25 @@ namespace CairoDesktop.Infrastructure.Services
                 if (!_ids.TryGetValue(extension, out string id))
                 {
                     var descriptor = extension.WidgetDescriptor ?? new WidgetDescriptor("compat-" + ++_compatibility, new[] { WidgetLocation.MenuBar });
+                    if (_externalIds.Remove(descriptor.Id))
+                    {
+                        _widgets.RetireRegistration(descriptor.Id);
+                        _external.Report("External widget ID conflicts with a late legacy extension; external definition disabled until restart.");
+                    }
                     _widgets.Register(Registration(extension, descriptor));
                     id = descriptor.Id; _ids.Add(extension, id);
                 }
                 try { if ((surface == null || surface.Includes(LogicalId(id))) && extension.IsEnabled(bar)) placements.Add(new(id, id)); }
                 catch (Exception error) { failures.Add((id, error)); }
             }
-            failures.AddRange(_widgets.ReconcileWidgets(host, placements));
+            if (surface == null || surface.Includes("compatibility"))
+                foreach (var id in _externalIds)
+                    if (!_hosts.Values.Any(other => !ReferenceEquals(other, host) && other.MonitorId == monitorId && other.ActiveExternal.Contains(id)) &&
+                        _external.Placement(id) is { } placement) placements.Add(placement);
+            foreach (var failure in _widgets.ReconcileWidgets(host, placements))
+                if (_externalIds.Contains(failure.InstanceId))
+                    _external.Report("External widget view failed; remove its trusted DLL and restart or use /recovery=true.");
+                else failures.Add(failure);
             var views = _widgets.Views(host.BarId);
             panel.ColumnDefinitions.Clear();
             for (int i = 0; i < views.Count; i++)
@@ -82,7 +139,7 @@ namespace CairoDesktop.Infrastructure.Services
             }
             return failures.AsReadOnly();
         }
-        private static string LogicalId(string id) => id.StartsWith("compat-", StringComparison.Ordinal) ? "compatibility" : id;
+        private static string LogicalId(string id) => id.StartsWith("compat-", StringComparison.Ordinal) || id.StartsWith("external-", StringComparison.Ordinal) ? "compatibility" : id;
         private static WidgetRegistration Registration(UserControlMenuBarExtension extension, WidgetDescriptor descriptor) => new(descriptor, context =>
         {
             var host = (Host)context.Host;
@@ -111,23 +168,52 @@ namespace CairoDesktop.Infrastructure.Services
             internal readonly IMenuBar Bar;
             private readonly Grid _panel;
             private readonly HorizontalRegionHost surface;
-            private readonly Dictionary<object, string> ids = new(ReferenceEqualityComparer.Instance);
+            private sealed record Id(string Value, bool External);
+            private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Id> ids = new();
+            private readonly ExternalWidgetRegistry external;
+            internal readonly HashSet<string> ActiveExternal = new(StringComparer.Ordinal);
+            internal int TrackedViewCount => ids.Count();
             public string BarId { get; } = Guid.NewGuid().ToString("N");
             public string MonitorId { get; }
             public WidgetLocation Location => WidgetLocation.MenuBar;
-            internal Host(IMenuBar bar, Grid panel, string monitorId, HorizontalRegionHost surface) { Bar = bar; _panel = panel; MonitorId = monitorId; this.surface = surface; }
-            internal void Remember(object view, string id) => ids[view] = id;
+            internal Host(IMenuBar bar, Grid panel, string monitorId, HorizontalRegionHost surface, ExternalWidgetRegistry external)
+            { Bar = bar; _panel = panel; MonitorId = monitorId; this.surface = surface; this.external = external; }
+            internal void Remember(object view, string id, bool isExternal = false) => ids.AddOrUpdate(view, new Id(id, isExternal));
+            internal void Forget(object view) => ids.Remove(view);
             public bool HasService(Type type) => type == typeof(IMenuBar);
             public bool CanAttach(object view) => view is FrameworkElement element && element.Parent == null && VisualTreeHelper.GetParent(element) == null;
             public void Attach(object view)
             {
+                if (!ids.TryGetValue(view, out var id)) throw new InvalidOperationException("Unknown widget view.");
                 if (surface == null) _panel.Children.Add((UIElement)view);
-                else surface.Attach(BarId + ids[view], LogicalId(ids[view]), (FrameworkElement)view);
+                else surface.Attach(BarId + id.Value, LogicalId(id.Value), (FrameworkElement)view);
+                if (id.External) ActiveExternal.Add(id.Value);
             }
             public void Detach(object view)
             {
-                if (surface != null && ids.Remove(view, out string id)) surface.Detach(BarId + id);
-                if (_panel.Children.Contains((UIElement)view)) _panel.Children.Remove((UIElement)view);
+                ids.TryGetValue(view, out var id);
+                try
+                {
+                    if (surface != null && id != null) surface.Detach(BarId + id.Value);
+                    if (_panel.Children.Contains((UIElement)view)) _panel.Children.Remove((UIElement)view);
+                }
+                catch when (id?.External == true)
+                { external?.Report("External widget presentation cleanup failed; restart in recovery mode."); }
+                finally { ids.Remove(view); if (id != null) ActiveExternal.Remove(id.Value); }
+            }
+        }
+        private sealed class ExternalInstance(WidgetInstance inner, FrameworkElement view, Host host, ExternalWidgetRegistry registry, Action release) : WidgetInstance
+        {
+            public override object View => view;
+            protected override void OnAttach(WidgetContext context) => inner.Attach(context);
+            protected override void OnUpdate(WidgetContext context) => inner.Update(context);
+            protected override void OnDetach()
+            { try { inner.Detach(); } catch { registry.Report("External widget detach failed; restart in recovery mode."); } }
+            protected override void OnDispose()
+            {
+                try { inner.Dispose(); }
+                catch { registry.Report("External widget cleanup failed; restart in recovery mode."); }
+                finally { host.Forget(view); release(); }
             }
         }
         private sealed class Instance : WidgetInstance

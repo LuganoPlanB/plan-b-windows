@@ -186,6 +186,18 @@ namespace CairoDesktop
                     };
 
                     LifecycleRecovery.Current.Record("extension discovery", "begin");
+                    services.AddSingleton(provider =>
+                    {
+                        var registry = CairoDesktop.Infrastructure.Services.TrustedWidgetDiscovery.Discover(
+                            CairoDesktop.Infrastructure.Services.TrustedWidgetDiscovery.IsOptedIn(args),
+                            LifecycleRecovery.Current.IsRecovery,
+                            Array.ConvertAll(extensionPaths, path => Path.Combine(path, "TrustedWidgets")),
+                            diagnostic => LifecycleRecovery.Current.Record("trusted widgets", diagnostic));
+                        if (CairoDesktop.Infrastructure.Services.TrustedWidgetDiscovery.IsOptedIn(args) && !LifecycleRecovery.Current.IsRecovery)
+                            CairoDesktop.Infrastructure.Services.TrustedWidgetSettings.ReadAndApply(registry,
+                                Path.Combine(ApplicationIdentity.Profile.ExtensionsDirectory, "TrustedWidgets", "config"));
+                        return registry;
+                    });
                     if (!LifecycleRecovery.Current.IsRecovery)
                         services.AddDependencyLoadingServices(context.Configuration, extensionPaths);
 

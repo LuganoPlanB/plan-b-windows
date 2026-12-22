@@ -1,0 +1,6 @@
+schema = 1
+[widget.external-sample]
+enabled = true
+label = "Lugano"
+offset-minutes = 60
+format = "HH:mm:ss"

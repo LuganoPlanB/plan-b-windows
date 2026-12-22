@@ -63,6 +63,17 @@ namespace CairoDesktop.Common
 
         internal static bool IsLocalDrive(DriveType type) => type is DriveType.Fixed or DriveType.Removable or DriveType.Ram;
 
+        // Explicit widget sidecars are data only. Pin ancestors and open the fixed
+        // leaf without following reparse points, just like TOML reads.
+        internal byte[] ReadWidgetMetadata()
+        {
+            using var pins = PinRoot(false);
+            using var handle = Open(Path.Combine(root, "widget.json"), directory: false);
+            using var stream = new FileStream(handle, FileAccess.Read);
+            if (stream.Length > DesktopTomlReader.MaximumBytes) throw new IOException("Metadata limit.");
+            var bytes = new byte[stream.Length]; stream.ReadExactly(bytes); return bytes;
+        }
+
         // Explicit editor writes reuse the reader's redirect/local-drive boundary.
         // Parent handles remain pinned through temporary creation and replacement.
         internal IDisposable PinRoot(bool create)

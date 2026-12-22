@@ -1,0 +1,11 @@
+{
+  "id": "external-sample",
+  "apiVersion": 1,
+  "placements": ["MenuBar"],
+  "multiplicity": "PerMonitor",
+  "settings": {
+    "label": { "type": "string", "default": "Sample clock" },
+    "offset-minutes": { "type": "int", "default": 60 },
+    "format": { "type": "string", "default": "HH:mm:ss" }
+  }
+}

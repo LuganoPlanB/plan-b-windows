@@ -52,14 +52,14 @@ namespace CairoDesktop.Services
                 {
                     string key = args[i];
                     if (key == "--json") { if (!options.TryAdd(key, "true")) return Fail(2, "duplicate-option"); continue; }
-                    if (key is not ("--config" or "--file" or "--output" or "--image" or "--select") || ++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal)) return Fail(2, "unknown-option");
+                    if (key is not ("--config" or "--file" or "--output" or "--image" or "--select" or "--metadata") || ++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal)) return Fail(2, "unknown-option");
                     string value = args[i];
                     if (key == "--image") images.Add(value);
                     else if (key == "--select") selected.Add(value);
                     else if (!options.TryAdd(key, value)) return Fail(2, "duplicate-option");
                 }
                 bool config = operation.StartsWith("config ", StringComparison.Ordinal), suggest = operation == "aliases suggest";
-                if (options.Keys.Any(k => k != "--json" && !(config && k == "--config") && !((operation == "config export" || suggest) && k == "--output") && !(operation == "config export" && k == "--file")) ||
+                if (options.Keys.Any(k => k != "--json" && !(config && k == "--config") && !((operation == "config export" || suggest) && k == "--output") && !(operation == "config export" && k == "--file") && !(operation == "widgets list" && k == "--metadata")) ||
                     !suggest && (images.Count != 0 || selected.Count != 0) || images.Count > 64 || selected.Count > 64)
                     return Fail(2, "option-not-applicable");
                 string content;
@@ -100,8 +100,21 @@ namespace CairoDesktop.Services
                 }
                 else if (operation == "widgets list")
                 {
-                    var widgets = BarLayoutPolicy.WidgetIds.OrderBy(id => id, StringComparer.Ordinal).ToArray();
-                    content = json ? JsonSerializer.Serialize(widgets) : string.Join("\n", widgets);
+                    if (options.TryGetValue("--metadata", out string metadataPath))
+                    {
+                        if (!string.Equals(Path.GetFileName(metadataPath), "widget.json", StringComparison.Ordinal)) return Fail(3, "invalid-widget-metadata-name");
+                        metadataPath = Path.GetFullPath(metadataPath);
+                        var bytes = new DesktopConfigurationFiles(Path.GetDirectoryName(metadataPath)).ReadWidgetMetadata();
+                        ExternalWidgetMetadata metadata;
+                        try { metadata = ExternalWidgetMetadata.Parse(bytes); }
+                        catch { return Fail(3, "invalid-widget-metadata"); }
+                        content = json ? JsonSerializer.Serialize(metadata) : metadata.Id + " API " + metadata.ApiVersion;
+                    }
+                    else
+                    {
+                        var widgets = BarLayoutPolicy.WidgetIds.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+                        content = json ? JsonSerializer.Serialize(widgets) : string.Join("\n", widgets);
+                    }
                 }
                 else
                 {
