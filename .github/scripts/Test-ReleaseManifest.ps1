@@ -21,13 +21,31 @@ try {
     Set-Content (Join-Path $publish 'CairoDesktop.exe') 'fixture apphost'
     Set-Content (Join-Path $publish 'coreclr.dll') 'fixture runtime native'
     Set-Content (Join-Path $publish 'sni.dll') 'fixture legacy native'
+    $assembly = [System.Management.Automation.PSObject].Assembly.Location
+    Copy-Item -LiteralPath $assembly -Destination (Join-Path $publish 'CairoDesktop.dll')
+    $assemblyVersion = [Reflection.AssemblyName]::GetAssemblyName($assembly).Version.ToString()
+    $assemblyFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion
     Set-Content (Join-Path $publish 'CairoDesktop.runtimeconfig.json') '{"runtimeOptions":{"tfm":"net10.0","includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.5"}]}}'
     $deps = @{runtimeTarget=@{name='net10.0/win-x64'};targets=@{'net10.0/win-x64'=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{native=@{'runtimes/win-x64/native/coreclr.dll'=@{}}}}};libraries=@{'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.5'=@{type='runtimepack';sha512='fixture-package-hash'}}}
     $deps.targets['net10.0/win-x64']['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{native=@{'runtimes/win-x64/native/sni.dll'=@{}}}
     $deps.libraries['runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0'] = @{type='package'}
-    $deps.targets['net10.0/win-x64']['CairoDesktop/1.0.0'] = @{}
-    $deps.libraries['CairoDesktop/1.0.0'] = @{type='project'}
+    $deps.targets['net10.0/win-x64']['CairoDesktop/1.0.25'] = @{runtime=@{'CairoDesktop.dll'=@{}}}
+    $deps.libraries['CairoDesktop/1.0.25'] = @{type='project'}
     $deps | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $publish 'CairoDesktop.deps.json')
+    Set-Content (Join-Path $publish 'PlanB.Cli.exe') 'fixture console apphost'
+    Copy-Item -LiteralPath $assembly -Destination (Join-Path $publish 'PlanB.Cli.dll')
+    $cliDeps = @{runtimeTarget=@{name='net10.0/win-x64'};targets=@{'net10.0/win-x64'=@{'PlanB.Cli/1.0.0'=@{runtime=@{'PlanB.Cli.dll'=@{}}}}};libraries=@{'PlanB.Cli/1.0.0'=@{type='project'}}}
+    $cliDeps.targets['net10.0/win-x64']['PlanB.Cli/1.0.0'].dependencies = @{CairoDesktop='1.0.0'}
+    $cliDeps.targets['net10.0/win-x64']['CairoDesktop/1.0.0'] = @{runtime=@{'CairoDesktop.dll'=@{fileVersion='0.0.0.0'}}}
+    $cliDeps.libraries['CairoDesktop/1.0.0'] = @{type='project'}
+    $reference = 'CairoDesktop.Reference/' + $assemblyVersion
+    $cliDeps.targets['net10.0/win-x64']['PlanB.Cli/1.0.0'].dependencies['CairoDesktop.Reference'] = $assemblyVersion
+    $cliDeps.targets['net10.0/win-x64'][$reference] = @{runtime=@{'CairoDesktop.dll'=@{assemblyVersion=$assemblyVersion;fileVersion=$assemblyFileVersion}}}
+    $cliDeps.libraries[$reference] = @{type='reference'}
+    $cliDeps.targets['net10.0/win-x64']['PlanB.Cli/1.0.0'].dependencies['Package.Reference'] = '2.0.0'
+    $cliDeps.targets['net10.0/win-x64']['Package.Reference/2.0.0'] = @{}
+    $cliDeps.libraries['Package.Reference/2.0.0'] = @{type='package';sha512='exact-nuget-hash'}
+    $cliDeps | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $publish 'PlanB.Cli.deps.json')
     $installer = Join-Path $output 'fixture.exe'; Set-Content $installer 'fixture installer, never signed'
     $inputs = @(Get-ChildItem $publish -File | ForEach-Object { @{path=$_.Name;sha256=(Get-FileHash $_.FullName).Hash;architecture=$(if ($_.Extension -in @('.dll','.exe')) {'AMD64'} else {$null})} })
     $source = @{revision=('a' * 40);dirty=$false;files=@(@{path='fixture';sha256=('b'*64)})}
@@ -42,6 +60,51 @@ try {
     Set-Content $legacyNuspec '<package><metadata><licenseUrl>http://go.microsoft.com/fwlink/?LinkId=329770</licenseUrl></metadata></package>'
     Set-Content (Join-Path $legacy 'dotnet_library_license.txt') 'fixture license terms'
     Check 'generate clean fixture and verify all checksums' { $null = New-ReleaseManifest $publish $output $installer $inputs $source $tools }
+    Check 'console apphost and entry assembly retain separate provenance' {
+        $manifest = Get-Content (Join-Path $output 'release-manifest.json') -Raw | ConvertFrom-Json
+        if (@($manifest.files | Where-Object { $_.path -eq 'PlanB.Cli.exe' -and $_.origins -contains 'dotnet-sdk-apphost/10.0.401' }).Count -ne 1 -or
+            @($manifest.files | Where-Object { $_.path -eq 'PlanB.Cli.dll' -and $_.origins -contains 'PlanB.Cli/1.0.0' }).Count -ne 1) { throw 'CLI provenance missing' }
+    }
+    Check 'verified compiler reference collapses to one project edge without NuGet provenance' {
+        $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
+        if (@($sbom.components | Where-Object name -eq 'CairoDesktop.Reference').Count -ne 0) { throw 'Phantom compiler reference retained' }
+        $edge = @($sbom.dependencies | Where-Object ref -eq 'PlanB.Cli/1.0.0')
+        if ($edge.Count -ne 1 -or @($edge[0].dependsOn | Where-Object { $_ -eq 'CairoDesktop/1.0.25' }).Count -ne 1 -or
+            @($edge[0].dependsOn | Sort-Object -Unique).Count -ne @($edge[0].dependsOn).Count) { throw 'Compiler alias edge was not canonicalized and deduplicated' }
+        $package = @($sbom.components | Where-Object name -eq 'Package.Reference')
+        if ($package.Count -ne 1 -or $package[0].purl -cne 'pkg:nuget/Package.Reference@2.0.0' -or $edge[0].dependsOn -notcontains 'Package.Reference/2.0.0') { throw 'Exact NuGet identity changed' }
+    }
+    $guiDepsPath = Join-Path $publish 'CairoDesktop.deps.json'
+    $cliDepsPath = Join-Path $publish 'PlanB.Cli.deps.json'
+    $guiDepsBytes = [IO.File]::ReadAllBytes($guiDepsPath)
+    $cliDepsBytes = [IO.File]::ReadAllBytes($cliDepsPath)
+    try {
+        $cliDeps.targets['net10.0/win-x64'][$reference].runtime['CairoDesktop.dll'].assemblyVersion = '0.0.0.1'
+        $cliDeps | ConvertTo-Json -Depth 20 | Set-Content $cliDepsPath
+        Reject 'inconsistent compiler reference metadata rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Inconsistent reference assets*'
+        $cliDeps.targets['net10.0/win-x64'][$reference].runtime['CairoDesktop.dll'].assemblyVersion = $assemblyVersion
+        $cliDeps.targets['net10.0/win-x64'][$reference].runtime = @{'missing.dll'=@{assemblyVersion=$assemblyVersion}}
+        $cliDeps | ConvertTo-Json -Depth 20 | Set-Content $cliDepsPath
+        Reject 'missing compiler reference runtime asset rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Missing project runtime asset*'
+        $cliDeps.targets['net10.0/win-x64'][$reference].runtime = @{'CairoDesktop.dll'=@{assemblyVersion=$assemblyVersion;fileVersion=$assemblyFileVersion}}
+        $cliDeps.targets['net10.0/win-x64']['PlanB.Cli/1.0.0'].dependencies['Package.Reference'] = '2.0.1'
+        $cliDeps | ConvertTo-Json -Depth 20 | Set-Content $cliDepsPath
+        Reject 'NuGet dependency versions require exact resolution' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Unresolved SBOM dependency: Package.Reference/2.0.1*'
+        $cliDeps.targets['net10.0/win-x64']['PlanB.Cli/1.0.0'].dependencies['Package.Reference'] = '2.0.0'
+        [IO.File]::WriteAllBytes($cliDepsPath, $cliDepsBytes)
+        $deps.targets['net10.0/win-x64']['DuplicateProject/1.0.25'] = @{runtime=@{'CairoDesktop.dll'=@{}}}
+        $deps.libraries['DuplicateProject/1.0.25'] = @{type='project'}
+        $deps | ConvertTo-Json -Depth 20 | Set-Content $guiDepsPath
+        Reject 'ambiguous project asset match rejected' { New-ReleaseManifest $publish $output $installer $inputs $source $tools } '*Ambiguous project dependency alias*'
+    } finally {
+        [IO.File]::WriteAllBytes($guiDepsPath, $guiDepsBytes)
+        [IO.File]::WriteAllBytes($cliDepsPath, $cliDepsBytes)
+    }
+    Check 'published dependency documents stay byte identical during generation' {
+        $null = New-ReleaseManifest $publish $output $installer $inputs $source $tools
+        if ((Compare-Object $guiDepsBytes ([IO.File]::ReadAllBytes($guiDepsPath))) -or
+            (Compare-Object $cliDepsBytes ([IO.File]::ReadAllBytes($cliDepsPath)))) { throw 'Runtime dependency manifest rewritten' }
+    }
     Check 'project source points to the organization at the packaged revision' {
         $sbom = Get-Content (Join-Path $output 'sbom.cdx.json') -Raw | ConvertFrom-Json
         $project = @($sbom.components | Where-Object name -eq 'CairoDesktop')

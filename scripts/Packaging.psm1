@@ -64,6 +64,11 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     $assembly = Join-Path $PublishDirectory 'CairoDesktop.dll'
     if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $assembly)) { throw 'Package requires CairoDesktop.exe and CairoDesktop.dll.' }
     if (@($manifest | Where-Object { $_.path -eq 'CairoDesktop.exe' -and $_.architecture -eq 'AMD64' }).Count -ne 1) { throw 'Package apphost must be AMD64.' }
+    if (@($manifest | Where-Object { $_.path -eq 'PlanB.Cli.exe' -and $_.architecture -eq 'AMD64' }).Count -ne 1 -or
+        !(Test-Path -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.dll')) -or
+        !(Test-Path -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.deps.json'))) { throw 'Package requires AMD64 PlanB.Cli companion.' }
+    $cliRuntime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.runtimeconfig.json') -Raw | ConvertFrom-Json
+    if ($cliRuntime.runtimeOptions.tfm -ne 'net10.0') { throw 'CLI requires .NET 10 publish output.' }
     $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'CairoDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($runtime.runtimeOptions.tfm -ne 'net10.0') { throw 'Package requires .NET 10 publish output.' }
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion

@@ -141,6 +141,8 @@ namespace CairoDesktop
                     services.AddSingleton<DesktopConfigurationService>();
                     services.AddSingleton<MenuConfigurationIntegration>();
                     services.AddHostedService(s => s.GetRequiredService<DesktopConfigurationService>());
+                    services.AddSingleton<CairoDesktop.Infrastructure.Services.DesktopReloadEndpoint>();
+                    services.AddHostedService(s => s.GetRequiredService<CairoDesktop.Infrastructure.Services.DesktopReloadEndpoint>());
 
                     services.AddSingleton<IInitializationService, CairoApplicationInitializationService>();
 

@@ -24,9 +24,10 @@ namespace CairoDesktop.Common
         public static ConfigurationDiagnostic StartupConfigurationDiagnostic => _startup.Diagnostic;
 
         private static string _settingsPath = ApplicationIdentity.Profile.SettingsFile;
-        private static SettingsFile<Settings> _settingsFile = new SettingsFile<Settings>(_settingsPath, new Settings(),
+        private static readonly Lazy<SettingsFile<Settings>> _settingsFileOwner = new(() => new SettingsFile<Settings>(_settingsPath, new Settings(),
             value => value != null && SettingsValidation.RequiredFields(value.Theme,
-                value.DesktopOverlayHotKey, value.CairoMenuHotKey));
+                value.DesktopOverlayHotKey, value.CairoMenuHotKey)));
+        private static SettingsFile<Settings> _settingsFile => _settingsFileOwner.Value;
         private static readonly SettingsStartup _startup = new(() => new SettingsConfiguration(
             _settingsFile.Settings, _settingsFile.LoadedProperties, preferences => _settingsFile.Settings = preferences),
             Path.Combine(ApplicationIdentity.Profile.RoamingDirectory, "config"));

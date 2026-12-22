@@ -26,6 +26,59 @@ function New-ReleaseManifest {
     if ($runtime.runtimeOptions.tfm -ne 'net10.0') { throw 'Manifest requires .NET 10.' }
     $target = $deps.targets[$deps.runtimeTarget.name]
     if (!$target) { throw 'Missing dependency runtime target.' }
+    # The companion has its own entry assembly and dependency manifest. Merge
+    # provenance only; both original runtime manifests remain unchanged on disk.
+    $cliDeps = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    $cliTarget = $cliDeps.targets[$cliDeps.runtimeTarget.name]
+    if (!$cliTarget) { throw 'Missing CLI dependency runtime target.' }
+    $aliases = @{}
+    foreach ($key in $target.Keys) { $aliases[$key] = $key }
+    function Runtime-Assets($entry) { @($entry.runtime.Keys | Sort-Object -CaseSensitive) }
+    function Verify-ProjectAssets($entry, [bool]$reference) {
+        $assets = @(Runtime-Assets $entry)
+        if (!$assets.Count) { throw 'Project dependency has no runtime assets.' }
+        if ($reference -and ($entry.native.Count -or $entry.resources.Count -or $entry.runtimeTargets.Count -or $entry.dependencies.Count)) { throw 'Inconsistent reference assets.' }
+        foreach ($asset in $assets) {
+            if ([IO.Path]::IsPathRooted($asset) -or $asset -match '(^|[\\/])\.\.([\\/]|$)') { throw 'Inconsistent reference assets.' }
+            $image = Join-Path $PublishDirectory $asset
+            if (!(Test-Path -LiteralPath $image -PathType Leaf)) { throw 'Missing project runtime asset.' }
+            $identity = [Reflection.AssemblyName]::GetAssemblyName($image)
+            $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($image).FileVersion
+            $metadata = $entry.runtime[$asset]
+            if (($reference -and !$metadata.assemblyVersion) -or
+                ($metadata.assemblyVersion -and $metadata.assemblyVersion -cne $identity.Version.ToString()) -or
+                ($metadata.fileVersion -and $metadata.fileVersion -ne '0.0.0.0' -and $metadata.fileVersion -cne $fileVersion)) { throw 'Inconsistent reference assets.' }
+        }
+    }
+    foreach ($key in $cliTarget.Keys) {
+        $name = $key.Substring(0, $key.LastIndexOf('/'))
+        $library = $cliDeps.libraries[$key]
+        if (!$library) { throw "Missing CLI dependency provenance: $key" }
+        if ($library.type -in @('project', 'reference')) {
+            Verify-ProjectAssets $cliTarget[$key] ($library.type -eq 'reference')
+            $assets = @(Runtime-Assets $cliTarget[$key])
+            $projectAliases = @($target.Keys | Where-Object {
+                $deps.libraries[$_].type -eq 'project' -and
+                ($library.type -eq 'reference' -or $_.Substring(0, $_.LastIndexOf('/')) -ceq $name) -and
+                !(Compare-Object $assets @(Runtime-Assets $target[$_]) -CaseSensitive)
+            })
+            if ($projectAliases.Count -gt 1) { throw 'Ambiguous project dependency alias.' }
+            if ($projectAliases.Count -eq 1) {
+                Verify-ProjectAssets $target[$projectAliases[0]] $false
+                $aliases[$key] = $projectAliases[0]
+                continue
+            }
+            if ($library.type -eq 'reference') { throw 'Unresolved project reference alias.' }
+            if (@($target.Keys | Where-Object { $_.Substring(0, $_.LastIndexOf('/')) -ceq $name }).Count) { throw 'Inconsistent project dependency assets.' }
+        } elseif ($library.type -notin @('package', 'runtimepack')) { throw 'Unsupported CLI dependency provenance.' }
+        if ($target.ContainsKey($key)) {
+            if ($deps.libraries[$key].type -cne $library.type -or $deps.libraries[$key].sha512 -cne $library.sha512) { throw "Conflicting CLI dependency provenance: $key" }
+        } else {
+            $target[$key] = $cliTarget[$key]
+            $deps.libraries[$key] = $library
+        }
+        $aliases[$key] = $key
+    }
     $components = @(); $origins = @{}; $dependencies = @()
     foreach ($key in $target.Keys | Sort-Object) {
         $split = $key.LastIndexOf('/')
@@ -39,7 +92,7 @@ function New-ReleaseManifest {
             properties = @(@{name='cairo:dependency-type';value=[string]$library.type}) }
         if ($library.type -eq 'project') {
             $component.externalReferences = @(@{ type='vcs'; url="https://github.com/LuganoPlanB/plan-b-windows/tree/$($Source.revision)" })
-        } else {
+        } elseif ($library.type -in @('package', 'runtimepack')) {
             $component.purl = "pkg:nuget/$packageName@$version"
             $component.externalReferences = @(@{type='distribution';url="https://api.nuget.org/v3-flatcontainer/$($packageName.ToLowerInvariant())/$version/$($packageName.ToLowerInvariant()).$version.nupkg"})
             $nuspecPath = if ($Toolchain.packageRoot) { Join-Path $Toolchain.packageRoot "$($packageName.ToLowerInvariant())/$version/$($packageName.ToLowerInvariant()).nuspec" } else { $null }
@@ -63,13 +116,14 @@ function New-ReleaseManifest {
             $hasNativeAssets = $target[$key].native.Count -gt 0 -or @($target[$key].runtimeTargets.Values | Where-Object { $_.assetType -eq 'native' }).Count -gt 0
             if ($hasNativeAssets -and !$component.licenses.Count) { throw "Missing native license reference: $key" }
             if ($library.sha512) { $component.properties += @{name='cairo:nuget-content-hash';value=[string]$library.sha512} }
-        }
+        } else { throw "Unsupported dependency provenance: $key" }
         $components += $component
         $requires = @(foreach ($dependency in $target[$key].dependencies.Keys) {
-            $resolved = @($target.Keys | Where-Object { $_ -like "$dependency/*" })
-            if ($resolved.Count -ne 1) { throw "Unresolved SBOM dependency: $dependency" }
-            $resolved[0]
+            $required = $dependency + '/' + $target[$key].dependencies[$dependency]
+            if (!$aliases.ContainsKey($required) -or !$target.ContainsKey($aliases[$required])) { throw "Unresolved SBOM dependency: $required" }
+            $aliases[$required]
         })
+        $requires = @($requires | Sort-Object -Unique -CaseSensitive)
         $dependencies += @{ref=$key;dependsOn=$requires}
         foreach ($kind in @('runtime', 'native', 'runtimeTargets', 'resources')) {
             if (!$target[$key][$kind]) { continue }
@@ -83,7 +137,7 @@ function New-ReleaseManifest {
     $files = @(foreach ($item in $Inputs) {
         $leaf = ($item.path -split '[/\\]')[-1]
         $origin = @($origins[$leaf] | Where-Object { $_ } | Sort-Object -Unique)
-        if ($item.path -eq 'CairoDesktop.exe') { $origin = @("dotnet-sdk-apphost/$($Toolchain.sdk)") }
+        if ($item.path -in @('CairoDesktop.exe', 'PlanB.Cli.exe')) { $origin = @("dotnet-sdk-apphost/$($Toolchain.sdk)") }
         if ($item.architecture -eq 'AMD64' -and !$origin.Count) { throw "Missing native origin: $($item.path)" }
         if (!$origin.Count) { $origin = @("source/$($Source.revision)") }
         @{ path=$item.path; sha256=$item.sha256; architecture=$item.architecture; origins=$origin }

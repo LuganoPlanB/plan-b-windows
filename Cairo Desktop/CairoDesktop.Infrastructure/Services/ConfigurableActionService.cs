@@ -16,6 +16,7 @@ namespace CairoDesktop.Infrastructure.Services
             "catalog.launch", ActionScope.Application, false, Array.Empty<ActionParameterSchema>()));
         private static readonly ActionDescriptor Window = ActionValidation.Freeze(new ActionDescriptor(
             "window.activate", ActionScope.Window, false, Array.Empty<ActionParameterSchema>()));
+        public static IReadOnlyList<ActionDescriptor> TargetDescriptors { get; } = Array.AsReadOnly(new[] { Catalog, Window });
 
         public ConfigurableActionService(ICommandService commands, IConfigurableActionTargets targets,
             IEnumerable<ConfigurableCommandBinding> bindings)

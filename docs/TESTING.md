@@ -15,6 +15,41 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`DesktopOfflineCliTests` covers the production console transport, runtime parser
+and compiler, portable exports, source-byte preservation, private trivia removal,
+explicit metadata discovery and selection. Its deliberate raw-source export
+control must fail the canary assertions. `DesktopOfflineCli.cs` retains the 80%
+line floor. Run `.github/scripts/Test-DesktopCli.ps1` with the actual published
+`PlanB.Cli.exe`, a built test-only `CairoDesktop.CliFixture.exe` and a fresh
+evidence directory. Its 28 cases run redirected commands both offline and with
+a synthetic process hosting applied production configuration and the production
+instance mutex. It does not create desktop windows or claim whole-shell testing.
+Build the fixture from `Cairo Desktop/Tests/CairoDesktop.CliFixture` with locked
+restore; it accepts only a synthetic configuration root and exits on stdin stop.
+Package checks also verify the published companion and its AMD64 runtime.
+
+`DesktopReloadReceiptTests` covers acknowledged revisions, deduplication,
+invalid/unpublished generations, reentrant invalidation, permanent lease
+retirement, queued cancellation and shutdown. Retain the existing
+`DesktopConfigurationReloadTests` and watcher regression suites.
+`DesktopReloadChannelTests` exercises native message pipes, peer session checks,
+ownership, timeouts, disconnection, malformed/oversized/split frames, recovery
+and explicit endpoint lifetime. The request has no profile or action payload.
+Run `Test-DesktopReload.ps1` with the packaged CLI and test fixture. Its 17
+subprocess cases host the actual dispatcher configuration coordinator and native
+endpoint against synthetic files without starting shell windows or services.
+They cover current and changed revisions, validation/apply recovery, concurrent
+requests, native malformed clients, anonymous-principal DACL denial, a kernel
+session expectation mismatch, bounded channel timeout and orderly restart.
+The anonymous principal and changed expected session avoid creating accounts or
+switching sessions; they do not claim a second interactive-user/session test.
+The isolated real-application lifecycle probe queues a reload callback behind
+the blocked UI thread, then verifies direct exit releases endpoint ownership
+before configuration disposal without pumping that callback. Hosted shutdown
+subsequently drains the canceled callback; it never applies. Channel regressions
+also require a timed-out client and an unread/unacknowledged reply to release
+their I/O and accept a subsequent valid request before endpoint disposal.
+
 `AppearanceConfigurationTests` and `AppearanceRuntimeTests` cover bounded tokens,
 palette precedence, system color pairs, actual-culture clock bounds, atomic
 resource replacement, transaction compensation, text scaling, native bar metric
