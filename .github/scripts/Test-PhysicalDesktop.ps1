@@ -31,7 +31,7 @@ function Git([string[]]$Arguments){
 Git @('init','--quiet')|Out-Null
 [IO.File]::WriteAllText((Join-Path $workspace '.gitignore'),"artifacts/`nhost/`nbin/`n")
 [IO.Directory]::CreateDirectory((Join-Path $workspace 'scripts'))|Out-Null
-foreach($name in @('PhysicalDesktop.ps1','PhysicalDisplay.ps1','PhysicalDesktop.Common.psm1','PhysicalDesktop.Contract.cs','PhysicalDesktop.Native.cs','HostedDesktop.Native.cs')){
+foreach($name in @('PhysicalDesktop.ps1','PhysicalDisplay.ps1','PhysicalDesktop.Common.psm1','PhysicalScale.Common.psm1','PhysicalDesktop.Contract.cs','PhysicalDesktop.Native.cs','HostedDesktop.Native.cs')){
     Copy-Item -LiteralPath (Join-Path $repo "scripts/$name") -Destination (Join-Path $workspace "scripts/$name")
 }
 Git @('add','--all')|Out-Null
@@ -64,6 +64,27 @@ Check 'reviewed binding scenario uses the same physical guard' {
     finally { $review.Scenario=$priorScenario }
 }
 Check 'reviewed clean source and complete binaries' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)}
+Check 'live theme uses unchanged admission gates' {
+    $priorScenario=$review.Scenario
+    try { $review.Scenario='LiveTheme';[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
+    finally { $review.Scenario=$priorScenario }
+}
+function Remove-SharedScaleHelper([object[]]$PinnedFiles){
+    $PinnedFiles|Where-Object{$_.Path.Replace('\','/') -ne 'scripts/PhysicalScale.Common.psm1'}
+}
+Check 'shared scale helper removal accepts either separator' {
+    foreach($path in @('scripts/PhysicalScale.Common.psm1','scripts\PhysicalScale.Common.psm1')){
+        $probe=@(@{Path=$path},@{Path='scripts/Other.psm1'})
+        $remaining=@(Remove-SharedScaleHelper $probe)
+        if($remaining.Count -ne 1 -or $remaining[0].Path -ne 'scripts/Other.psm1'){throw 'Shared helper removal selected the wrong files.'}
+    }
+}
+$allFiles=$review.Files
+try{
+    $review.Files=@(Remove-SharedScaleHelper $allFiles)
+    Check 'shared scale helper fixture removes exactly one file' {if($allFiles.Count-$review.Files.Count -ne 1){throw 'Shared helper fixture did not remove exactly one file.'}}
+    Check 'shared scale helper must be pinned' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-required-file'
+}finally{$review.Files=$allFiles}
 Check 'missing digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,'')} 'review-digest-required'
 Check 'changed digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,('0'*64))} 'review-digest-mismatch'
 $otherFile=Join-Path $ResultsDirectory 'negative-review.json'
@@ -105,6 +126,17 @@ $receipt=Join-Path $review.OutputDirectory 'run-start.json';$receiptHash=(Get-Fi
 $overwriteRejected=$false;try{Write-PhysicalReceipt $review 'run-start.json' @{wrong=$true}}catch{$overwriteRejected=$true}
 Check 'create-new receipt preserves original' {if(-not $overwriteRejected -or (Get-FileHash -LiteralPath $receipt).Hash -ne $receiptHash){throw 'Receipt overwritten.'}}
 Check 'receipt path escape' {Write-PhysicalReceipt $review '../escape.json' @{}} 'physical-receipt-name'
+foreach($liveReceiptName in @('live-theme-away.json','live-theme-restored.json','live-theme-abort.json')){
+    Check ('live receipt denied to other scenario '+$liveReceiptName) {Write-PhysicalReceipt $review $liveReceiptName @{}} 'physical-receipt-name'
+    $priorScenario=$review.Scenario
+    try{
+        $review.Scenario='LiveTheme'
+        Check ('live receipt published '+$liveReceiptName) {Write-PhysicalReceipt $review $liveReceiptName @{reviewDigest=$review.Digest;pid=123;startTicksUtc=456}}
+        $path=Join-Path $review.OutputDirectory $liveReceiptName;$hash=(Get-FileHash -LiteralPath $path).Hash
+        $rejected=$false;try{Write-PhysicalReceipt $review $liveReceiptName @{wrong=$true}}catch{$rejected=$true}
+        Check ('live receipt preserves original '+$liveReceiptName) {if(-not $rejected -or (Get-FileHash -LiteralPath $path).Hash -ne $hash){throw 'Live receipt overwritten.'}}
+    } finally {$review.Scenario=$priorScenario}
+}
 Check 'entrypoint without digest refuses before native action' {& (Join-Path $repo 'scripts/PhysicalDesktop.ps1') -Operation Run -ReviewFile $reviewFile} 'review-digest-required'
 Check 'baseline physical mode ignores only DPI and text' {
     $a=[CairoDesktop.Testing.Physical.DisplayState]::new();$b=[CairoDesktop.Testing.Physical.DisplayState]::new()

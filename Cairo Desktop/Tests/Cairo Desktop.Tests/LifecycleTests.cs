@@ -7,12 +7,16 @@ using System.Windows.Threading;
 using Microsoft.Extensions.Hosting;
 using System.Reflection;
 using System.IO;
+using System.Diagnostics;
+using System.Xml.Linq;
+using System.Security.Cryptography;
 using CairoDesktop.Common;
 using CairoDesktop.Services;
 using CairoDesktop.Infrastructure.Services;
 using CairoDesktop.Application.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace CairoDesktop.Tests
 {
@@ -22,6 +26,10 @@ namespace CairoDesktop.Tests
     [Collection("Lifecycle")]
     public class LifecycleTests
     {
+        private readonly ITestOutputHelper output;
+        public LifecycleTests(ITestOutputHelper output) => this.output = output;
+        private const string ChildGuard = "PLANB_LIFECYCLE_TEST_CHILD";
+        private const string ApplicationTest = "CairoDesktop.Tests.LifecycleTests.RealApplicationCancellationAndFinalExitRespectDispatcherAndServiceLifetime";
         private sealed class Host : IHost, IServiceProvider, IExtensionService
         {
             public readonly List<string> Calls = new List<string>();
@@ -51,7 +59,76 @@ namespace CairoDesktop.Tests
         }
 
         [Fact]
-        public void RealApplicationCancellationAndFinalExitRespectDispatcherAndServiceLifetime()
+        public async Task RealApplicationCancellationAndFinalExitRespectDispatcherAndServiceLifetime()
+        {
+            string assembly = typeof(LifecycleTests).Assembly.Location;
+            string expectedGuard = assembly + "|" + typeof(LifecycleTests).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+            string guard = Environment.GetEnvironmentVariable(ChildGuard);
+            if (guard != null)
+            {
+                Assert.Equal(expectedGuard, guard);
+                RunRealApplicationProbe();
+                return;
+            }
+            Assert.Null(System.Windows.Application.Current);
+            AssertCompiledThemeLoads();
+            string receipts = Path.Combine(Path.GetTempPath(), "PlanB-Lifecycle-Child-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(receipts);
+            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                WorkingDirectory = Path.GetDirectoryName(assembly)
+            };
+            foreach (string argument in new[] { "vstest", assembly, "/TestCaseFilter:FullyQualifiedName=" + ApplicationTest,
+                "/Logger:trx;LogFileName=isolated.trx", "/ResultsDirectory:" + receipts }) start.ArgumentList.Add(argument);
+            start.Environment[ChildGuard] = expectedGuard;
+            // Do not collect/instrument again: the child loads the same already
+            // instrumented binaries and its ProcessExit tracker merges hit files.
+            using var child = Process.Start(start);
+            Assert.NotNull(child);
+            using var stdout = File.Create(Path.Combine(receipts, "stdout.log"));
+            using var stderr = File.Create(Path.Combine(receipts, "stderr.log"));
+            var copies = Task.WhenAll(child.StandardOutput.BaseStream.CopyToAsync(stdout), child.StandardError.BaseStream.CopyToAsync(stderr));
+            try
+            {
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45));
+            }
+            finally
+            {
+                if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+                await copies.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            string trx = Path.Combine(receipts, "isolated.trx");
+            output.WriteLine("Isolated lifecycle receipts: " + receipts);
+            Assert.True(File.Exists(trx), "isolated-lifecycle-trx-missing");
+            Assert.InRange(new FileInfo(trx).Length, 1, 1024 * 1024);
+            var document = XDocument.Load(trx); var ns = document.Root.Name.Namespace;
+            var counters = document.Root.Element(ns + "ResultSummary").Element(ns + "Counters");
+            Assert.Equal("1", (string)counters.Attribute("executed")); Assert.Equal("1", (string)counters.Attribute("total"));
+            Assert.Equal("0", (string)counters.Attribute("notExecuted"));
+            var result = Assert.Single(document.Root.Element(ns + "Results").Elements(ns + "UnitTestResult"));
+            Assert.Equal(ApplicationTest, (string)result.Attribute("testName"));
+            output.WriteLine("Isolated lifecycle TRX SHA256: " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(trx))));
+            output.WriteLine("Isolated lifecycle exit={0} outcome={1} failed={2}", child.ExitCode, (string)result.Attribute("outcome"), (string)counters.Attribute("failed"));
+            string message = (string)result.Element(ns + "Output")?.Element(ns + "ErrorInfo")?.Element(ns + "Message");
+            if (message?.StartsWith("Assert.Null() Failure", StringComparison.Ordinal) == true && message.Contains(nameof(ApplicationProbe), StringComparison.Ordinal))
+                output.WriteLine("isolated-lifecycle-application-current-not-cleared");
+            Assert.Equal(0, child.ExitCode); Assert.Equal("0", (string)counters.Attribute("failed"));
+            Assert.Equal("1", (string)counters.Attribute("passed")); Assert.Equal("Passed", (string)result.Attribute("outcome"));
+            Assert.Equal("Completed", (string)document.Root.Element(ns + "ResultSummary").Attribute("outcome"));
+            Assert.Null(System.Windows.Application.Current);
+            AssertCompiledThemeLoads();
+            BindingRegistrationTests.AssertCallingDispatcherBindingLifetime();
+        }
+
+        private static void AssertCompiledThemeLoads()
+        {
+            var resources = new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") };
+            Assert.NotNull(resources["TaskListMenuIcon"]);
+            Assert.IsType<double>(resources["MediumFontSize"]);
+        }
+
+        private static void RunRealApplicationProbe()
         {
             Exception failure = null;
             var thread = new Thread(() =>
@@ -117,13 +194,40 @@ namespace CairoDesktop.Tests
                     Assert.Equal(0, killed);
                 }
                 catch (Exception ex) { failure = ex; }
-                finally { app?.Shutdown(); }
+                finally
+                {
+                    try { ShutdownAndDrain(app); }
+                    catch (Exception error) { failure ??= error; }
+                }
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
             Assert.Null(failure);
+            // The application lived on another STA. A queued but unprocessed
+            // Shutdown leaves Current pointing at that thread after it exits.
+            Assert.Null(System.Windows.Application.Current);
+            BindingRegistrationTests.AssertCallingDispatcherBindingLifetime();
+        }
+
+        private static void ShutdownAndDrain(System.Windows.Application app)
+        {
+            if (app == null) return;
+            var dispatcher = app.Dispatcher;
+            dispatcher.VerifyAccess();
+            app.Shutdown();
+            var frame = new DispatcherFrame(); bool timedOut = false;
+            var deadline = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = TimeSpan.FromSeconds(5) };
+            deadline.Tick += (_, _) => { timedOut = true; frame.Continue = false; };
+            // WPF's normal-priority ShutdownCallback must settle before idle.
+            dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+            deadline.Start();
+            try { if (!dispatcher.HasShutdownStarted) Dispatcher.PushFrame(frame); }
+            finally { deadline.Stop(); if (!dispatcher.HasShutdownStarted) dispatcher.InvokeShutdown(); }
+            Assert.False(timedOut);
+            Assert.Null(System.Windows.Application.Current);
+            Assert.True(dispatcher.HasShutdownFinished);
         }
 
         private sealed class App : ICairoApplication

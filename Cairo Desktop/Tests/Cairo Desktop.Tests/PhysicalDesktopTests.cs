@@ -278,5 +278,39 @@ namespace CairoDesktop.Tests
             Assert.False(PhysicalDesktopNative.CursorOutsideTaskbar(a,new(){X=800,Y=750}));
             Assert.False(PhysicalDesktopNative.CursorOutsideTaskbar(null,new(){X=683,Y=384}));
         }
+        [Theory]
+        [InlineData("LiveTheme", "live-theme-away.json", true)]
+        [InlineData("LiveTheme", "live-theme-restored.json", true)]
+        [InlineData("LiveTheme", "live-theme-abort.json", true)]
+        [InlineData("HorizontalBars", "live-theme-away.json", false)]
+        [InlineData("ApplicationRules", "live-theme-abort.json", false)]
+        [InlineData("livetheme", "live-theme-abort.json", false)]
+        [InlineData("LiveTheme", "live-theme-other.json", false)]
+        [InlineData("LiveTheme", "../live-theme-abort.json", false)]
+        [InlineData("LiveTheme", "run-start.json\n", false)]
+        public void LiveThemeReceiptNamesStayRestrictedToReviewedScenario(string scenario, string name, bool expected) =>
+            Assert.Equal(expected, PhysicalDesktopPolicy.IsReceiptName(scenario, name));
+
+        [Theory]
+        [InlineData("#32770", "#32770")]
+        [InlineData("Xaml_WindowedPopupClass", "Xaml_WindowedPopupClass")]
+        [InlineData("HwndWrapper[Budget-private-2026.xlsx]", "WPF")]
+        [InlineData("Chrome_WidgetWin_tab-CANARY", "Chromium")]
+        [InlineData("Budget-private-2026.xlsx", "other")]
+        [InlineData(null, "other")]
+        public void BlockerClassDiagnosticsNeverEchoArbitraryWindowClasses(string input, string expected) =>
+            Assert.Equal(expected, PhysicalDesktopPolicy.PublicWindowClass(input));
+
+        [Theory]
+        [InlineData("125%", 125)]
+        [InlineData("150% (Recommended)", 150)]
+        [InlineData("100% (recommended)", 100)]
+        [InlineData("125% Budget-private-2026.xlsx", null)]
+        [InlineData("125% (Budget-private-2026.xlsx)", null)]
+        [InlineData("90%", null)]
+        [InlineData("150%\n", null)]
+        [InlineData(null, null)]
+        public void ScaleChoiceDiagnosticsRetainOnlyKnownPercentages(string input, int? expected) =>
+            Assert.Equal(expected, PhysicalDesktopPolicy.PublicScaleChoice(input));
     }
 }

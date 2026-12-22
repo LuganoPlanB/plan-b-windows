@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 
 namespace CairoDesktop.Common
 {
-    // Application-lifetime adapter. Only config itself is subscribed, never its
-    // profile ancestors. Periodic safe reattachment discovers a missing directory
+    // Application-lifetime adapter. Config and its selected palette directory
+    // are subscribed, never profile ancestors. Safe reattachment discovers a missing directory
     // and reconciles lost notifications/overflow without trusting event payloads.
     internal sealed class DesktopConfigurationWatch : IDisposable
     {
@@ -19,6 +19,7 @@ namespace CairoDesktop.Common
         private readonly CancellationTokenSource stop = new();
         private readonly Func<TimeSpan, CancellationToken, Task> delay;
         private FileSystemWatcher watcher;
+        private FileSystemWatcher paletteWatcher;
         private bool disposed;
         internal Task Completion { get; }
 
@@ -54,10 +55,15 @@ namespace CairoDesktop.Common
                     {
                         if (disposed) return;
                         watcher?.Dispose();
+                        paletteWatcher?.Dispose();
                         watcher = null;
+                        paletteWatcher = null;
                         try { watcher = files.Watch(Changed, () => { _ = OverflowAsync(); }); }
                         catch (Exception error) when (error is IOException or Win32Exception or UnauthorizedAccessException or ArgumentException)
                         { /* Safe reader reports the error; never follow a redirect to subscribe. */ }
+                        try { paletteWatcher = files.WatchSelectedPalette(() => { _ = ReloadAsync(); }, () => { _ = OverflowAsync(); }); }
+                        catch (Exception error) when (error is IOException or Win32Exception or UnauthorizedAccessException or ArgumentException)
+                        { /* Polling discovers a missing directory without following redirects. */ }
                     }
                     // Awaiting the bounded reload prevents polling from
                     // invalidating a slow but otherwise coherent generation.
@@ -77,6 +83,7 @@ namespace CairoDesktop.Common
                 disposed = true;
                 stop.Cancel();
                 watcher?.Dispose();
+                paletteWatcher?.Dispose();
                 watcher = null;
                 reload.Dispose();
             }

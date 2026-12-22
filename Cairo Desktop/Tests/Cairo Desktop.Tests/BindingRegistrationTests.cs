@@ -155,6 +155,25 @@ namespace CairoDesktop.Tests
             public void Dispose() { }
             public bool InvokeCommand(string identifier, params (string name, object value)[] parameters) => true;
         }
+        // Called after the real WPF lifecycle test has torn down its other STA;
+        // assert Current first so a teardown regression fails instead of hanging.
+        internal static void AssertCallingDispatcherBindingLifetime()
+        {
+            Assert.Null(System.Windows.Application.Current);
+            var prior = BindingConfigurationState.Current;
+            try
+            {
+                BindingConfigurationState.Stage(BindingDocument.Default);
+                var native = new Native();
+                var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = true, EnableMenuExtraSearch = false };
+                using (var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => false, () => true))
+                {
+                    service.Activate(); Assert.Single(native.Callbacks);
+                }
+                Assert.Empty(native.Callbacks); Assert.Equal(1, native.Acquires); Assert.Equal(1, native.Releases);
+            }
+            finally { BindingConfigurationState.Stage(prior); }
+        }
         [Fact]
         public void NativeFailureAndLaterParticipantFailureRestoreTheWholeGeneration()
         {

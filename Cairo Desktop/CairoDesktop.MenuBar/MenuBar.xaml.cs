@@ -76,6 +76,7 @@ namespace CairoDesktop.MenuBar
                 AllowsTransparency = resourceValue;
 
             InitializeComponent();
+            ApplyAppearanceMetrics();
             
             AutoHideShowDelayMs = _settings.AutoHideShowDelayMs;
             RequiresScreenEdge = true;

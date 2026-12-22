@@ -234,7 +234,7 @@ namespace CairoDesktop.Taskbar
 
         private void setDesiredHeight()
         {
-            DesiredHeight = _settings.TaskbarButtonHeight + TaskbarLayout.IconPadding(_settings.TaskbarIconSize);
+            SetAppearanceBaseHeight(_settings.TaskbarButtonHeight + TaskbarLayout.IconPadding(_settings.TaskbarIconSize));
         }
 
         private void setTaskbarSize()

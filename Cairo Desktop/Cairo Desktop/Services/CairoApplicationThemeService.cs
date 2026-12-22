@@ -29,6 +29,7 @@ namespace CairoDesktop.Services
         private readonly ILogger<CairoApplicationThemeService> _logger;
         private readonly Settings _settings;
         private RegistryEventWatcher _watcher;
+        private AppearanceRuntime _appearance;
 
         public CairoApplicationThemeService(ILogger<CairoApplicationThemeService> logger, Settings settings)
         {
@@ -56,6 +57,7 @@ namespace CairoDesktop.Services
             }
 
             SetDarkMode();
+            RefreshAppearance();
         }
 
         public void SetTheme(string theme)
@@ -65,7 +67,6 @@ namespace CairoDesktop.Services
 
             if (theme == THEME_DEFAULT)
             {
-                CairoApplication.Current.Resources.MergedDictionaries.Clear();
                 themeFilePath = Path.ChangeExtension(Path.Combine(THEME_FOLDER, THEME_DEFAULT_FILE), THEME_EXT);
             }
             else
@@ -86,6 +87,7 @@ namespace CairoDesktop.Services
                 }
             }
 
+            ResourceDictionary[] previous = null;
             try
             {
                 ResourceDictionary dictionary;
@@ -99,11 +101,19 @@ namespace CairoDesktop.Services
                     dictionary = (ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream,
                         new System.Windows.Markup.ParserContext { BaseUri = new Uri(Path.GetFullPath(themeFilePath)) });
                 }
+                previous = CairoApplication.Current.Resources.MergedDictionaries.ToArray();
+                if (theme == THEME_DEFAULT) CairoApplication.Current.Resources.MergedDictionaries.Clear();
                 CairoApplication.Current.Resources.MergedDictionaries.Add(dictionary);
                 CheckForDynamicColor();
+                RefreshAppearance();
             }
             catch (Exception e)
             {
+                if (previous != null)
+                {
+                    CairoApplication.Current.Resources.MergedDictionaries.Clear();
+                    foreach (var retained in previous) CairoApplication.Current.Resources.MergedDictionaries.Add(retained);
+                }
                 LifecycleRecovery.Current?.RequireRecovery("theme load failed: " + theme);
                 ShellLogger.Error($"ThemeService: Unable to load theme {theme}: {e.Message}");
             }
@@ -139,7 +149,25 @@ namespace CairoDesktop.Services
         private void RegistryChangedEvent(object sender, EventArrivedEventArgs e)
         {
             if (_isDisposed || CairoApplication.Current?.IsShuttingDown == true) return;
-            this.SetThemeFromSettings();
+            CairoApplication.Current.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_isDisposed && CairoApplication.Current?.IsShuttingDown != true) SetThemeFromSettings();
+            }));
+        }
+
+        private void RefreshAppearance()
+        {
+            var application = System.Windows.Application.Current;
+            if (application == null) return;
+            _appearance ??= new AppearanceRuntime(application.Resources, application.Dispatcher, () =>
+            {
+                foreach (Window window in application.Windows)
+                {
+                    if (window is CairoDesktop.Infrastructure.ObjectModel.CairoAppBarWindow bar) bar.ApplyAppearanceMetrics();
+                    window.InvalidateMeasure();
+                }
+            });
+            _appearance.Refresh();
         }
 
         public List<string> GetThemes()
@@ -218,6 +246,7 @@ namespace CairoDesktop.Services
             {
                 // free managed resources
                 _settings.PropertyChanged -= Settings_PropertyChanged;
+                _appearance?.Dispose();
             }
 
             // free native resources if there are any.

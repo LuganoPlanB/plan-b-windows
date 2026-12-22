@@ -5,6 +5,7 @@ param([ValidateSet('Probe','Run')][string]$Operation = 'Probe', [string]$ReviewF
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'PhysicalDesktop.Common.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'PhysicalScale.Common.psm1') -Force
 Initialize-PhysicalTools
 if ($Operation -eq 'Probe') {
     [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::Probe() | ConvertTo-Json -Depth 8
@@ -15,7 +16,11 @@ $before = Assert-ReviewedConsole $review -Clean -Target
 $mutex = [Threading.Mutex]::new($false, 'Local\PlanB.PhysicalDesktopTest')
 $locked = $false; $child = $null; $ownedOutput = $false
 $area = $null; $cursor = $null; $prepared = $false
+$liveStage = 0; $liveAway = $false
+$originalContrast = $null
+$liveAdmission = [Collections.Generic.List[object]]::new()
 $record = [ordered]@{ kind='physical-desktop'; status='failed'; scenario=$review.Scenario; scale=$review.Scale; runId=$review.RunId; reviewDigest=$review.Digest; head=$review.Head; tree=$review.Tree; sdk=$review.SdkVersion; before=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PublicObservation($before); captureScope='verified owned synthetic surfaces only'; isolation='fresh application state on approved physical console; not a fresh guest' }
+if($review.Scenario -eq 'LiveTheme'){$record.liveAdmission=$liveAdmission}
 try {
     try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
     [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($locked, 'physical-run-already-active')
@@ -24,6 +29,7 @@ try {
     Write-PhysicalReceipt $review 'run-start.json' @{runId=$review.RunId;reviewDigest=$review.Digest;head=$review.Head;wrapperPid=$PID;wrapperStartTicksUtc=$current.StartTime.ToUniversalTime().Ticks}
     $area = [HostedDesktopNative]::WorkArea(); $cursor = [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
     $prepared = $true
+    if ($review.Scenario -eq 'LiveTheme') { $originalContrast = [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadHighContrastFlags() }
     $target = [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Target($review.Scale)
     $start = [Diagnostics.ProcessStartInfo]::new($review.DotnetPath)
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.WorkingDirectory = $review.Workspace
@@ -35,6 +41,27 @@ try {
     while (-not $child.WaitForExit(250)) {
         [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($review, [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadIdentity(), $false, $false)
         [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([DateTime]::UtcNow -lt $deadline, 'physical-child-timeout')
+        if ($review.Scenario -eq 'LiveTheme') {
+            $marker = Join-Path $review.OutputDirectory ('live-theme-' + $(if ($liveStage -eq 0) { 'ready' } else { 'return-ready' }) + '.json')
+            if ($liveStage -lt 2 -and (Test-Path -LiteralPath $marker)) {
+                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($marker)
+                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require((Get-Item -LiteralPath $marker).Length -lt 2048, 'physical-live-marker-size')
+                $request = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
+                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($request.reviewDigest -eq $review.Digest -and $request.pid -eq $child.Id -and $request.startTicksUtc -eq $child.StartTime.ToUniversalTime().Ticks, 'physical-live-marker-identity')
+                if ($liveStage -eq 0) {
+                    $awayDpi = if ($target.Dpi -eq 96) { 120 } else { 96 }
+                    $awayText = if ($target.TextPercent -eq 100) { 125 } else { 100 }
+                    try { Set-ReviewedPhysicalScale -Review $review -Dpi $awayDpi -TextPercent $awayText -LiveProcess $child -AdmissionObservations $liveAdmission }
+                    finally { $measured=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadContext();$liveAway=-not [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::SameTarget($measured.Display,$target) }
+                    Write-PhysicalReceipt $review 'live-theme-away.json' @{dpi=$awayDpi;textPercent=$awayText;pid=$child.Id}
+                } else {
+                    try { Set-ReviewedPhysicalScale -Review $review -Dpi $target.Dpi -TextPercent $target.TextPercent -LiveProcess $child -AdmissionObservations $liveAdmission }
+                    finally { $measured=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadContext();$liveAway=-not [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::SameTarget($measured.Display,$target) }
+                    Write-PhysicalReceipt $review 'live-theme-restored.json' @{dpi=$target.Dpi;textPercent=$target.TextPercent;pid=$child.Id}
+                }
+                $liveStage++
+            }
+        }
     }
     [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([Threading.Tasks.Task]::WhenAll([Threading.Tasks.Task[]]@($stdout,$stderr)).Wait(5000), 'physical-child-output-timeout')
     $record.childExit = $child.ExitCode
@@ -51,9 +78,24 @@ try {
 } catch { $record.failure = Get-PhysicalFailureCode $_.Exception }
 finally {
     $cleanup = [Collections.Generic.List[string]]::new()
+    if ($review.Scenario -eq 'LiveTheme' -and $child -and -not $child.HasExited -and $ownedOutput) {
+        try {
+            Write-PhysicalReceipt $review 'live-theme-abort.json' @{reviewDigest=$review.Digest;pid=$child.Id;startTicksUtc=$child.StartTime.ToUniversalTime().Ticks}
+            $record.abortAcknowledged=$child.WaitForExit(10000)
+            if($child.HasExited){$record.childExit=$child.ExitCode}
+        } catch { $cleanup.Add('live-child-abort-signal') }
+    }
     if ($child -and -not $child.HasExited) { try { $child.Kill(); if (-not $child.WaitForExit(5000)) { $cleanup.Add('owned-child-not-exited') } } catch { $cleanup.Add('owned-child-stop') } }
     if ($ownedOutput -and $prepared) {
         try {
+            if ($null -ne $originalContrast) {
+                [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::RestoreHighContrast($review,$originalContrast)
+                $record.highContrastRestored = [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadHighContrastFlags() -eq $originalContrast
+            }
+            if ($liveAway) {
+                Set-ReviewedPhysicalScale -Review $review -Dpi $target.Dpi -TextPercent $target.TextPercent -AdmissionObservations $liveAdmission
+                $liveAway = $false
+            }
             # Explorer may have been replaced even when the child failed.
             # Never keep a stale Shell.Application object across that operation.
             [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::RestoreExplorerVisibility($review)

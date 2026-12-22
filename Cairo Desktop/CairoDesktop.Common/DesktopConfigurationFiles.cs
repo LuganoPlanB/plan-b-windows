@@ -30,7 +30,7 @@ namespace CairoDesktop.Common
 
         internal TomlReadResult Read(string file)
         {
-            if (!DesktopTomlReader.FileNames.Contains(file, StringComparer.Ordinal))
+            if (!DesktopTomlReader.FileNames.Contains(file, StringComparer.Ordinal) && !AppearanceConfiguration.IsPaletteFile(file))
                 return DesktopTomlReader.Error("<config>", "file-not-approved");
             var handles = new List<SafeFileHandle>();
             try
@@ -43,7 +43,8 @@ namespace CairoDesktop.Common
                     path = Path.Combine(path, part);
                     handles.Add(Open(path, directory: true));
                 }
-                using var handle = Open(Path.Combine(root, file), directory: false);
+                if (AppearanceConfiguration.IsPaletteFile(file)) handles.Add(Open(Path.Combine(root, "themes"), directory: true));
+                using var handle = Open(Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar)), directory: false);
                 using var stream = new FileStream(handle, FileAccess.Read);
                 if (stream.Length > DesktopTomlReader.MaximumBytes) return DesktopTomlReader.Error(file, "file-too-large");
                 // A fixed buffer also bounds a changing/nonstandard file's read.
@@ -146,13 +147,29 @@ namespace CairoDesktop.Common
             }
         }
 
-        internal DesktopConfigurationSet ReadSet() => new(DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
-            .ToDictionary(n => n, Read, StringComparer.Ordinal));
+        internal DesktopConfigurationSet ReadSet()
+        {
+            var files = DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal).ToDictionary(n => n, Read, StringComparer.Ordinal);
+            if (files["desktop.toml"].Success && AppearanceConfiguration.SelectedPalette(files["desktop.toml"].Document) is { } palette)
+            {
+                string path = "themes/" + palette + ".toml";
+                files.Add(path, Read(path));
+            }
+            return new(files);
+        }
 
         // Pin the path while the OS opens the notification handle too. A later
         // rename cannot redirect that already-open handle to another directory.
-        internal FileSystemWatcher Watch(Action<string, string> changed, Action overflow)
+        internal FileSystemWatcher WatchSelectedPalette(Action changed, Action overflow)
         {
+            var desktop = Read("desktop.toml");
+            string palette = desktop.Success ? AppearanceConfiguration.SelectedPalette(desktop.Document) : null;
+            return palette == null ? null : Watch((_, _) => changed(), overflow, palette);
+        }
+
+        internal FileSystemWatcher Watch(Action<string, string> changed, Action overflow, string palette = null)
+        {
+            if (palette != null && !AppearanceConfiguration.IsPaletteName(palette)) throw new ArgumentException("Invalid palette name.", nameof(palette));
             var handles = new List<SafeFileHandle>();
             FileSystemWatcher watcher = null;
             try
@@ -165,10 +182,11 @@ namespace CairoDesktop.Common
                     path = Path.Combine(path, part);
                     handles.Add(Open(path, directory: true));
                 }
-                watcher = new FileSystemWatcher(root) { IncludeSubdirectories = false,
+                if (palette != null) { path = Path.Combine(root, "themes"); handles.Add(Open(path, true)); }
+                watcher = new FileSystemWatcher(palette == null ? root : path) { IncludeSubdirectories = false,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
                 watcher.Filters.Clear();
-                foreach (string file in DesktopTomlReader.FileNames) watcher.Filters.Add(file);
+                foreach (string file in palette == null ? DesktopTomlReader.FileNames.AsEnumerable() : new[] { palette + ".toml" }) watcher.Filters.Add(file);
                 // Watch rename away as well as rename into an approved name.
                 // The callback discards every unapproved leaf before reloading.
                 watcher.Changed += (_, e) => changed(e.Name, null);

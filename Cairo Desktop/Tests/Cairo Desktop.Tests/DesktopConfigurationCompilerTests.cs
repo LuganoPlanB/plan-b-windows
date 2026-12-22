@@ -128,7 +128,7 @@ namespace CairoDesktop.Tests
 
         [Theory]
         [InlineData("[Taskbar]", "unknown-section")]
-        [InlineData("[clock]", "inactive-section")]
+        [InlineData("[clock]\nunknown=true", "unknown-key")]
         [InlineData("[menus]", "inactive-section")]
         [InlineData("[themes]", "inactive-section")]
         [InlineData("[Budget-private-2026.xlsx]", "unknown-section")]

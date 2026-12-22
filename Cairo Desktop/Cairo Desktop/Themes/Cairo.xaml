@@ -12,6 +12,10 @@
     <system:Double x:Key="LargeFontSize">14</system:Double>
     <system:Double x:Key="MediumFontSize">12</system:Double>
     <system:Double x:Key="SmallFontSize">10</system:Double>
+    <system:Double x:Key="AppearanceOpacity">1</system:Double>
+    <system:Double x:Key="AppearanceMenuHeaderHeight">22</system:Double>
+    <system:Double x:Key="AppearanceMenuHeight">23</system:Double>
+    <Thickness x:Key="AppearanceSpacing">0</Thickness>
 
     <!-- Theme configuration resources -->
     <system:Boolean x:Key="EnableDarkMode">True</system:Boolean>
@@ -873,7 +877,7 @@
                                     Value="Auto"
                                     TargetName="Col3" />
                             <Setter Property="Height"
-                                    Value="22" />
+                                    Value="{DynamicResource AppearanceMenuHeaderHeight}" />
                             <Setter Property="FontSize"
                                     Value="{DynamicResource ResourceKey=LargeFontSize}" />
                             <Setter Property="Visibility"
@@ -1108,7 +1112,7 @@
                                     Value="Bottom"
                                     TargetName="SubMenuPopup" />
 							<Setter Property="Height"
-                                    Value="22" />
+                                    Value="{DynamicResource AppearanceMenuHeaderHeight}" />
 						</Trigger>
 						<MultiTrigger>
 							<MultiTrigger.Conditions>
@@ -2193,6 +2197,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Grid>
                     <Border x:Name="Border"
                             BorderThickness="1"
                             CornerRadius="{TemplateBinding Border.CornerRadius}"
@@ -2203,7 +2208,13 @@
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                     </Border>
+                    <Rectangle x:Name="KeyboardFocusCue" Margin="2" IsHitTestVisible="False"
+                               Stroke="{DynamicResource MenuHeaderForeground}" StrokeThickness="1" StrokeDashArray="1,1" Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="KeyboardFocusCue" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver"
                                  Value="true">
                             <Setter TargetName="Border"

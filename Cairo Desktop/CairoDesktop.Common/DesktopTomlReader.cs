@@ -34,7 +34,7 @@ namespace CairoDesktop.Common
 
         internal static TomlReadResult Parse(string file, ReadOnlySpan<byte> bytes)
         {
-            if (!FileNames.Contains(file, StringComparer.Ordinal)) return Error("<config>", "file-not-approved");
+            if (!FileNames.Contains(file, StringComparer.Ordinal) && !AppearanceConfiguration.IsPaletteFile(file)) return Error("<config>", "file-not-approved");
             if (bytes.Length > MaximumBytes) return Error(file, "file-too-large");
             string text;
             try { text = Utf8.GetString(bytes); }

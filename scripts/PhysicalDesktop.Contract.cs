@@ -97,6 +97,9 @@ namespace CairoDesktop.Testing.Physical
         public int UnrelatedWindowCount { get; set; }
         public bool VerifiedClosedSettingsPair { get; set; }
         public Dictionary<string,int> BlockerCategories { get; set; } = new Dictionary<string,int>();
+        public List<object> BlockerDetails { get; set; } = new List<object>();
+        public int OmittedBlockerDetails { get; set; }
+        public int OwnedChildWindows { get; set; }
         public bool ProfileAbsent { get; set; }
         public DisplayState Display { get; set; }
     }
@@ -109,6 +112,17 @@ namespace CairoDesktop.Testing.Physical
         };
         public static void Require(bool good, string code)
         { if (!good) throw new PhysicalGuardException(code); }
+        public static bool IsReceiptName(string scenario, string name) => name != null &&
+            (Regex.IsMatch(name, @"\A(run-start|metadata|display-[a-f0-9]{32})\.json\z") || scenario == "LiveTheme" &&
+                new[] { "live-theme-away.json", "live-theme-restored.json", "live-theme-abort.json" }.Contains(name, StringComparer.Ordinal));
+        public static string PublicWindowClass(string name) => new[] { "#32770", "ApplicationFrameWindow", "Windows.UI.Core.CoreWindow", "Xaml_WindowedPopupClass", "Shell_TrayWnd", "Progman", "WorkerW", "tooltips_class32", "Microsoft.UI.Content.DesktopChildSiteBridge", "Windows.UI.Composition.DesktopWindowContentBridge" }.Contains(name, StringComparer.Ordinal) ? name :
+            name?.StartsWith("HwndWrapper[", StringComparison.Ordinal) == true ? "WPF" : name?.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) == true ? "Chromium" : "other";
+        public static int? PublicScaleChoice(string name)
+        {
+            if(name==null || name.Length>32) return null;
+            var match=Regex.Match(name,@"\A(100|125|150|175|200|225|250|300|350|400|450|500)%(?: \([Rr]ecommended\))?\z");
+            return match.Success ? int.Parse(match.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
         public static bool Hash(string value, int length) => value != null && Regex.IsMatch(value, "^[a-fA-F0-9]{" + length + "}$");
         public static PhysicalReview ReadReview(string path, string digest)
         {
@@ -128,7 +142,7 @@ namespace CairoDesktop.Testing.Physical
             Require(review.ExpiresUtc > now && review.ExpiresUtc <= now.AddDays(1), "review-expiry");
             Require(!string.IsNullOrWhiteSpace(review.MachineName) && !string.IsNullOrWhiteSpace(review.UserSid) && review.SessionId > 0, "review-identity");
             Require(Hash(review.Head, 40) && Hash(review.Tree, 40) && Hash(review.BaseCommit, 40), "review-source");
-            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules", "physical-scenario");
+            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules" || review.Scenario == "LiveTheme", "physical-scenario");
             Require(review.Scale == "Low" || review.Scale == "High", "physical-scale");
             Require(review.TimeoutSeconds >= 60 && review.TimeoutSeconds <= 1200, "physical-timeout");
             Require(review.Files != null && review.Files.Length > 0 && review.Files.Length <= 4096, "review-files");
@@ -268,7 +282,7 @@ namespace CairoDesktop.Testing.Physical
                     Require(string.Equals(Convert.ToHexString(SHA256.HashData(stream)), file.Sha256, StringComparison.OrdinalIgnoreCase), "physical-file-digest");
                 expected.Add(path, file.Sha256);
             }
-            foreach (string relative in new[] { "scripts/PhysicalDesktop.ps1", "scripts/PhysicalDisplay.ps1", "scripts/PhysicalDesktop.Common.psm1", "scripts/PhysicalDesktop.Contract.cs", "scripts/PhysicalDesktop.Native.cs", "scripts/HostedDesktop.Native.cs", review.Host })
+            foreach (string relative in new[] { "scripts/PhysicalDesktop.ps1", "scripts/PhysicalDisplay.ps1", "scripts/PhysicalDesktop.Common.psm1", "scripts/PhysicalScale.Common.psm1", "scripts/PhysicalDesktop.Contract.cs", "scripts/PhysicalDesktop.Native.cs", "scripts/HostedDesktop.Native.cs", review.Host })
                 Require(expected.ContainsKey(Within(review.Workspace, relative)), "physical-required-file");
             string host = Within(review.Workspace, review.Host), binaries = Within(review.Workspace, review.Binaries);
             Require(Path.GetFileName(host) == "CairoDesktop.ComponentHost.dll" && File.Exists(Path.Combine(binaries, "CairoDesktop.dll")), "physical-reviewed-host");

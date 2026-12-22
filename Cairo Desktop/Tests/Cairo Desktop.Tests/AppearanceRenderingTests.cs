@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CairoDesktop.Common;
+using CairoDesktop.Tests.Fixtures;
+using Xunit;
+
+namespace CairoDesktop.Tests
+{
+    [Collection("Application aliases")]
+    public sealed class AppearanceRenderingTests
+    {
+        [Theory]
+        [InlineData(1d)]
+        [InlineData(1.25d)]
+        public Task LargeMenuHeadersRenderWithoutClipping(double textScale) => MenuSourcesTests.OnSta(() =>
+        {
+            var prior = AppearanceConfigurationState.Current;
+            try
+            {
+                var (root, item) = Surface();
+                using var runtime = new AppearanceRuntime(root.Resources, Dispatcher.CurrentDispatcher, () => { }, () => textScale, () => false, false);
+                AppearanceConfigurationState.Stage(new(FontSize: 18)); runtime.Refresh(); Layout(root);
+                var text = Descendants<TextBlock>(item).First(value => value.Text == "Programs");
+                var result = RenderedAppearanceProbe.Text(text, root);
+                Assert.True(result.Fits, result.ToString());
+                Assert.True(result.InkPixels > 0);
+                Assert.Equal(root.Resources["AppearanceMenuHeaderHeight"], item.Height);
+                double dpi = VisualTreeHelper.GetDpi(item).DpiScaleY;
+                // Header layout rounds to device pixels. Compare the available
+                // bar pixel rows rather than adding a logical DIP after rounding.
+                Assert.True(Math.Round((double)root.Resources["AppearanceMenuHeight"] * dpi) > Math.Round(item.ActualHeight * dpi));
+            }
+            finally { AppearanceConfigurationState.Stage(prior); }
+            return Task.CompletedTask;
+        });
+
+        [Fact]
+        public Task RenderedTextProbeDetectsTheLegacyFixedHeightClip() => MenuSourcesTests.OnSta(() =>
+        {
+            var prior = AppearanceConfigurationState.Current;
+            try
+            {
+                var (root, item) = Surface();
+                using var runtime = new AppearanceRuntime(root.Resources, Dispatcher.CurrentDispatcher, () => { }, () => 1.25, () => false, false);
+                AppearanceConfigurationState.Stage(new(FontSize: 18)); runtime.Refresh();
+                item.Height = 22; Layout(root);
+                var text = Descendants<TextBlock>(item).First(value => value.Text == "Programs");
+                Assert.False(RenderedAppearanceProbe.Text(text, root).Fits);
+                item.ClearValue(FrameworkElement.HeightProperty); Layout(root);
+                Assert.True(RenderedAppearanceProbe.Text(text, root).Fits);
+            }
+            finally { AppearanceConfigurationState.Stage(prior); }
+            return Task.CompletedTask;
+        });
+
+        [Fact]
+        public Task RenderedTextProbeAllowsOverhangUntilAnActualClipCutsItsInk() => MenuSourcesTests.OnSta(() =>
+        {
+            var canvas = new Canvas();
+            var root = new Border { Width = 500, Height = 100, Child = canvas };
+            var text = new TextBlock { Text = "f", FontFamily = new FontFamily("Arial"), FontStyle = FontStyles.Italic,
+                FontSize = 48, Foreground = Brushes.Black };
+            // The parent offset exceeds the narrow text slot: pixel probing
+            // must render locally, while clipping still uses viewport coordinates.
+            Canvas.SetLeft(text, 20); Canvas.SetTop(text, 10); canvas.Children.Add(text); Layout(root);
+            var result = RenderedAppearanceProbe.Text(text, root);
+            Assert.True(result.InkBounds.Value.Right > result.Bounds.Right + 0.5, result.ToString());
+            Assert.True(result.Fits, result.ToString());
+            var clip = new RectangleGeometry(new Rect(0, 0, text.ActualWidth, text.ActualHeight));
+            text.Clip = clip; Layout(root);
+            Assert.False(RenderedAppearanceProbe.Text(text, root).Fits);
+            text.Clip = null;
+            canvas.Clip = new RectangleGeometry(new Rect(0, 0, result.Bounds.Right, 100)); Layout(root);
+            Assert.False(RenderedAppearanceProbe.Text(text, root).Fits);
+            canvas.Clip = null;
+            root.Clip = new RectangleGeometry(new Rect(0, 0, result.Bounds.Right, 100)); Layout(root);
+            Assert.False(RenderedAppearanceProbe.Text(text, root).Fits);
+            root.Clip = null; Layout(root);
+            Assert.True(RenderedAppearanceProbe.Text(text, root).Fits);
+            return Task.CompletedTask;
+        });
+        [Fact]
+        public Task TaskListIconUsesTheSourceAspectRatioInsideItsDeclaredSlot() => MenuSourcesTests.OnSta(() =>
+        {
+            var resources = new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") };
+            var source = (ImageSource)resources["TaskListMenuIcon"];
+            var image = new Image { Source = source, Width = 14, Height = 12 };
+            var canvas = new Canvas(); var root = new Border { Width = 500, Height = 100, Child = canvas };
+            Canvas.SetLeft(image, 120); Canvas.SetTop(image, 30); canvas.Children.Add(image); Layout(root);
+            var expected = RenderedAppearanceProbe.UniformImageFit(image);
+            Assert.NotNull(expected);
+            Assert.Equal(source.Width, source.Height);
+            Assert.Equal(12, expected.Value.Width); Assert.Equal(12, expected.Value.Height);
+            var dpi = VisualTreeHelper.GetDpi(image);
+            Assert.True(Math.Abs(image.ActualWidth - expected.Value.Width) * dpi.DpiScaleX <= 1);
+            Assert.True(Math.Abs(image.ActualHeight - expected.Value.Height) * dpi.DpiScaleY <= 1);
+            Assert.True(RenderedAppearanceProbe.InkPixels(image) > 0);
+            Assert.Equal(new Size(image.ActualWidth, image.ActualHeight), RenderedAppearanceProbe.VisibleBounds(image, root).Size);
+            image.Stretch = Stretch.Fill;
+            Assert.Null(RenderedAppearanceProbe.UniformImageFit(image));
+            return Task.CompletedTask;
+        });
+        private static (Border Root, MenuItem Item) Surface()
+        {
+            var root = new Border { Width = 500, Height = 100 };
+            root.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
+            var menu = new Menu { VerticalAlignment = VerticalAlignment.Top };
+            menu.SetResourceReference(FrameworkElement.StyleProperty, "CairoMenuBarMainContainerStyle");
+            var item = new MenuItem { Header = "Programs" }; item.Items.Add(new MenuItem { Header = "Owned synthetic entry" });
+            menu.Items.Add(item); root.Child = menu;
+            return (root, item);
+        }
+        private static void Layout(FrameworkElement root) { root.Measure(new Size(500, 100)); root.Arrange(new Rect(0, 0, 500, 100)); root.UpdateLayout(); }
+        private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        { if (root is T value) yield return value; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) foreach (var child in Descendants<T>(VisualTreeHelper.GetChild(root, i))) yield return child; }
+    }
+}
