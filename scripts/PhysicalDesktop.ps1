@@ -72,7 +72,7 @@ try {
     [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($metadata)
     $result = Get-Content -Raw -LiteralPath $metadata | ConvertFrom-Json
     [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($result.status -eq 'passed' -and @($result.cleanupFailures).Count -eq 0, 'physical-component-cleanup-failed')
-    if ($review.Scenario -eq 'HorizontalBars') { [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([bool]$result.restart, 'physical-explorer-restart-receipt') }
+    if ($review.Scenario -in @('HorizontalBars','WidgetSdkSample')) { [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([bool]$result.restart, 'physical-explorer-restart-receipt') }
     $record.component = @{path=[IO.Path]::GetRelativePath($review.OutputDirectory,$metadata);sha256=(Get-FileHash -LiteralPath $metadata).Hash;assertions=@($result.checks).Count}
     $record.status = 'passed'
 } catch { $record.failure = Get-PhysicalFailureCode $_.Exception }

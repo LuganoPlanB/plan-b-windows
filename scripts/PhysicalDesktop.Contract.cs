@@ -142,7 +142,7 @@ namespace CairoDesktop.Testing.Physical
             Require(review.ExpiresUtc > now && review.ExpiresUtc <= now.AddDays(1), "review-expiry");
             Require(!string.IsNullOrWhiteSpace(review.MachineName) && !string.IsNullOrWhiteSpace(review.UserSid) && review.SessionId > 0, "review-identity");
             Require(Hash(review.Head, 40) && Hash(review.Tree, 40) && Hash(review.BaseCommit, 40), "review-source");
-            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules" || review.Scenario == "LiveTheme", "physical-scenario");
+            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules" || review.Scenario == "LiveTheme" || review.Scenario == "WidgetSdkSample", "physical-scenario");
             Require(review.Scale == "Low" || review.Scale == "High", "physical-scale");
             Require(review.TimeoutSeconds >= 60 && review.TimeoutSeconds <= 1200, "physical-timeout");
             Require(review.Files != null && review.Files.Length > 0 && review.Files.Length <= 4096, "review-files");
@@ -189,14 +189,17 @@ namespace CairoDesktop.Testing.Physical
             if (target) Require(SameTarget(state.Display, Target(review.Scale)), "physical-target-display");
         }
         public static bool BlocksCleanDesktop(string windowClass, bool verifiedExplorer, bool sameSession, bool visible, bool minimized, bool taskCandidate,
-            bool cloaked = false, bool toolWindow = false, bool verifiedTextInputHost = false, int width = 2, int height = 2, bool verifiedOsInfrastructure = false, bool verifiedSettings = false, bool verifiedShellExperienceHost = false, int cloakFlags = 0)
+            bool cloaked = false, bool toolWindow = false, bool verifiedTextInputHost = false, int width = 2, int height = 2, bool verifiedOsInfrastructure = false, bool verifiedSettings = false, bool verifiedShellExperienceHost = false, int cloakFlags = 0,
+            int left = int.MinValue, int top = int.MinValue)
         {
             if (!sameSession || !visible && !minimized || !visible && !taskCandidate) return false;
             if (toolWindow && !minimized && !taskCandidate && (width <= 0 || height <= 0 || verifiedOsInfrastructure && width <= 1 && height <= 1)) return false;
             // Observed after Explorer renewal on Windows 11: this protected
-            // shell host has no usable surface. No general CoreWindow bypass.
+            // shell host has no usable surface. Preserve the observed 0x0 case
+            // at any origin; only the additional DPI-rounded 1x1 case is origin-bound.
             if (verifiedShellExperienceHost && verifiedOsInfrastructure && windowClass == "Windows.UI.Core.CoreWindow" &&
-                visible && !minimized && !taskCandidate && width == 0 && height == 0 && cloaked && cloakFlags == 2) return false;
+                visible && !minimized && !taskCandidate && cloaked && cloakFlags == 2 &&
+                (width == 0 && height == 0 || !toolWindow && left == 0 && top == 0 && width == 1 && height == 1)) return false;
             if (verifiedExplorer && (windowClass == "Progman" || windowClass == "WorkerW" || windowClass == "Shell_TrayWnd")) return false;
             // Only observed, cloaked OS infrastructure is exempt. Cloaking is
             // never a general exemption for apps, minimized windows or tasks.
@@ -285,6 +288,9 @@ namespace CairoDesktop.Testing.Physical
             foreach (string relative in new[] { "scripts/PhysicalDesktop.ps1", "scripts/PhysicalDisplay.ps1", "scripts/PhysicalDesktop.Common.psm1", "scripts/PhysicalScale.Common.psm1", "scripts/PhysicalDesktop.Contract.cs", "scripts/PhysicalDesktop.Native.cs", "scripts/HostedDesktop.Native.cs", review.Host })
                 Require(expected.ContainsKey(Within(review.Workspace, relative)), "physical-required-file");
             string host = Within(review.Workspace, review.Host), binaries = Within(review.Workspace, review.Binaries);
+            if (review.Scenario == "WidgetSdkSample")
+                foreach (string leaf in new[] { "PlanB.SampleWidget.dll", "widget.json" })
+                    Require(expected.ContainsKey(Path.Combine(Path.GetDirectoryName(host), "sdk-sample", leaf)), "physical-required-sample-file");
             Require(Path.GetFileName(host) == "CairoDesktop.ComponentHost.dll" && File.Exists(Path.Combine(binaries, "CairoDesktop.dll")), "physical-reviewed-host");
             foreach (string directory in new[] { Path.GetDirectoryName(host), binaries })
             {

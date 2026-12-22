@@ -22,5 +22,13 @@
     </PackageReference>
     <ProjectReference Include="..\..\CairoDesktop.Common\CairoDesktop.Common.csproj" />
     <ProjectReference Include="..\..\Cairo Desktop\Cairo Desktop.csproj" />
+    <ProjectReference Include="../../../samples/TrustedWidget/TrustedWidget.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
+  <Target Name="CopyPublicWidgetSample" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <MSBuild Projects="../../../samples/TrustedWidget/TrustedWidget.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="_PublicWidgetSample" />
+    </MSBuild>
+    <Copy SourceFiles="@(_PublicWidgetSample)" DestinationFolder="$(OutDir)sdk-sample" />
+    <Copy SourceFiles="../../../samples/TrustedWidget/widget.json" DestinationFolder="$(OutDir)sdk-sample" />
+  </Target>
 </Project>

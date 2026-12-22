@@ -19,6 +19,7 @@ using Xunit;
 
 namespace CairoDesktop.Tests
 {
+    [Collection("Bar layout runtime")]
     public class TaskWidgetTests
     {
         [Fact]

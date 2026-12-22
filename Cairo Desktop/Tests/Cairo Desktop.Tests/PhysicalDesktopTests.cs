@@ -124,6 +124,7 @@ namespace CairoDesktop.Tests
         { var review=Review();review.Scenario=scenario;Assert.Throws<PhysicalGuardException>(()=>PhysicalDesktopPolicy.ValidateReview(review,DateTimeOffset.UtcNow)); }
         [Theory]
         [InlineData("HorizontalBars")] [InlineData("TaskWidgets")] [InlineData("VerticalLauncher")] [InlineData("ApplicationRules")]
+        [InlineData("WidgetSdkSample")]
         public void OnlyAssignedPhysicalScenariosKeepAllReviewRequirements(string scenario)
         {
             var review = Review(); review.Scenario = scenario;
@@ -181,15 +182,28 @@ namespace CairoDesktop.Tests
             Assert.Equal("visible-user-window",PhysicalDesktopPolicy.WindowBlockerCategory(false,false,false,false));
         }
         [Fact]
-        public void OnlyTheObservedProtectedZeroAreaShellExperienceCoreWindowIsExempt()
+        public void OnlyTheObservedProtectedShellExperienceShapesAreExempt()
         {
-            bool Blocks(bool host=true,bool os=true,string name="Windows.UI.Core.CoreWindow",bool minimized=false,bool task=false,int width=0,int height=0,int cloak=2)
-                => PhysicalDesktopPolicy.BlocksCleanDesktop(name,false,true,true,minimized,task,cloak!=0,false,false,width,height,os,false,host,cloak);
+            bool Blocks(bool host=true,bool os=true,string name="Windows.UI.Core.CoreWindow",bool minimized=false,bool task=false,int width=0,int height=0,int cloak=2,int left=0,int top=0)
+                => PhysicalDesktopPolicy.BlocksCleanDesktop(name,false,true,true,minimized,task,cloak!=0,false,false,width,height,os,false,host,cloak,left,top);
             Assert.False(Blocks());
+            Assert.False(Blocks(left:1920,top:1128));
+            Assert.False(Blocks(left:int.MinValue,top:int.MinValue));
+            Assert.False(Blocks(width:1,height:1));
             Assert.True(Blocks(host:false)); Assert.True(Blocks(os:false)); Assert.True(Blocks(name:"other"));
             Assert.True(Blocks(minimized:true)); Assert.True(Blocks(task:true));
             Assert.True(Blocks(width:1)); Assert.True(Blocks(height:1));
+            Assert.True(Blocks(width:2,height:2)); Assert.True(Blocks(width:-1,height:-1));
+            Assert.True(Blocks(width:1,height:1,left:1)); Assert.True(Blocks(width:1,height:1,top:1));
+            Assert.False(Blocks(left:-1)); Assert.False(Blocks(top:-1));
+            Assert.True(Blocks(width:1,height:1,left:-1)); Assert.True(Blocks(width:1,height:1,top:-1));
+            Assert.True(Blocks(width:1,height:1,left:1920,top:1128));
+            Assert.True(Blocks(width:1,height:1,host:false)); Assert.True(Blocks(width:1,height:1,os:false));
+            Assert.True(Blocks(width:1,height:1,name:"other")); Assert.True(Blocks(width:1,height:1,minimized:true));
+            Assert.True(Blocks(width:1,height:1,task:true));
             Assert.True(Blocks(cloak:0)); Assert.True(Blocks(cloak:1)); Assert.True(Blocks(cloak:3));
+            Assert.True(Blocks(width:1,height:1,cloak:0)); Assert.True(Blocks(width:1,height:1,cloak:1)); Assert.True(Blocks(width:1,height:1,cloak:3));
+            Assert.True(PhysicalDesktopPolicy.BlocksCleanDesktop("Windows.UI.Core.CoreWindow",false,true,true,false,false,true,false,false,1,1,true,false,true,2));
         }
         [Fact]
         public void AClosedSettingsFrameNeedsAnUnambiguousProtectedShellPair()
