@@ -77,6 +77,8 @@ namespace CairoDesktop.Common.Localization
         public static string sSettings_ConfigurationPending => getString();
         public static string sSettings_PreferenceRejected => getString();
         public static string sSettings_ConfigurationApplyFailed => getString();
+        public static string sSettings_ShortcutUnavailable => getString();
+        public static string sSettings_ShortcutRollbackFailed => getString();
         public static string sSettings_ConfigurationReload => getString();
         public static string sProgramsMenu_SaveFailed => getString();
         public static string sProgramsMenu_SaveConflict => getString();

@@ -14,13 +14,23 @@ namespace CairoDesktop.Common
         internal bool HasPreferenceError => rejectedPreferences.Count != 0;
         internal event Action Changed;
 
-        internal string Format(string rejectedFile, string applyFailed, string rejectedPreference, string pending)
+        internal string Format(string rejectedFile, string applyFailed, string rejectedPreference, string pending,
+            string shortcutUnavailable = null, string rollbackFailed = null)
         {
             var messages = new List<string>();
             if (Diagnostic != null)
+            {
+                string message = Diagnostic.Code switch
+                {
+                    "hotkey-registration-failed" => shortcutUnavailable ?? applyFailed,
+                    "configuration-rollback-failed" => Diagnostic.File == "keybindings.toml" ? rollbackFailed ?? applyFailed : applyFailed,
+                    "configuration-apply-failed" => applyFailed,
+                    _ => rejectedFile
+                };
                 messages.Add(Diagnostic.File != null && Diagnostic.Line > 0 && Diagnostic.Column > 0
-                    ? $"{rejectedFile} {Diagnostic.File}:{Diagnostic.Line}:{Diagnostic.Column} [{Diagnostic.Key}]"
+                    ? $"{message} {Diagnostic.File}:{Diagnostic.Line}:{Diagnostic.Column} [{Diagnostic.Key}]"
                     : applyFailed);
+            }
             if (HasPreferenceError) messages.Add(rejectedPreference);
             if (Deferred) messages.Add(pending);
             return string.Join(Environment.NewLine, messages);

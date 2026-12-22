@@ -21,6 +21,19 @@ namespace CairoDesktop.Tests
             new ApplicationInfo(name, path, path, null, null, false);
 
         [Fact]
+        public void MouseCatalogIdentityMapsOnlyToTheCurrentUnambiguousSafeEntry()
+        {
+            var application = App(); var items = new List<ApplicationInfo> { application };
+            using var targets = new DesktopActionTargets(() => items, () => Array.Empty<WindowActionCandidate>(), new Launcher());
+            var reference = Assert.Single(targets.CatalogReferences);
+            Assert.Equal(reference, targets.ReferenceFor(application)); Assert.Null(targets.ReferenceFor(new object())); Assert.Null(targets.ReferenceFor(App()));
+            items.Add(App()); Assert.Null(targets.ReferenceFor(application)); items.RemoveAt(1);
+            application.AlwaysAdmin = true; Assert.Null(targets.ReferenceFor(application)); application.AlwaysAdmin = false;
+            items.Clear(); Assert.Null(targets.ReferenceFor(application)); items.Add(application);
+            targets.Dispose(); Assert.Null(targets.ReferenceFor(application));
+        }
+
+        [Fact]
         public void AllowedCatalogReferenceDispatchesOnceThroughProductionActionService()
         {
             var application = App();

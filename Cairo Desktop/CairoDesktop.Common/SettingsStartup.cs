@@ -31,7 +31,7 @@ namespace CairoDesktop.Common
                     Diagnostic = candidate.Diagnostic;
                     if (candidate.Success && Diagnostic == null)
                     {
-                        if (candidate.NeedsMenuBinding || candidate.NeedsBarBinding)
+                        if (candidate.NeedsMenuBinding || candidate.NeedsBarBinding || candidate.NeedsBindingConsumer)
                         {
                             // Keep the entire candidate inert until accepted
                             // commands and live catalog identities are available.

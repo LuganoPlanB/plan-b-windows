@@ -5,6 +5,12 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/HotKeyIdPool.cs",
+    "Cairo Desktop/CairoDesktop.Common/BindingRegistrationOwner.cs",
+    "Cairo Desktop/CairoDesktop.Common/BindingConfigurationState.cs",
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/DesktopBindingService.cs",
+    "Cairo Desktop/CairoDesktop.Common/BindingConfiguration.cs",
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/BindingActionValidation.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/SupportingClasses/TaskNameLifetime.cs",
     "Cairo Desktop/CairoDesktop.Common/BarGeometry.cs",
     "Cairo Desktop/CairoDesktop.Common/HorizontalRegionLayout.cs",

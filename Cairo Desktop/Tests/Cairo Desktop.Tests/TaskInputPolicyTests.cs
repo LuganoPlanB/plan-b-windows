@@ -15,7 +15,7 @@ namespace CairoDesktop.Tests
             foreach (var modifiers in new[] { TaskInputModifiers.None, TaskInputModifiers.Shift, TaskInputModifiers.Control | TaskInputModifiers.Alt | TaskInputModifiers.Windows, TaskInputModifiers.Shift | TaskInputModifiers.Control | TaskInputModifiers.Alt })
             foreach (int count in new[] { 0, 1, 3 })
             foreach (bool hasWindow in new[] { false, true })
-            foreach (var gesture in new[] { TaskGesture.Activate, TaskGesture.KeyboardActivate, TaskGesture.MiddleRelease })
+            foreach (var gesture in new[] { TaskGesture.Activate, TaskGesture.KeyboardActivate, TaskGesture.MiddleRelease, TaskGesture.PointerActivate })
                 yield return new object[] { surface, mode, modifiers, count, hasWindow, gesture };
         }
 

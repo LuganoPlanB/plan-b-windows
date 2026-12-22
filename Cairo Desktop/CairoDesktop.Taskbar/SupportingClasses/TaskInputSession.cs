@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using CairoDesktop.Application.Structs;
+using CairoDesktop.Common;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,6 +32,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             internal readonly IReadOnlyList<TaskInputTarget> Targets;
             internal readonly IReadOnlyDictionary<string, TaskInputTarget> Bindings;
             internal bool Used;
+            internal readonly BindingDocument Configuration = BindingConfigurationState.Current;
             internal Ticket(object owner, long revision, TaskInputTarget[] targets)
             {
                 Owner = owner; Revision = revision; Targets = Array.AsReadOnly(targets);
@@ -46,7 +48,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             ReferenceEquals(a.Value, b.Value) && a.Handle == b.Handle && a.Shortcut == b.Shortcut && a.Identity == b.Identity && a.Route == b.Route;
         private bool Matches(Ticket ticket)
         {
-            if (!Live(ticket) || ticket.Used || ticket.Targets.Count > 1024 || ticket.Targets.Any(target => target?.Value == null) ||
+            if (!Live(ticket) || ticket.Used || !ReferenceEquals(ticket.Configuration, BindingConfigurationState.Current) || ticket.Targets.Count > 1024 || ticket.Targets.Any(target => target?.Value == null) ||
                 ticket.Targets.Select(target => target.Value).Distinct(ReferenceEqualityComparer.Instance).Count() != ticket.Targets.Count ||
                 ticket.Targets.Where(target => !target.Shortcut).Select(target => target.Handle).Distinct().Count() != ticket.Targets.Count(target => !target.Shortcut)) return false;
             var current = Read();
@@ -78,6 +80,27 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             {
                 ticket ??= Capture();
                 if (!Matches(ticket)) return false;
+                // Consume an explicit override before legacy policy. A rejected
+                // configured action never falls through to a different action.
+                string gesture = state?.Gesture switch { TaskGesture.PointerActivate => "left", TaskGesture.MiddleRelease => "middle", _ => null };
+                if (gesture != null && state.Available && !state.ReleaseAfterDrag)
+                {
+                    if ((state.Modifiers & TaskInputModifiers.Shift) != 0) gesture = "shift+" + gesture;
+                    var surface = state.Surface switch { TaskInputSurface.Shortcut => BindingSurface.Shortcut,
+                        TaskInputSurface.Thumbnail => BindingSurface.Thumbnail, _ => state.GroupCount > 1 ? BindingSurface.Group : BindingSurface.Task };
+                    var configured = BindingConfigurationState.Current.Entries.FirstOrDefault(entry => entry.Surface == surface && entry.Gesture == gesture);
+                    if (configured != null)
+                    {
+                        ticket.Used = true; dispatching = true;
+                        bool Admission()
+                        {
+                            var current = Read();
+                            return Live(ticket) && ReferenceEquals(ticket.Configuration, BindingConfigurationState.Current) && ticket.Targets.Count > 0 &&
+                                current.Length == ticket.Targets.Count && current.Zip(ticket.Targets).All(pair => Same(pair.First, pair.Second));
+                        }
+                        return BindingConfigurationState.Invoke(configured, ticket.Targets.FirstOrDefault()?.Value, Admission);
+                    }
+                }
                 ticket.Used = true;
                 dispatching = true;
                 var intent = TaskInputPolicy.Choose(state);

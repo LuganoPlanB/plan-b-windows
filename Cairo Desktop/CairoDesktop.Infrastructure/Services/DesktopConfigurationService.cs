@@ -32,14 +32,17 @@ namespace CairoDesktop.Infrastructure.Services
         private bool disposed;
         private readonly DesktopConfigurationStatus status = new();
         private SettingsTransitionFailure applicationFailure;
+        private readonly DesktopBindingService bindings;
         public event PropertyChangedEventHandler PropertyChanged;
         public ConfigurationDiagnostic Diagnostic => status.Diagnostic;
         public bool HasPreferenceError => status.HasPreferenceError;
         public string StatusText => status.Format(DisplayString.sSettings_ConfigurationRejected, DisplayString.sSettings_ConfigurationApplyFailed,
-            DisplayString.sSettings_PreferenceRejected, DisplayString.sSettings_ConfigurationPending);
+            DisplayString.sSettings_PreferenceRejected, DisplayString.sSettings_ConfigurationPending,
+            DisplayString.sSettings_ShortcutUnavailable, DisplayString.sSettings_ShortcutRollbackFailed);
 
-        public DesktopConfigurationService(Settings settings, IWindowManager windowManager, string configurationRoot = null)
+        public DesktopConfigurationService(Settings settings, IWindowManager windowManager, string configurationRoot = null, DesktopBindingService bindings = null)
         {
+            this.bindings = bindings;
             this.settings = settings;
             owner = settings.Configuration ?? throw new InvalidOperationException("Configuration owner required.");
             windows = windowManager as WindowManager ?? throw new ArgumentException("Production window manager required.", nameof(windowManager));
@@ -78,6 +81,7 @@ namespace CairoDesktop.Infrastructure.Services
             // Startup may complete before Generic Host starts hosted services.
             // Install the same native/display boundary before late application.
             if (watch == null && !disposed) StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+            bindings?.Activate();
             var error = owner.CompleteStartupCandidate();
             if (error != null) LifecycleRecovery.Current?.Record("configuration rejected", error.ToString());
             status.ReportFile(error);
@@ -141,7 +145,11 @@ namespace CairoDesktop.Infrastructure.Services
                             return new("menus.toml", 1, 1, "$", "configuration-deferred");
                         }
                         applicationFailure = null;
+                        bindings?.ResetFailure();
                         var result = candidate.Apply(owner);
+                        if (!result.Applied && applicationFailure?.Code == "configuration-rollback-failed")
+                            return bindings?.LastFailure is { } rollbackLocation ? rollbackLocation with { Code = applicationFailure.Code } : SettingsConfiguration.LocateApplyFailure(candidate.Overrides, applicationFailure);
+                        if (!result.Applied && bindings?.LastFailure is { } bindingFailure) return bindingFailure;
                         if (!result.Applied && applicationFailure?.Property == "$bars") return candidate.BarDiagnostic(applicationFailure.Code);
                         return result.Applied ? null : SettingsConfiguration.LocateApplyFailure(candidate.Overrides, applicationFailure);
                     }, out failure);

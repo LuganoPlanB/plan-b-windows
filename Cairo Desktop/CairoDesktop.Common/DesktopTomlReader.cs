@@ -130,8 +130,9 @@ namespace CairoDesktop.Common
             _ => ""
         };
 
-        private static string KnownKeyAt(DocumentSyntax document, int offset)
+        private static string KnownKeyAt(string file, DocumentSyntax document, int offset)
         {
+            string Known(string[] parts) => file == "keybindings.toml" ? BindingConfigurationCompiler.KnownKey(parts) : DesktopConfigurationCompiler.KnownKey(parts);
             static bool Contains(SyntaxNode node, int at) => node != null && node.Span.Start.Offset <= at && node.Span.End.Offset >= at;
             string ItemKey(string[] prefix, KeyValueSyntax item, int depth = 0)
             {
@@ -140,7 +141,7 @@ namespace CairoDesktop.Common
                 if (item.Value is InlineTableSyntax inline)
                     foreach (var child in inline.Items)
                         if (Contains(child.KeyValue, offset)) return ItemKey(parts, child.KeyValue, depth + 1);
-                return DesktopConfigurationCompiler.KnownKey(parts);
+                return Known(parts);
             }
             foreach (var item in document.KeyValues)
                 if (item.Key != null && Contains(item, offset))
@@ -150,7 +151,7 @@ namespace CairoDesktop.Common
                 if (table.Name == null) continue;
                 var prefix = KeyParts(table.Name);
                 if (Contains(table.OpenBracket, offset) || Contains(table.Name, offset))
-                    return DesktopConfigurationCompiler.KnownKey(prefix);
+                    return Known(prefix);
                 foreach (var item in table.Items)
                     if (item.Key != null && Contains(item, offset))
                         return ItemKey(prefix, item);
@@ -162,7 +163,7 @@ namespace CairoDesktop.Common
         {
             var first = document.Diagnostics.First(d => d.Kind == DiagnosticMessageKind.Error);
             return Error(file, "invalid-toml", first.Span.Start.Line + 1, first.Span.Start.Column + 1,
-                KnownKeyAt(document, first.Span.Start.Offset));
+                KnownKeyAt(file, document, first.Span.Start.Offset));
         }
 
         internal static TomlReadResult Error(string file, string code, int line = 1, int column = 1, string key = "$") =>
