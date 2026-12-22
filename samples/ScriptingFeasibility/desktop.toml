@@ -1,0 +1,8 @@
+# Data-only manual work-period label for the existing trusted clock sample.
+# No expression evaluation. Change Work to Off explicitly when required.
+schema = 1
+[widget.external-sample]
+enabled = true
+label = "Work"
+offset-minutes = 0
+format = "HH:mm"

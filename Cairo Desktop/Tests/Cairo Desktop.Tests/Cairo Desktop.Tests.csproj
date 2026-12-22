@@ -10,6 +10,7 @@
     <RootNamespace>CairoDesktop.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../../samples/ScriptingFeasibility/desktop.toml" Link="script-feasibility/desktop.toml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Compile Include="../CairoDesktop.ComponentHost/SyntheticCaptureBackdrop.cs" Link="SyntheticCaptureBackdrop.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
