@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[keybindings]
+"Ctrl+Alt+F10" = "shell.about"

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[[menu]]
+id = "tools"
+label = "Tools"
+items = ["command:shell.about", "submenu:settings", "submenu:categories"]
+[[menu]]
+id = "settings"
+label = "Settings"
+items = ["command:shell.open-settings"]
+[[menu]]
+id = "categories"
+label = "Programs categories"
+source = "categories"
+[[menu]]
+id = "programs"
+label_key = "sProgramsMenu"
+source = "programs"

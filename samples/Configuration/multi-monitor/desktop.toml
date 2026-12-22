@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# No hardware identity is embedded: use every currently available monitor.
+schema = 1
+[menubar]
+monitor = "all"
+[taskbar]
+monitor = "all"

@@ -105,6 +105,16 @@ messages do not include shortcut targets or profile paths.
 
 ## Settings recovery
 
+Optional live TOML files are separate from imported JSON/XML:
+`%APPDATA%\PlanB.Windows\config`. Back up that whole directory, including
+`aliases.toml.bak` and selected palettes, alongside both profile folders.
+TOML fields override saved preferences without saving them back into JSON.
+Removing a field restores its prior preference; removing `menus.toml` restores
+default menu structure without deleting Programs categories or Quick Launch.
+Alias discovery requires review before save, and clearing a saved alias restores
+automatic naming. See [customization](customization.md) and the
+[configuration quarantine procedure](RECOVERY.md#quarantine-configuration-without-deleting-your-profile).
+
 Startup reads `settings.json` first, then `settings.json.bak` if the primary
 is missing or unusable. The `.bak` recovery file is separate from the
 `.upstream-backup` copy retained by explicit profile import. Loading never

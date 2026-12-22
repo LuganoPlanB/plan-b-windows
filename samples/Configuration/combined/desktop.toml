@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[taskbar]
+thumbnails = false
+[appearance]
+palette = "evening"
+[clock]
+format = "HH:mm"
+date = "ddd dd MMM"
+[[bar]]
+id = "unified"
+replaces = ["menubar", "taskbar"]
+position = "top"
+size = 40
+monitor = "primary"
+left = ["menu", "programs", "quicklaunch"]
+center = ["windows", "stacks"]
+right = ["tray", "clock", "task-list"]

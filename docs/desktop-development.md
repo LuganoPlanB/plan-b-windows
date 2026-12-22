@@ -42,6 +42,13 @@ can still hide the Explorer taskbar while its own taskbar is enabled.
 
 ## Where to make a change
 
+For [data-only customization](customization.md), save files under
+`%APPDATA%\PlanB.Windows\config` and validate with `PlanB.Cli.exe`.
+The live coordinator keeps the process and unaffected controls; invalid saves
+keep the last good complete generation. Appearance changes swap validated
+resources, respecting high contrast. Neither path invokes this source watcher.
+`Watch-Desktop.ps1` restarts for C#/XAML changes; it is not config reload.
+
 Paths below start in `Cairo Desktop/`.
 
 | Change | Start here | Keep in mind |

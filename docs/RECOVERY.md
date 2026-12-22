@@ -20,6 +20,41 @@ prevent the recovery window from appearing. Leave the shell registry alone.
    `%LOCALAPPDATA%\PlanB.Windows` and start the app again. Recovery preserves
    settings, stacks and Programs groups.
 
+## Quarantine configuration without deleting your profile
+
+`/recovery=true` bypasses optional extensions and custom legacy themes. It still
+loads `Settings.Instance` and validates TOML; it does not disable declarative
+configuration or repair files. Use this separate reversible procedure for a
+configuration problem:
+
+1. Exit Plan-B Windows. If necessary use Task Manager to start Explorer as above,
+   then wait until `Get-Process CairoDesktop -ErrorAction SilentlyContinue` returns
+   no process. Back up both profile folders and retain diagnostic logs.
+2. Rename `%APPDATA%\PlanB.Windows\config` to a new unused sibling name. This
+   keeps every original byte, alias backup and palette. Do not remove
+   `CairoAppConfig.xml`, its `.bak`/import backups, stacks or `settings.json`.
+3. From the application folder, validate the now-absent config directory:
+
+   ```powershell
+   & '.\PlanB.Cli.exe' config validate --config (Join-Path $env:APPDATA 'PlanB.Windows\config') --json
+   ```
+
+   A missing directory reports
+   defaults without creating it. Restart the desktop when ready: saved preferences
+   remain, shipped menu structure returns, and Programs/pins remain in their XML.
+4. Fix and validate a copy of the quarantined files offline. Keep the desktop
+   closed while restoring the reviewed directory, preserving the quarantine copy
+   until the recovered configuration is confirmed. Do not overwrite another save.
+
+For an imported menu problem, retain the current primary and `.bak` files before
+restoring the exact known-good import backup. Close the app first. If the backup
+contains the wanted entries, move damaged files aside and copy it to
+`%APPDATA%\PlanB.Windows\CairoAppConfig.xml` without overwrite; compare SHA256
+before restarting. The [profile guide](development-profile.md#restore-only-the-programs-menu-after-first-launch)
+explains import-backup precedence and retry. Configuration export never exports
+or repairs imported XML. CLI [exit codes](customization.md) distinguish validation,
+file refusal and reload failure.
+
 ## Why recovery starts automatically
 
 After two normal restarts in two minutes, the next launch enters recovery.

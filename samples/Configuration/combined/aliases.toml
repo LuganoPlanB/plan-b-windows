@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Synthetic identities demonstrate portable display hints; nothing is launched.
+schema = 1
+[aliases.exe]
+"ExampleEditor.exe" = "Editor"
+[aliases.aumid]
+"Example.Suite_abc123!Draw" = "Draw"

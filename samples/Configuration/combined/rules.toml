@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[[rules]]
+match.executable = ["ExampleEditor.exe"]
+group = "Editors"
+previews = false

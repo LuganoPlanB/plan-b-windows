@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Explicit shipped region order. Existing feature enablement still applies.
+schema = 1
+[menubar]
+position = "top"
+autohide = false
+size = 23
+left = ["plan-b", "programs", "places"]
+center = ["stacks"]
+right = ["tray", "volume", "action-center", "clock", "search", "compatibility"]
+[taskbar]
+position = "bottom"
+autohide = false
+labels = true
+icon_size = 24
+grouping = "category"
+thumbnails = true
+left = ["show-desktop", "quicklaunch"]
+center = ["windows"]
+right = ["task-list"]

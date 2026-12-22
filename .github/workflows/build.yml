@@ -138,6 +138,10 @@ jobs:
       shell: pwsh
       run: ./.github/scripts/Test-Package.ps1
 
+    - name: Check customization guide against packaged CLI
+      shell: pwsh
+      run: ./.github/scripts/Test-ConfigurationGuide.ps1 -Executable './Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64/PlanB.Cli.exe' -EvidenceDirectory artifacts/configuration-guide
+
     - name: Upload build artifacts
       if: success()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -152,6 +156,7 @@ jobs:
       with:
         name: "Package evidence ${{ matrix.installer }}"
         path: |
+          artifacts/configuration-guide/**
           artifacts/package-checks/**/checks.json
           artifacts/package-checks/**/summary.json
           artifacts/package-checks/**/package.json

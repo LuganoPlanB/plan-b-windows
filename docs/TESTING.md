@@ -15,6 +15,20 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`ConfigurationExampleTests` validates all five checked-in profile inventories
+through the production CLI, checks expected descriptor/topology graphs and
+portable export/reimport with synthetic imported data. `ConfigurationRecoveryGuideTests`
+exercises failed configuration, clearing ownership, directory quarantine and
+retained-backup recovery of imported categories/pins. No personal profile or
+live shell is used. After packaging, CI runs `Test-ConfigurationGuide.ps1` against
+the actual published companion. Its 15 checks execute 14 marked CLI invocations
+from the customization guide, retain stdout/stderr/exit/time and command hashes,
+and verify links, existing licenses and the source-level recovery contract.
+Markdown commands must match a fixed allowlist and use fixed argument dispatch.
+The no-instance reload holds the production mutex and requires no CairoDesktop
+process before and after the expected exit 5; it never creates a desktop host.
+That source check does not claim a live recovery-window or installed behavior test.
+
 `DesktopOfflineCliTests` covers the production console transport, runtime parser
 and compiler, portable exports, source-byte preservation, private trivia removal,
 explicit metadata discovery and selection. Its deliberate raw-source export
