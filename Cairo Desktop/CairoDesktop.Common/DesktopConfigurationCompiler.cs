@@ -11,15 +11,17 @@ namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
         FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null, BarLayoutDocument Bars = null,
-        BindingDocument Bindings = null)
+        BindingDocument Bindings = null, RuleDocument Rules = null)
     {
         internal bool Success => Diagnostic == null;
+        internal bool NeedsRuleConsumer => Rules?.Rules.Count > 0 && !RuleConfigurationState.Ready;
         internal bool NeedsBindingConsumer => Bindings != null && !ReferenceEquals(Bindings, BindingDocument.Default) && !BindingConfigurationState.Ready;
         internal bool NeedsBarBinding => Bars?.Explicit == true && !BarConfigurationState.BindingReady;
         internal ConfigurationDiagnostic BindingDiagnostic
         {
             get
             {
+                if (RuleConfigurationState.Validate(Rules) is { } ruleError) return ruleError;
                 if (BindingConfigurationState.Validate(Bindings, Snapshot) is { } bindingError) return bindingError;
                 if (Bars?.Explicit != true) return null;
                 if (BarConfigurationState.BindingReady) return BarConfigurationState.Validate(Bars, Snapshot);
@@ -75,7 +77,11 @@ namespace CairoDesktop.Common
                 if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
             }
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml" or "keybindings.toml")) return Failed(file.Key, default, "$", "inactive-file");
+                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml" or "keybindings.toml" or "rules.toml")) return Failed(file.Key, default, "$", "inactive-file");
+
+            files.TryGetValue("rules.toml", out var ruleFile);
+            var rules = RuleConfigurationCompiler.Compile(ruleFile, out var ruleError);
+            if (ruleError != null) return new(Diagnostic: ruleError);
 
             files.TryGetValue("keybindings.toml", out var bindingFile);
             var bindings = BindingConfigurationCompiler.Compile(bindingFile, out var bindingParseError);
@@ -158,7 +164,7 @@ namespace CairoDesktop.Common
             var bars = BarLayoutCompiler.Compile(desktop?.Document, snapshot, out var barError);
             if (barError != null) return new(Diagnostic: barError);
             bars = bars with { ContentIdentity = desktop?.ContentIdentity };
-            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars, Bindings: bindings);
+            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars, Bindings: bindings, Rules: rules);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

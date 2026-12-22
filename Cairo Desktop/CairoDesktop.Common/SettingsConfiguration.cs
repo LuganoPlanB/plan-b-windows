@@ -127,6 +127,7 @@ namespace CairoDesktop.Common
                         LocateApplyFailure(candidate.Overrides, Transition?.LastFailure ?? new(null, code));
                 }
                 StartupDiagnostic?.Invoke(error);
+                if (error != null) RuleConfigurationState.Prepare(null);
             }
             finally { CompletingStartup = false; }
             return error;
@@ -141,16 +142,21 @@ namespace CairoDesktop.Common
             var priorMenus = MenuConfigurationState.Current;
             var priorBars = BarConfigurationState.Current;
             var priorBindings = BindingConfigurationState.Current;
+            var priorRules = RuleConfigurationState.Current;
             bool aliasesChanged = false;
             var originalTransition = Transition;
             Transition ??= new SettingsTransition();
             try
             {
                 return Apply(candidate.Overrides,
-                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); BarConfigurationState.Stage(candidate.Bars); BindingConfigurationState.Stage(candidate.Bindings); },
-                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); BarConfigurationState.Stage(priorBars); BindingConfigurationState.Stage(priorBindings); },
+                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); BarConfigurationState.Stage(candidate.Bars); BindingConfigurationState.Stage(candidate.Bindings); RuleConfigurationState.Stage(candidate.Rules); },
+                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); BarConfigurationState.Stage(priorBars); BindingConfigurationState.Stage(priorBindings); RuleConfigurationState.Stage(priorRules);
+                        // The pending privacy fence predates native publication.
+                        // Restore it even if an earlier participant failed before
+                        // the normal rules notification was attempted.
+                        foreach (var notice in RuleConfigurationState.Notifications()) notice.Run(Effective); },
                     new[] { new SettingsNotification("$aliases", (_, _) => { if (aliasesChanged) ApplicationAliases.Notify(); }) }
-                        .Concat(MenuConfigurationState.Notifications()).Concat(BarConfigurationState.Notifications()).Concat(BindingConfigurationState.Notifications()));
+                        .Concat(MenuConfigurationState.Notifications()).Concat(BarConfigurationState.Notifications()).Concat(BindingConfigurationState.Notifications()).Concat(RuleConfigurationState.Notifications()));
             }
             finally { Transition = originalTransition; }
         }

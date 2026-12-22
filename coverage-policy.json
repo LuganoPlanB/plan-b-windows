@@ -5,6 +5,9 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/StableTaskIdentity.cs",
+    "Cairo Desktop/CairoDesktop.Common/ApplicationRules.cs",
+    "Cairo Desktop/CairoDesktop.Common/RuleConfigurationState.cs",
     "Cairo Desktop/CairoDesktop.Common/HotKeyIdPool.cs",
     "Cairo Desktop/CairoDesktop.Common/BindingRegistrationOwner.cs",
     "Cairo Desktop/CairoDesktop.Common/BindingConfigurationState.cs",

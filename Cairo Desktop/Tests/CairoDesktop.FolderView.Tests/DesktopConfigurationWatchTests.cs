@@ -184,10 +184,10 @@ namespace CairoDesktop.Tests
         public async Task BadLastFileCannotPartiallyApplyAndDisposalReleasesWatchHandles()
         {
             Write("schema=1\ntaskbar.labels=false");
-            File.WriteAllText(Path.Combine(Root, "rules.toml"), "schema=1");
+            File.WriteAllText(Path.Combine(Root, "rules.toml"), "schema=1\n[[rules]]\ngroup='Editors'");
             Start();
             await Until(() => diagnostic != null);
-            Assert.Equal("inactive-file", diagnostic.Code);
+            Assert.Equal("empty-match", diagnostic.Code);
             Assert.True(owner.Effective.ShowTaskbarLabels);
             Assert.Equal(0, Volatile.Read(ref publications));
             File.Delete(Path.Combine(Root, "rules.toml"));

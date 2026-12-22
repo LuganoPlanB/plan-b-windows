@@ -128,7 +128,7 @@ namespace CairoDesktop.Testing.Physical
             Require(review.ExpiresUtc > now && review.ExpiresUtc <= now.AddDays(1), "review-expiry");
             Require(!string.IsNullOrWhiteSpace(review.MachineName) && !string.IsNullOrWhiteSpace(review.UserSid) && review.SessionId > 0, "review-identity");
             Require(Hash(review.Head, 40) && Hash(review.Tree, 40) && Hash(review.BaseCommit, 40), "review-source");
-            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback", "physical-scenario");
+            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules", "physical-scenario");
             Require(review.Scale == "Low" || review.Scale == "High", "physical-scale");
             Require(review.TimeoutSeconds >= 60 && review.TimeoutSeconds <= 1200, "physical-timeout");
             Require(review.Files != null && review.Files.Length > 0 && review.Files.Length <= 4096, "review-files");

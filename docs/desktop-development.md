@@ -90,3 +90,33 @@ The fixture uses a PowerShell child so it can exercise shutdown, failed edits
 and restarts without changing your desktop. For the full checks, run
 `./build.ps1 -Target Verify`. Reserve live DPI and Explorer restart tests for
 the [disposable Windows procedure](TESTING.md#hosted-display-transitions).
+
+## Application rules
+
+Create an optional `%APPDATA%/PlanB.Windows/config/rules.toml`:
+
+```toml
+schema = 1
+[[rules]]
+match.executable = ["Code.exe", "devenv.exe"]
+group = "Editors"
+previews = false
+```
+
+Rules match exact executable leaves (case insensitive) or opaque AUMIDs (case
+sensitive). Use `match.aumid = ["Exact.Application!Id"]` for a hosted app;
+shared host executables cannot identify their children. Lists use OR; supplying
+both identity fields requires both to match. Titles, tabs, aliases, wildcards,
+commands and scripts are unsupported. For each of `category`, `group`, `taskbar`
+and `previews`, the first matching assignment wins. A category must name an
+existing catalog category exactly. Unassigned properties retain explicit catalog
+associations and safe defaults. Rules never rename apps or save catalog changes.
+
+`taskbar = false` removes the task from running buttons and their thumbnail
+groups. The task list button still opens the independent complete running list;
+keyboard users can focus that button, press Space, then select the task.
+`previews = false` prevents DWM thumbnails and Peek before image acquisition.
+Unresolved identity stays closed when privacy rules could apply. A valid
+restrictive reload also revokes active images while popup-dependent publication
+waits for the popup to close. Global preview-off remains dominant. Removing the
+rules file restores defaults after the configuration watcher confirms removal.

@@ -33,6 +33,14 @@ namespace CairoDesktop.Taskbar
         private readonly Func<TaskNameLifetime<TaskDisplayNames>.Lease> acquireNames;
         private readonly Action<string> checkpoint;
         private TaskNameLifetime<TaskDisplayNames>.Lease namesLease;
+        private TaskDisplayNames observedNames;
+        private void ObserveRules(TaskDisplayNames names)
+        {
+            if (ReferenceEquals(observedNames, names)) return;
+            if (observedNames != null) observedNames.RulePresentationChanged -= RulesChanged;
+            observedNames = names;
+            if (observedNames != null) observedNames.RulePresentationChanged += RulesChanged;
+        }
         internal bool IsPopupOpen => view.Popup.IsOpen;
         internal TaskBarPresentation(CairoAppBarWindow owner, HorizontalRegionHost surface, Settings settings,
             IWindowManager windows, ShellManager shell, IDesktopManager desktop, IAppGrabber catalog, ICommandService commands,
@@ -48,6 +56,7 @@ namespace CairoDesktop.Taskbar
             {
                 if (NeedsNames(ids)) { namesLease = acquireNames(); checkpoint("names-acquired"); }
                 running = shell.Tasks.CreateGroupedWindowsCollection(); running.Filter = Filter;
+                ObserveRules(namesLease?.Value);
                 context = new TaskWidgetContext(settings, catalog, namesLease?.Value, categories, owner, owner.Screen.DeviceName,
                     running, shell.Tasks.GroupedWindows, widgets.Geometry,
                     () => new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight), () => view.Windows.ButtonWidth,
@@ -65,7 +74,7 @@ namespace CairoDesktop.Taskbar
             }
             catch
             {
-                try { context?.Revoke(); view.Dispose(); if (running != null) running.Filter = null; }
+                try { ObserveRules(null); context?.Revoke(); view.Dispose(); if (running != null) running.Filter = null; }
                 finally { try { context?.SetNames(null); } finally { namesLease?.Dispose(); namesLease = null; } }
                 throw;
             }
@@ -77,7 +86,7 @@ namespace CairoDesktop.Taskbar
             var next = NeedsNames(ids) ? previous ?? acquireNames() : null;
             try
             {
-                context.InvalidateLayout(); context.SetNames(next?.Value); view.RefreshNames();
+                context.InvalidateLayout(); context.SetNames(next?.Value); ObserveRules(next?.Value); view.RefreshNames();
                 if (next != null && !ReferenceEquals(next, previous)) checkpoint("upgrading");
                 view.SetVertical(BarGeometry.IsVertical(owner.AppBarEdge)); view.ConfigureLayout(surface, ids); running.Refresh();
                 view.Desktop.Visibility = desktop.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -88,7 +97,7 @@ namespace CairoDesktop.Taskbar
             }
             catch
             {
-                try { context.SetNames(previous?.Value); view.RefreshNames(); }
+                try { context.SetNames(previous?.Value); ObserveRules(previous?.Value); view.RefreshNames(); }
                 finally { if (!ReferenceEquals(next, previous)) next?.Dispose(); }
                 throw;
             }
@@ -104,6 +113,7 @@ namespace CairoDesktop.Taskbar
         {
             if (value is not ApplicationWindow window) return true;
             if (!window.ShowInTaskbar) return false;
+            if (context?.Names?.ResolveRules(window).Taskbar.Value == false) return false;
             var hosts = windowMonitors();
             bool fallback = hosts.FirstOrDefault() == owner.Screen.DeviceName;
             IntPtr monitor = window.HMonitor;
@@ -142,6 +152,7 @@ namespace CairoDesktop.Taskbar
         private void LayoutChanged(object sender, EventArgs args) => Resize();
         private void RunningSizeChanged(object sender, SizeChangedEventArgs args) => Resize();
         private void ScreensChanged(object sender, WindowManagerEventArgs args) { if (args.DisplaysChanged) running.Refresh(); }
+        private void RulesChanged(object sender, EventArgs args) { if (args is not TaskDisplayNames.RuleChanges { Layout: false }) running?.Refresh(); }
         private void SettingChanged(object sender, PropertyChangedEventArgs args)
         {
             if (args.PropertyName is nameof(Settings.EnableTaskbarMultiMon) or nameof(Settings.TaskbarMultiMonMode)) running.Refresh();
@@ -152,6 +163,7 @@ namespace CairoDesktop.Taskbar
         {
             if (disposed) return; disposed = true;
             settings.PropertyChanged -= SettingChanged; windows.ScreensChanged -= ScreensChanged; surface.LayoutChanged -= LayoutChanged;
+            ObserveRules(null);
             view.Windows.SizeChanged -= RunningSizeChanged;
             running.CollectionChanged -= Changed; running.Filter = null;
             try { context.Revoke(); view.Dispose(); }

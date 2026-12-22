@@ -15,6 +15,25 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`ApplicationRuleTests` exercises the ordered `rules.toml` policy: exact executable
+and opaque AUMID identity, per-property winners, explicit catalog references,
+hosted apps, pending privacy and global preview suppression. It rejects title/tab
+matching and execution fields. Include startup and watcher last-file atomicity
+regressions when changing the rule grammar or candidate publication.
+
+`ApplicationRuleIntegrationTests` covers stable catalog/pin targets, exact AUMID
+precedence, process fallback identity, scoped async refresh and the pending pixel
+fence. The guarded physical `ApplicationRules` scenario uses actual taskbar,
+popup, configuration watcher and decorated DWM/Peek adapters with owned synthetic
+HWNDs. It checks hidden-peer membership, native keyboard access through the task
+list, restrictive reload before popup closure and byte preservation of imported
+menu and backup. Run both physical scales and inspect `application-rules-Low`
+and `application-rules-High` PNG/UIA pairs, including the additional popup PNGs.
+The scenario closes its surfaces, archives only its four owned synthetic input
+files, removes the profile and launches a separately guarded fresh process. That
+process restores those exact files after the clean-console guard and repeats the
+rules checks. Its receipts and captures are under `component/restart`.
+
 `TaskWidgetTests` covers the task widget registry, explicit host eligibility,
 per-monitor instances, stable remounts, popup binding retention, separate running
 and popup sources, context revocation and per-window geometry ownership. Partial

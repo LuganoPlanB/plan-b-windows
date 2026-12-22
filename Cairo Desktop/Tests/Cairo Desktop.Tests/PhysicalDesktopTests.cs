@@ -123,7 +123,7 @@ namespace CairoDesktop.Tests
         public void PhysicalConsentDoesNotEnableUnassignedScenarios(string scenario)
         { var review=Review();review.Scenario=scenario;Assert.Throws<PhysicalGuardException>(()=>PhysicalDesktopPolicy.ValidateReview(review,DateTimeOffset.UtcNow)); }
         [Theory]
-        [InlineData("HorizontalBars")] [InlineData("TaskWidgets")] [InlineData("VerticalLauncher")]
+        [InlineData("HorizontalBars")] [InlineData("TaskWidgets")] [InlineData("VerticalLauncher")] [InlineData("ApplicationRules")]
         public void OnlyAssignedPhysicalScenariosKeepAllReviewRequirements(string scenario)
         {
             var review = Review(); review.Scenario = scenario;

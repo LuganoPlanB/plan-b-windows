@@ -23,11 +23,19 @@ namespace CairoDesktop.Testing
             PhysicalDesktopPolicy.ValidateSourceAndFiles(review);
             PhysicalDesktopPolicy.ValidateConsole(review, PhysicalDesktopNative.ReadContext(), true, true);
             var target = PhysicalDesktopPolicy.Target(review.Scale);
+            string component = Path.Combine(review.OutputDirectory, "component");
+            bool restart = review.Scenario == "ApplicationRules" && PhysicalDesktopPolicy.SamePath(options["output-directory"], Path.Combine(component, "restart"));
+            if (restart)
+            {
+                string marker = Path.Combine(component, "restart-state", "identity.txt");
+                PhysicalDesktopPolicy.RejectLinks(marker);
+                PhysicalDesktopPolicy.Require(File.Exists(marker) && new FileInfo(marker).Length <= 128 && File.ReadAllText(marker) == review.Digest + "\n" + options["resolution"], "physical-rules-restart-identity");
+            }
             PhysicalDesktopPolicy.Require(options["component"] == review.Scenario && options["variant"] == "after" && options["load-mode"] == "cold" &&
                 options["resolution"] == target.Width.ToString(CultureInfo.InvariantCulture) + "x" + target.Height.ToString(CultureInfo.InvariantCulture) && options["expected-dpi"] == target.Dpi.ToString(CultureInfo.InvariantCulture), "physical-invocation-scenario");
             PhysicalDesktopPolicy.Require(PhysicalDesktopPolicy.SamePath(typeof(PhysicalDesktopAuthorization).Assembly.Location, PhysicalDesktopPolicy.Within(review.Workspace, review.Host)) &&
                 PhysicalDesktopPolicy.SamePath(options["binary-directory"], PhysicalDesktopPolicy.Within(review.Workspace, review.Binaries)) &&
-                PhysicalDesktopPolicy.SamePath(options["output-directory"], Path.Combine(review.OutputDirectory, "component")), "physical-invocation-paths");
+                (PhysicalDesktopPolicy.SamePath(options["output-directory"], component) || restart), "physical-invocation-paths");
             PhysicalDesktopPolicy.RejectLinks(options["output-directory"]);
             PhysicalDesktopPolicy.Require(!Directory.Exists(options["output-directory"]) && !File.Exists(options["output-directory"]), "physical-child-output-not-fresh");
             string receipt = Path.Combine(review.OutputDirectory, "run-start.json"); PhysicalDesktopPolicy.RejectLinks(receipt);

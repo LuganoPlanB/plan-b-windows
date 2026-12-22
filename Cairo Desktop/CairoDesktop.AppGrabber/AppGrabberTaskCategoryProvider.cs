@@ -1,203 +1,56 @@
-﻿using System;
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
+using CairoDesktop.Common;
 using CairoDesktop.Common.Localization;
 using ManagedShell;
-using ManagedShell.Common.Helpers;
 using ManagedShell.WindowsTasks;
 
 namespace CairoDesktop.AppGrabber
 {
     public class AppGrabberTaskCategoryProvider : ITaskCategoryProvider
     {
-        private readonly IAppGrabber _appGrabber;
-        private readonly ShellManager _shellManager;
-        private TaskCategoryChangeDelegate categoryChangeDelegate;
-        private readonly System.Collections.Generic.HashSet<Category> observed = new System.Collections.Generic.HashSet<Category>();
-
-        public AppGrabberTaskCategoryProvider(IAppGrabber appGrabber, ShellManager shellManager)
+        private readonly IAppGrabber catalog;
+        private TaskCategoryChangeDelegate changed;
+        private readonly System.Collections.Generic.HashSet<Category> observed = new();
+        public AppGrabberTaskCategoryProvider(IAppGrabber catalog, ShellManager shell)
         {
-            _appGrabber = appGrabber;
-            _shellManager = shellManager;
-
-            foreach (Category category in _appGrabber.CategoryList)
-            {
-                category.PropertyChanged += Category_PropertyChanged;
-                observed.Add(category);
-            }
+            this.catalog = catalog;
+            catalog.CategoryList.CategoryChanged += CategoriesChanged;
+            catalog.CategoryList.CollectionChanged += CollectionChanged;
+            Observe();
         }
-
+        // Explicit associations only. Conflicting saved associations cannot be
+        // resolved by discovery order, a process peer, a title or a display alias.
+        public static string CatalogCategory(IAppGrabber catalog, string image, string aumid)
+        {
+            var matches = catalog.CategoryList.FlatList.Where(app => app.Category != null &&
+                StableTaskIdentity.Matches(app.Target, image, aumid)).ToArray();
+            var exact = matches.Where(app => app.Target == aumid).ToArray();
+            var categories = (exact.Length > 0 ? exact : matches).Select(app => app.Category.DisplayName).Distinct(StringComparer.Ordinal).ToArray();
+            return categories.Length == 1 ? categories[0] : null;
+        }
+        public string GetCategory(ApplicationWindow window) => Resolve(catalog, window.WinFileName, window.AppUserModelID);
+        public static string Resolve(IAppGrabber catalog, string image, string aumid) =>
+            RuleConfigurationState.Current.Resolve(StableTaskIdentity.Keys(image, aumid), CatalogCategory(catalog, image, aumid),
+                DisplayString.sAppGrabber_Uncategorized, true).Group.Value;
+        public void SetCategoryChangeDelegate(TaskCategoryChangeDelegate value) { changed = value; changed?.Invoke(); }
+        private void Observe()
+        {
+            foreach (var old in observed.Where(category => !catalog.CategoryList.Contains(category)).ToArray())
+            { old.PropertyChanged -= PropertyChanged; observed.Remove(old); }
+            foreach (var category in catalog.CategoryList)
+                if (observed.Add(category)) category.PropertyChanged += PropertyChanged;
+        }
+        private void CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) { Observe(); CategoriesChanged(sender, args); }
+        private void PropertyChanged(object sender, PropertyChangedEventArgs args) { if (args.PropertyName == "DisplayName") CategoriesChanged(sender, args); }
+        private void CategoriesChanged(object sender, EventArgs args) { if (!catalog.CategoryList.IsEditing) changed?.Invoke(); }
         public void Dispose()
         {
-            foreach (Category category in observed)
-            {
-                category.PropertyChanged -= Category_PropertyChanged;
-            }
-            observed.Clear();
-
-            if (categoryChangeDelegate != null)
-            {
-                _appGrabber.CategoryList.CategoryChanged -= CategoryList_CategoryChanged;
-                _appGrabber.CategoryList.CollectionChanged -= CategoryList_CollectionChanged;
-            }
-        }
-
-        public string GetCategory(ApplicationWindow window)
-        {
-            var category = GetCategoryDisplayName(window);
-
-            switch (category)
-            {
-                case null when window.WinFileName.ToLower().Contains("cairodesktop.exe"):
-                    category = "Plan-B Windows";
-                    break;
-                case null when window.WinFileName.ToLower().Contains("\\windows\\") && !window.IsUWP:
-                    category = "Windows";
-                    break;
-                case null:
-                    category = DisplayString.sAppGrabber_Uncategorized;
-                    break;
-            }
-
-            return category;
-        }
-
-        public void SetCategoryChangeDelegate(TaskCategoryChangeDelegate changeDelegate)
-        {
-            if (changeDelegate == null)
-            {
-                return;
-            }
-
-            if (categoryChangeDelegate == null)
-            {
-                _appGrabber.CategoryList.CategoryChanged += CategoryList_CategoryChanged;
-                _appGrabber.CategoryList.CollectionChanged += CategoryList_CollectionChanged;
-            }
-
-            categoryChangeDelegate = changeDelegate;
-
-            // request new categories in case of preference change
-            // nullify all existing categories so we don't attempt reuse
-            foreach (ApplicationWindow window in _shellManager.Tasks.GroupedWindows)
-            {
-                window.Category = null;
-            }
-            categoryChangeDelegate?.Invoke();
-        }
-
-        private void CategoryList_CategoryChanged(object sender, EventArgs args)
-        {
-            if (_appGrabber.CategoryList.IsEditing) return;
-            if (sender is Category category && category.Type == AppCategoryType.All)
-            {
-                return;
-            }
-
-            categoryChangeDelegate?.Invoke();
-        }
-
-        private void CategoryList_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-        {
-            foreach (var category in observed.Where(c => !_appGrabber.CategoryList.Contains(c)).ToArray())
-            {
-                category.PropertyChanged -= Category_PropertyChanged;
-                observed.Remove(category);
-            }
-            foreach (var category in _appGrabber.CategoryList)
-            {
-                if (observed.Add(category)) category.PropertyChanged += Category_PropertyChanged;
-            }
-        }
-
-        private string GetCategoryDisplayName(ApplicationWindow window)
-        {
-            return window.IsUWP ?
-                GetCategoryDisplayNameOfUWPApp(window) :
-                GetCategoryDisplayNameOfWin32App(window);
-        }
-
-        private string GetCategoryDisplayNameOfUWPApp(ApplicationWindow window)
-        {
-            if (TryGetCategoryDisplayNameByAppUserModelId(window, out var category)) return category;
-            if (TryGetCategoryDisplayNameByProcId(window, out category)) return category;
-            if (TryGetCategoryDisplayNameByTitle(window, out category)) return category;
-            return null;
-        }
-
-        private string GetCategoryDisplayNameOfWin32App(ApplicationWindow window)
-        {
-            if (TryGetCategoryDisplayNameByWinFileName(window, out var category)) return category;
-            if (TryGetCategoryDisplayNameByProcId(window, out category)) return category;
-            TryGetCategoryDisplayNameByFileEquality(window);
-            if (TryGetCategoryDisplayNameByTitle(window, out category)) return category;
-            return null;
-        }
-
-        private bool TryGetCategoryDisplayNameByAppUserModelId(ApplicationWindow window, out string category)
-        {
-            category = _appGrabber.CategoryList.FlatList
-                .FirstOrDefault(ai =>
-                    !string.IsNullOrEmpty(ai.Target) && ai.Target == window.AppUserModelID && ai.Category != null)
-                ?.Category.DisplayName;
-            return category != null;
-        }
-
-        private bool TryGetCategoryDisplayNameByWinFileName(ApplicationWindow window, out string category)
-        {
-            category = _appGrabber.CategoryList.FlatList
-                .FirstOrDefault(ai =>
-                    !string.IsNullOrEmpty(ai.Target)
-                    && string.Equals(ai.Target, window.WinFileName, StringComparison.CurrentCultureIgnoreCase))
-                ?.Category.DisplayName;
-            return category != null;
-        }
-
-        private bool TryGetCategoryDisplayNameByProcId(ApplicationWindow window, out string category)
-        {
-            var applicationWindows = _shellManager.Tasks.GroupedWindows.Cast<ApplicationWindow>();
-            category = applicationWindows
-                .FirstOrDefault(ai => ai.ProcId == window.ProcId && ai.Handle != window.Handle && ai.Category != null)
-                ?.Category;
-            return category != null;
-        }
-
-        private void TryGetCategoryDisplayNameByFileEquality(ApplicationWindow window)
-        {
-            Task.Run(() =>
-            {
-                if (!File.Exists(window.WinFileName)) return;
-                string category = _appGrabber.CategoryList.FlatList
-                    .FirstOrDefault(ai =>
-                    {
-                        if (string.IsNullOrEmpty(ai.Target)) return false;
-                        return File.Exists(ai.Target) && ShellHelper.IsSameFile(ai.Target, window.WinFileName);
-                    })?.Category.DisplayName;
-
-                if (!string.IsNullOrEmpty(category))
-                {
-                    window.Category = category;
-                }
-            });
-        }
-
-        private bool TryGetCategoryDisplayNameByTitle(ApplicationWindow window, out string category)
-        {
-            category = _appGrabber.CategoryList.FlatList
-                .FirstOrDefault(ai => window.Title.ToLower().Contains(ai.Name.ToLower()) && ai.Category != null)
-                ?.Category.DisplayName;
-            return category != null;
-        }
-
-        private void Category_PropertyChanged(object sender, PropertyChangedEventArgs e)
-        {
-            if (_appGrabber.CategoryList.IsEditing) return;
-            if (e?.PropertyName == "DisplayName")
-            {
-                categoryChangeDelegate();
-            }
+            catalog.CategoryList.CategoryChanged -= CategoriesChanged; catalog.CategoryList.CollectionChanged -= CollectionChanged;
+            foreach (var category in observed) category.PropertyChanged -= PropertyChanged;
+            observed.Clear(); changed = null;
         }
     }
 }
