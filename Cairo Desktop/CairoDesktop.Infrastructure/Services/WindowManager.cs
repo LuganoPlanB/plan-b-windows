@@ -123,7 +123,7 @@ namespace CairoDesktop.Infrastructure.Services
             if (configurationApplying) { taskbarCreatedPending = true; return; }
             foreach (var callback in TaskbarCreated?.GetInvocationList() ?? Array.Empty<Delegate>())
             {
-                try { ((EventHandler)callback)(sender, EventArgs.Empty); }
+                try { ((EventHandler<EventArgs>)callback)(sender, EventArgs.Empty); }
                 catch (Exception error)
                 {
                     requiresReconciliation = true;

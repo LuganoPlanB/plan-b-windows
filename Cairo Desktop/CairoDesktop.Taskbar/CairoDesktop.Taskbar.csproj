@@ -9,6 +9,7 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="CairoDesktop.Tests" />
+		<InternalsVisibleTo Include="CairoDesktop" />
 		<InternalsVisibleTo Include="CairoDesktop.ComponentHost" />
 		<ProjectReference Include="..\CairoDesktop.AppGrabber\CairoDesktop.AppGrabber.csproj" />
 		<ProjectReference Include="..\CairoDesktop.Application\CairoDesktop.Application.csproj" />

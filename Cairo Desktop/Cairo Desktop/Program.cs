@@ -163,10 +163,14 @@ namespace CairoDesktop
                     services.AddSingleton<IThemeService, CairoApplicationThemeService>();
 
                     services.AddSingleton<IDesktopManager, DesktopManager>();
-                    services.AddSingleton<IWindowService, MenuBarWindowService>();
+                    services.AddSingleton<MenuBarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<MenuBarWindowService>());
                     services.AddSingleton<CairoDesktop.Infrastructure.Services.MenuBarWidgetService>();
                     services.AddSingleton<CairoDesktop.Taskbar.TaskWidgetRuntime>();
-                    services.AddSingleton<IWindowService, TaskbarWindowService>();
+                    services.AddSingleton<TaskbarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<TaskbarWindowService>());
+                    services.AddSingleton<HorizontalBarWindowService>();
+                    services.AddSingleton<IWindowService>(s => s.GetRequiredService<HorizontalBarWindowService>());
 
 #if ENABLEFIRSTRUN
                     services.AddHostedService<FirstRunService>();

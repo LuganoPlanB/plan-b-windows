@@ -5,6 +5,12 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Taskbar/SupportingClasses/TaskNameLifetime.cs",
+    "Cairo Desktop/CairoDesktop.Common/BarGeometry.cs",
+    "Cairo Desktop/CairoDesktop.Common/HorizontalRegionLayout.cs",
+    "Cairo Desktop/CairoDesktop.Common/BarConfigurationState.cs",
+    "Cairo Desktop/CairoDesktop.Common/BarLayout.cs",
+    "Cairo Desktop/CairoDesktop.Common/BarLayoutCompiler.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/TaskGeometryOwners.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/TaskWidgetContext.cs",
     "Cairo Desktop/CairoDesktop.Taskbar/TaskWidgetRuntime.cs",

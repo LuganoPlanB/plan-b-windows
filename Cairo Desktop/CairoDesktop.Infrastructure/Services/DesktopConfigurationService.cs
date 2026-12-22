@@ -75,6 +75,9 @@ namespace CairoDesktop.Infrastructure.Services
         public void CompleteStartupMenuConfiguration()
         {
             dispatcher.VerifyAccess();
+            // Startup may complete before Generic Host starts hosted services.
+            // Install the same native/display boundary before late application.
+            if (watch == null && !disposed) StartAsync(CancellationToken.None).GetAwaiter().GetResult();
             var error = owner.CompleteStartupCandidate();
             if (error != null) LifecycleRecovery.Current?.Record("configuration rejected", error.ToString());
             status.ReportFile(error);
@@ -131,6 +134,7 @@ namespace CairoDesktop.Infrastructure.Services
                         }
                         var candidate = DesktopConfigurationCompiler.Compile(set.Files, owner);
                         if (!candidate.Success) return candidate.Diagnostic;
+                        if (candidate.BindingDiagnostic != null) return candidate.BindingDiagnostic;
                         if (candidate.NeedsMenuBinding)
                         {
                             waiting = true;
@@ -138,6 +142,7 @@ namespace CairoDesktop.Infrastructure.Services
                         }
                         applicationFailure = null;
                         var result = candidate.Apply(owner);
+                        if (!result.Applied && applicationFailure?.Property == "$bars") return candidate.BarDiagnostic(applicationFailure.Code);
                         return result.Applied ? null : SettingsConfiguration.LocateApplyFailure(candidate.Overrides, applicationFailure);
                     }, out failure);
                 }, DispatcherPriority.Background);

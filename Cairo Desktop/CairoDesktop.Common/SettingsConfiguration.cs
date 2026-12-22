@@ -116,9 +116,9 @@ namespace CairoDesktop.Common
             ConfigurationDiagnostic error;
             try
             {
-                error = MenuConfigurationState.Validate(candidate.Menus);
+                error = candidate.BindingDiagnostic ?? MenuConfigurationState.Validate(candidate.Menus);
                 if (error == null && !ApplyCandidate(candidate).Applied)
-                    error = new("menus.toml", 1, 1, "$", "configuration-apply-failed");
+                    error = candidate.Bars?.Explicit == true ? candidate.BarDiagnostic("configuration-apply-failed") : new("menus.toml", 1, 1, "$", "configuration-apply-failed");
                 StartupDiagnostic?.Invoke(error);
             }
             finally { CompletingStartup = false; }
@@ -127,20 +127,21 @@ namespace CairoDesktop.Common
 
         internal SettingsChangeResult ApplyCandidate(DesktopConfigurationCandidate candidate)
         {
-            if (!candidate.Success || MenuConfigurationState.Validate(candidate.Menus ?? MenuDocument.Default) != null)
+            if (!candidate.Success || candidate.BindingDiagnostic != null || MenuConfigurationState.Validate(candidate.Menus ?? MenuDocument.Default) != null)
                 return new(SettingsChangeStatus.Invalid);
             var priorAliases = ApplicationAliases.Current;
             var priorMenus = MenuConfigurationState.Current;
+            var priorBars = BarConfigurationState.Current;
             bool aliasesChanged = false;
             var originalTransition = Transition;
             Transition ??= new SettingsTransition();
             try
             {
                 return Apply(candidate.Overrides,
-                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); },
-                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); },
+                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); BarConfigurationState.Stage(candidate.Bars); },
+                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); BarConfigurationState.Stage(priorBars); },
                     new[] { new SettingsNotification("$aliases", (_, _) => { if (aliasesChanged) ApplicationAliases.Notify(); }) }
-                        .Concat(MenuConfigurationState.Notifications()));
+                        .Concat(MenuConfigurationState.Notifications()).Concat(BarConfigurationState.Notifications()));
             }
             finally { Transition = originalTransition; }
         }

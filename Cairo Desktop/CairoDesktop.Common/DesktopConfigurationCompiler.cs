@@ -10,9 +10,25 @@ using Tomlyn.Syntax;
 namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
-        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null)
+        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null, BarLayoutDocument Bars = null)
     {
         internal bool Success => Diagnostic == null;
+        internal bool NeedsBarBinding => Bars?.Explicit == true && !BarConfigurationState.BindingReady;
+        internal ConfigurationDiagnostic BindingDiagnostic
+        {
+            get
+            {
+                if (Bars?.Explicit != true) return null;
+                if (BarConfigurationState.BindingReady) return BarConfigurationState.Validate(Bars, Snapshot);
+                return BarDiagnostic("bar-layout-consumer-unavailable");
+            }
+        }
+        internal ConfigurationDiagnostic BarDiagnostic(string code)
+        {
+            var source = Bars?.Bars.Concat(Bars.Originals ?? Array.Empty<BarDefinition>()).SelectMany(bar => bar.Sources.Values.Concat(bar.Screens.SelectMany(screen => screen.Sources.Values)))
+                .Where(value => value.Line > 1).OrderBy(value => value.Line).ThenBy(value => value.Column).FirstOrDefault();
+            return new("desktop.toml", source?.Line ?? 1, source?.Column ?? 1, source?.Key ?? "bar", code);
+        }
         internal bool NeedsMenuBinding => Menus != null && !ReferenceEquals(Menus, MenuDocument.Default) && !MenuConfigurationState.BindingReady;
         internal SettingsChangeResult Apply(SettingsConfiguration owner) => owner.ApplyCandidate(this);
     }
@@ -23,11 +39,13 @@ namespace CairoDesktop.Common
         // AND bind all its allowed fields here; reserved names accept no data.
         private static readonly FrozenSet<string> ActiveSections = new[] { "menubar", "taskbar" }.ToFrozenSet(StringComparer.Ordinal);
         private static readonly FrozenSet<string> ReservedSections = new[] { "clock", "aliases", "menus", "keybindings", "rules", "themes" }.ToFrozenSet(StringComparer.Ordinal);
-        private static readonly FrozenSet<string> Fields = new[] { "schema", "menubar.position", "menubar.autohide", "taskbar.position", "taskbar.autohide", "taskbar.labels", "taskbar.icon_size", "taskbar.grouping", "taskbar.thumbnails" }.ToFrozenSet(StringComparer.Ordinal);
+        private static readonly FrozenSet<string> Fields = new[] { "schema", "menubar.position", "menubar.autohide", "taskbar.position", "taskbar.autohide", "taskbar.labels", "taskbar.icon_size", "taskbar.grouping", "taskbar.thumbnails" }
+            .Concat(new[] { "menubar", "taskbar" }.SelectMany(section => BarLayoutCompiler.Fields.Select(field => section + "." + field))).ToFrozenSet(StringComparer.Ordinal);
 
         internal static string KnownKey(string[] parts)
         {
             if (parts.Length == 1) return parts[0] == "schema" || ActiveSections.Contains(parts[0]) ? parts[0] : "$";
+            if (BarLayoutCompiler.IsLayoutTable(parts) || parts.Length == 2 && parts[0] == "bar" && new[] { "id", "replaces", "position", "autohide" }.Concat(BarLayoutCompiler.Fields).Contains(parts[1], StringComparer.Ordinal)) return "bar";
             string key = string.Join(".", parts);
             return parts.Length == 2 && ActiveSections.Contains(parts[0]) && Fields.Contains(key) ? key : "$";
         }
@@ -98,6 +116,7 @@ namespace CairoDesktop.Common
                 {
                     if (diagnostic != null) break;
                     var parts = DesktopTomlReader.KeyParts(table.Name);
+                    if (BarLayoutCompiler.IsLayoutTable(parts)) continue;
                     if (!Section(parts, table.Span)) break;
                     if (table is TableArraySyntax)
                     { diagnostic = Failed("desktop.toml", table.Span, parts[0], "wrong-type").Diagnostic; break; }
@@ -129,7 +148,10 @@ namespace CairoDesktop.Common
                 var span = validation.Key != null && entries.TryGetValue(validation.Key, out var item) ? item.Key.Span : default;
                 return Failed("desktop.toml", span, Fields.Contains(validation.Key ?? "") ? validation.Key : "$", "settings-" + validation.Status.ToString().ToLowerInvariant());
             }
-            return new(overrides, snapshot, Aliases: aliases, Menus: menus);
+            var bars = BarLayoutCompiler.Compile(desktop?.Document, snapshot, out var barError);
+            if (barError != null) return new(Diagnostic: barError);
+            bars = bars with { ContentIdentity = desktop?.ContentIdentity };
+            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

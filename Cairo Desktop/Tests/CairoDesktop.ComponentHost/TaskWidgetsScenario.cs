@@ -50,6 +50,9 @@ namespace CairoDesktop.Testing
             string scale = options["resolution"] == "1366x768" ? "Low" : "High";
             var report = new Dictionary<string, object> { ["status"] = "failed", ["component"] = "TaskWidgets" };
             var checks = new List<string>(); string stage = "setup", activeCheck = "setup";
+            var inputStates = new List<object>();
+            var geometryStates = new List<object>();
+            report["geometryStates"] = geometryStates;
             var cleanupFailures = new List<string>();
             Func<object> observe = () => null;
             void Require(bool value, string id)
@@ -106,13 +109,15 @@ namespace CairoDesktop.Testing
                     geometryClaims = runtime.Geometry.ClaimCount, nativeBoundsSubscribers = members.Select(BoundsSubscriberCount).ToArray(),
                     buttons = view == null ? 0 : Descendants<TaskButton>(view.Windows).Count(button => button.IsVisible),
                     grouping = settings.TaskbarGroupingStyle, settings.ShowTaskbarLabels,
-                    deferred = Deferred(coordinator), diagnostic = coordinator.Diagnostic?.Code
+                    deferred = Deferred(coordinator), diagnostic = coordinator.Diagnostic?.Code,
+                    input = bar == null ? null : PhysicalInputFixture.Observe(bar)
                 };
                 application.Dispatcher.InvokeAsync(async () =>
                 {
                     try
                     {
                         stage = "native-owner"; await Present(); await coordinator.ReloadAsync();
+                        await PhysicalInputFixture.Acquire(bar, checks, inputStates);
                         await Until(() => members.All(member => bar.TaskNames.GetName(member)?.Name.Label == "Code"), "safe-real-identity-publication");
                         Require(bar.Handle != IntPtr.Zero && ReferenceEquals(bar.WidgetContext.Owner, bar) && service.Windows.Count == 1, "actual-native-taskbar-owner");
                         Require(shell.ShellManager.AppBarManager.AppBars.Count == 1, "one-native-appbar-registration");
@@ -131,19 +136,57 @@ namespace CairoDesktop.Testing
                             await Until(() => Descendants<TaskButton>(view.Windows).Count(button => button.IsVisible) == (style == 2 ? 1 : 2), "grouping-style-" + style);
                         }
                         var grouped = Descendants<TaskButton>(view.Windows).Single(button => button.IsVisible);
+                        SetForegroundWindow(bar.Handle);
+                        await Until(() => PhysicalInputFixture.IsForeground(bar) && grouped.IsLoaded && grouped.IsVisible, "group-dispatch-owner-native-foreground");
+                        inputStates.Add(new { stage = "before-group-dispatch", input = PhysicalInputFixture.Observe(bar) });
                         Require(grouped.DispatchInput(TaskGesture.KeyboardActivate), "group-keyboard-popup-dispatch");
                         await Until(() => grouped.ThumbWindow?.IsVisible == true, "group-caption-popup-visible");
                         Require(ReferenceEquals(grouped.ThumbWindow.Owner, bar) && !grouped.ThumbWindow.ShowThumbnails, "group-popup-uses-actual-owner-and-suppresses-pixels");
                         var caption = Descendants<TaskThumbnail>(grouped.ThumbWindow).First(row => ReferenceEquals(row.DataContext, members[1]));
-                        native[1].Show(); caption.SelectWindow();
+                        // Showing the fixture must not perform the switch that
+                        // the production caption action is supposed to prove.
+                        native[1].ShowActivated = false; native[1].Show();
+                        await Until(() => caption.IsLoaded && caption.IsVisible && caption.IsEnabled &&
+                            PresentationSource.FromVisual(caption) is HwndSource, "group-caption-action-ready");
+                        Require(PhysicalInputFixture.IsForeground(grouped.ThumbWindow) && GetForegroundWindow() != members[1].Handle, "group-target-not-foreground-before-dispatch");
+                        inputStates.Add(new { stage = "before-caption-select", targetForeground = GetForegroundWindow() == members[1].Handle,
+                            captionOwnerForeground = PhysicalInputFixture.IsForeground(grouped.ThumbWindow), input = PhysicalInputFixture.Observe(bar) });
+                        caption.SelectWindow();
                         await Until(() => GetForegroundWindow() == members[1].Handle, "group-switches-exact-owned-window");
+                        inputStates.Add(new { stage = "after-caption-select", targetForeground = GetForegroundWindow() == members[1].Handle, input = PhysicalInputFixture.Observe(bar) });
                         grouped.ThumbWindow?.Close(); native[1].Hide();
                         stage = "native-minimized-bounds";
-                        var before = Query(members[0]); Require(before.Right > before.Left && before.Bottom > before.Top, "native-window-query-has-authoritative-bounds");
-                        native[0].Show(); members[0].Minimize();
+                        // Showing/activating the owned target can finish a new
+                        // layout after the grouped preview closes. Establish
+                        // the baseline from that actual arranged state first.
+                        native[0].Show();
+                        await Until(() => native[0].IsLoaded && native[0].IsVisible && !IsIconic(members[0].Handle), "owned-window-ready-before-minimize");
+                        bool Same(Native.ShortRect a, Native.ShortRect b) => a.Left==b.Left && a.Top==b.Top && a.Right==b.Right && a.Bottom==b.Bottom;
+                        Native.ShortRect LiveBounds(TaskButton button)
+                        {
+                            if(button==null)return default;
+                            var top=button.PointToScreen(new Point());var bottom=button.PointToScreen(new Point(button.ActualWidth,button.ActualHeight));
+                            return new Native.ShortRect{Left=(short)top.X,Top=(short)top.Y,Right=(short)bottom.X,Bottom=(short)bottom.Y};
+                        }
+                        TaskButton GeometryButton() => Descendants<TaskButton>(view.Windows).SingleOrDefault(button => button.IsVisible &&
+                            button.WindowGroup?.Any(member => ReferenceEquals(member,members[0]))==true);
+                        int stable=0;Native.ShortRect before=default,last=default;
+                        await Until(() =>
+                        {
+                            var button=GeometryButton();before=Query(members[0]);
+                            bool matches=button?.IsLoaded==true && button.ActualWidth>0 && button.ActualHeight>0 && Same(before,LiveBounds(button));
+                            stable=matches && Same(before,last)?stable+1:matches?1:0;last=before;
+                            return stable>=3;
+                        }, "native-window-bounds-match-stable-arranged-widget");
+                        Require(before.Right > before.Left && before.Bottom > before.Top, "native-window-query-has-authoritative-bounds");
+                        geometryStates.Add(new{stage="before-minimize",queryMatchesLive=Same(before,LiveBounds(GeometryButton())),queryNonzero=before.Right>before.Left&&before.Bottom>before.Top,
+                            windowMinimized=IsIconic(members[0].Handle),singleNativeHandler=BoundsSubscriberCount(members[0])==1});
+                        members[0].Minimize();
                         await Until(() => IsIconic(members[0].Handle), "actual-owned-window-minimized");
                         var minimized = Query(members[0]);
-                        Require(before.Left == minimized.Left && before.Top == minimized.Top && before.Right == minimized.Right && before.Bottom == minimized.Bottom, "minimized-window-keeps-live-widget-bounds");
+                        geometryStates.Add(new{stage="after-minimize",queryMatchesBaseline=Same(before,minimized),queryMatchesLive=Same(minimized,LiveBounds(GeometryButton())),
+                            queryNonzero=minimized.Right>minimized.Left&&minimized.Bottom>minimized.Top,windowMinimized=IsIconic(members[0].Handle),singleNativeHandler=BoundsSubscriberCount(members[0])==1});
+                        Require(Same(before,minimized), "minimized-window-keeps-live-widget-bounds");
                         native[0].Hide();
                         stage = "filter-and-layout";
                         for (int mode = 0; mode < 3; mode++)
@@ -246,7 +289,7 @@ namespace CairoDesktop.Testing
                     Require(AppNamePrivacyFixtures.FindLeaks(closedUia.Select(row => row.Name + " " + row.Help)).Count == 0 &&
                         closedUia.Any(row => row.Focused && !row.Offscreen), "closed-bar-privacy-and-focus-after-occlusion-control" + suffix);
                     activeCheck = "appbar-physical-capture" + suffix;
-                    report[prefix] = TaskSurfaceCapture.Capture(bar, view, false, output, prefix + ".png", options);
+                    report[prefix] = await TaskSurfaceCapture.Capture(bar, view, false, output, prefix + ".png", options);
                     SaveUia(prefix + "-closed.uia.json", closedUia, "closed-popup");
 
                     stage = "capture-open-popup" + suffix;
@@ -265,7 +308,7 @@ namespace CairoDesktop.Testing
                     Require(AppNamePrivacyFixtures.FindLeaks(uia.Select(row => row.Name + " " + row.Help)).Count == 0, "safe-uia-after-occlusion-controls" + suffix);
                     Require(popupUia.Any(row => row.Focused && !row.Offscreen), "visible-popup-focus-after-occlusion-controls" + suffix);
                     activeCheck = "popup-physical-capture" + suffix;
-                    report[prefix + "-popup"] = TaskSurfaceCapture.Capture(bar, (FrameworkElement)view.Popup.Child, true, output, prefix + "-popup.png", options);
+                    report[prefix + "-popup"] = await TaskSurfaceCapture.Capture(bar, (FrameworkElement)view.Popup.Child, true, output, prefix + "-popup.png", options);
                     SaveUia(prefix + ".uia.json", uia, "open-popup");
                     Require(true, "both-owned-surfaces-physically-captured" + suffix);
 
@@ -315,8 +358,9 @@ namespace CairoDesktop.Testing
                 foreach (var target in native) Clean("owned-window", target.Close);
                 if (ownsProfile) { Clean("local-profile", () => Directory.Delete(profile.LocalDirectory, true)); Clean("roaming-profile", () => Directory.Delete(profile.RoamingDirectory, true)); }
                 report["checks"] = checks; report["assertions"] = checks.Count;
+                report["inputStates"] = inputStates;
                 report["cleanupFailures"] = cleanupFailures;
-                report["screenCoverage"] = "native single guest screen; all-mode and orphan policy simulations; no physical docking claim";
+                report["screenCoverage"] = (PhysicalDesktopAuthorization.IsPhysical ? "native approved physical console, fresh synthetic state without guest isolation" : "native single guest screen") + "; all-mode and orphan policy simulations; no physical docking claim";
                 File.WriteAllText(Path.Combine(output, "TaskWidgets-after-cold-" + options["resolution"] + ".json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             }
             return (string)report["status"] == "passed" ? 0 : 1;
@@ -329,7 +373,7 @@ namespace CairoDesktop.Testing
                 report["failedCheck"] = activeCheck; report["failedStage"] = stage;
                 try { report["state"] = observe(); } catch { report["stateUnavailable"] = true; }
                 report["failure"] = ComponentFailure.Describe(error);
-                if (error is ProgramsRecoveryScenario.CaptureFailure capture) report["captureFailure"] = new { check = capture.CheckId, metrics = capture.Metrics };
+                report["captureFailure"] = ProgramsRecoveryScenario.CaptureFailure.PublicEvidence(error);
             }
         }
         private static bool Deferred(DesktopConfigurationService coordinator)
@@ -337,13 +381,13 @@ namespace CairoDesktop.Testing
             var state = typeof(DesktopConfigurationService).GetField("status", Hidden).GetValue(coordinator);
             return (bool)state.GetType().GetProperty("Deferred", Hidden | BindingFlags.Public).GetValue(state);
         }
-        private static Native.ShortRect Query(ApplicationWindow window)
+        internal static Native.ShortRect Query(ApplicationWindow window)
         {
             var field = typeof(ApplicationWindow).GetFields(Hidden | BindingFlags.Public).Single(info => info.FieldType.Name == "GetButtonRectEventHandler");
             var handlers = (Delegate)field.GetValue(window) ?? throw new InvalidOperationException("Missing native bounds subscriber");
             object[] args = { new Native.ShortRect { Left = short.MinValue, Right = short.MinValue } }; handlers.DynamicInvoke(args); return (Native.ShortRect)args[0];
         }
-        private static int BoundsSubscriberCount(ApplicationWindow window)
+        internal static int BoundsSubscriberCount(ApplicationWindow window)
         {
             var field = typeof(ApplicationWindow).GetFields(Hidden | BindingFlags.Public).Single(info => info.FieldType.Name == "GetButtonRectEventHandler");
             return (field.GetValue(window) as Delegate)?.GetInvocationList().Length ?? 0;

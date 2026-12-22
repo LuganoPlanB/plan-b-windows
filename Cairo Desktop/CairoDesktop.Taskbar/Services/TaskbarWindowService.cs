@@ -26,6 +26,12 @@ namespace CairoDesktop.Taskbar.Services
         private readonly bool initializeTaskInventory;
         private readonly WindowMetadataService _metadata;
         private TaskDisplayNames _names;
+        private readonly TaskNameLifetime<TaskDisplayNames> nameLifetime;
+        internal Action<string> PresentationCheckpoint { get; set; } = _ => { };
+        internal (bool NamesLive, bool TimerLive, int Users, int Holds, bool InventoryInitialized) PresentationResources =>
+            (_names != null, _identityTimer?.IsEnabled == true, nameLifetime.Users, nameLifetime.Holds, tasksInitialized);
+        internal TaskDisplayNames PresentationNames => nameLifetime.Current;
+        internal IDisposable HoldLayoutResources() => nameLifetime.Hold();
         private DispatcherTimer _identityTimer;
         private readonly TaskCategoryNames _categories = new TaskCategoryNames(Array.Empty<string>());
         private readonly HashSet<Category> _observedCategories = new HashSet<Category>(ReferenceEqualityComparer.Instance);
@@ -47,6 +53,7 @@ namespace CairoDesktop.Taskbar.Services
             _metadata = metadata;
             this.initializeTaskInventory = initializeTaskInventory;
             this.widgets = widgets ?? new TaskWidgetRuntime(); ownsWidgets = widgets == null;
+            nameLifetime = new(CreateNames, _ => StopNames(), () => _settings.EnableTaskbar);
             _appGrabber.CategoryList.CategoryChanged += CategoriesChanged;
             RefreshCategories();
 
@@ -73,9 +80,10 @@ namespace CairoDesktop.Taskbar.Services
                     }
                     else
                     {
-                        StopNames();
+                        nameLifetime.Trim();
                     }
-                    _shellManager.ExplorerHelper.HideExplorerTaskbar = _settings.EnableTaskbar;
+                    if (!BarConfigurationState.IsExplicit && !BarConfigurationState.IsTransitioning)
+                        _shellManager.ExplorerHelper.HideExplorerTaskbar = _settings.EnableTaskbar;
 
                     HandleEnableServiceChanged(_settings.EnableTaskbar);
                     break;
@@ -129,10 +137,16 @@ namespace CairoDesktop.Taskbar.Services
             Windows.Add(newTaskbar);
             newTaskbar.Show();
         }
-
+        internal TaskBarPresentation CreatePresentation(CairoAppBarWindow owner, HorizontalRegionHost surface, IReadOnlyList<string> ids,
+            Func<IReadOnlyList<string>> windowMonitors, Action<bool> popupState)
+        {
+            return new TaskBarPresentation(owner, surface, _settings, _windowManager, _shellManager, _desktopManager,
+                _appGrabber, _commandService, _categories, widgets, ids, windowMonitors, popupState,
+                nameLifetime.Acquire, stage => PresentationCheckpoint(stage));
+        }
         public override void Dispose()
         {
-            StopNames();
+            nameLifetime.Dispose();
             _appGrabber.CategoryList.CategoryChanged -= CategoriesChanged;
             foreach (var category in _observedCategories) category.PropertyChanged -= CategoriesChanged;
             _observedCategories.Clear();
@@ -155,29 +169,35 @@ namespace CairoDesktop.Taskbar.Services
                 _identityTimer.Tick -= RefreshNames;
                 _identityTimer = null;
             }
-            _names?.Dispose();
-            _names = null;
+            var previous = _names; _names = null; previous?.Dispose();
         }
 
-        private void initTasks()
+        private void initTasks() => nameLifetime.Ensure();
+        private TaskDisplayNames CreateNames()
         {
             if (!tasksInitialized)
             {
-                // Guarded component hosts provide an empty synthetic inventory;
-                // bar creation, native appbar lifetime and settings stay real.
+                // The native inventory remains one session owner. Pins alone
+                // never start it; first task demand initializes it once.
                 if (initializeTaskInventory) _shellManager.Tasks.Initialize(getTaskCategoryProvider(), true);
                 tasksInitialized = true;
             }
-            if (_names != null) return;
-            _names = new TaskDisplayNames(_shellManager.Tasks.GroupedWindows, _metadata,
-                window => ((ApplicationWindow)window).Handle,
-                new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher),
-                new AppNameResolver(genericLabel: Common.Localization.DisplayString.sSettings_Taskbar_GroupByApplication));
-            // ManagedShell caches identity properties and does not notify changes.
-            // One owner for every monitor and popup, independent of title redraws.
-            _identityTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            _identityTimer.Tick += RefreshNames;
-            _identityTimer.Start();
+            TaskDisplayNames next = null; DispatcherTimer timer = null;
+            try
+            {
+                next = new TaskDisplayNames(_shellManager.Tasks.GroupedWindows, _metadata,
+                    window => ((ApplicationWindow)window).Handle,
+                    new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher),
+                    new AppNameResolver(genericLabel: Common.Localization.DisplayString.sSettings_Taskbar_GroupByApplication));
+                timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                timer.Tick += RefreshNames; timer.Start();
+                _names = next; _identityTimer = timer; return next;
+            }
+            catch
+            {
+                if (timer != null) { timer.Stop(); timer.Tick -= RefreshNames; }
+                next?.Dispose(); throw;
+            }
         }
 
         private void RefreshNames(object sender, EventArgs args) => _names?.RefreshIdentities();

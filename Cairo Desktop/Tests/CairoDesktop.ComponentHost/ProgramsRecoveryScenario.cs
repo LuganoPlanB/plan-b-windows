@@ -257,15 +257,22 @@ namespace CairoDesktop.Testing
                 var region = System.Drawing.Rectangle.FromLTRB((int)Math.Ceiling(a.X), (int)Math.Ceiling(a.Y), (int)Math.Floor(b.X), (int)Math.Floor(b.Y));
                 metrics["cropBounds"] = new[] { region.Left, region.Top, region.Right, region.Bottom };
                 Check(region.Width > 0 && region.Height > 0 && region.Left >= 0 && region.Top >= 0 && region.Right <= mode.w && region.Bottom <= mode.h, "contained-synthetic-crop");
+                IntPtr surfaceHandle = (PresentationSource.FromVisual(surface) as HwndSource)?.Handle ?? IntPtr.Zero;
+                using var backdrop = new SyntheticCaptureBackdrop(surfaceHandle, region);
+                var backgroundBefore = backdrop.Verify();
                 using var bitmap = new System.Drawing.Bitmap(region.Width, region.Height);
                 using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) graphics.CopyFromScreen(region.Left, region.Top, 0, 0, region.Size);
+                var backgroundAfter = backdrop.Verify();
+                backdrop.Dispose();
                 bitmap.Save(Path.Combine(output, name), System.Drawing.Imaging.ImageFormat.Png);
-                return new { path = name, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(output, name)))), dpi, region.X, region.Y, region.Width, region.Height, source = "Direct physical crop of contained unobstructed synthetic component" };
+                return new { path = name, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(output, name)))), dpi, region.X, region.Y, region.Width, region.Height,
+                    backgroundBefore = SyntheticCaptureBackdrop.PublicObservation(backgroundBefore), backgroundAfter = SyntheticCaptureBackdrop.PublicObservation(backgroundAfter), backgroundDestroyed = true, source = "Direct physical crop of real controls over verified opaque owned synthetic background" };
             }
             catch (CaptureFailure) { throw; }
             catch (Exception error)
             {
                 metrics["causeType"] = error.GetType().FullName; metrics["causeHresult"] = error.HResult;
+                if (error.Data[nameof(CaptureBackdropState)] is CaptureBackdropState state) metrics["backgroundState"] = SyntheticCaptureBackdrop.PublicObservation(state);
                 throw new CaptureFailure("physical-capture", metrics);
             }
             finally { HostedDesktopNative.SetThreadDpiAwarenessContext(awareness); }
@@ -277,6 +284,8 @@ namespace CairoDesktop.Testing
         }
         internal sealed class CaptureFailure : InvalidOperationException
         {
+            internal static object PublicEvidence(Exception error) => error is CaptureFailure capture
+                ? new { checkId = capture.CheckId, metrics = CapturePrivacyPolicy.SanitizeMetrics(capture.Metrics) } : null;
             internal string CheckId { get; }
             internal Dictionary<string, object> Metrics { get; }
             internal CaptureFailure(string checkId, Dictionary<string, object> metrics) { CheckId = checkId; Metrics = metrics; }

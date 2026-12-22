@@ -50,7 +50,14 @@ if ($Scenario) {
     }
     if ($Scenario -like 'invalid-*') {
         $rejected = switch ($Scenario) { invalid-x86-profile {'x86'} invalid-arm64-profile {'arm64'} default {'retired'} }
-        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile $rejected
+        try { & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile $rejected }
+        catch {
+            # Framework validation messages are localized by Windows/PowerShell.
+            $parameter = $_.Exception.PSObject.Properties['ParameterName']
+            @{type=$_.Exception.GetType().FullName;parameter=$(if($parameter){$parameter.Value}else{$null});id=$_.FullyQualifiedErrorId} |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $FixtureRoot 'invalid-profile-error.json')
+            exit 1
+        }
     } elseif ($Scenario -eq 'publish-path') {
         & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64
     } elseif ($Scenario -eq 'nested-artifacts') {
@@ -72,9 +79,9 @@ $expectations = @{
     'missing-coverage' = 'Expected exactly one coverage report'
     'unmapped-coverage' = 'Coverage lacks mapped production'
     'failed-test-report' = 'dotnet test failed with exit 1'
-    'invalid-profile' = 'does not belong to the set'
-    'invalid-x86-profile' = 'does not belong to the set'
-    'invalid-arm64-profile' = 'does not belong to the set'
+    'invalid-profile' = 'ParameterArgumentValidationError/Profile'
+    'invalid-x86-profile' = 'ParameterArgumentValidationError/Profile'
+    'invalid-arm64-profile' = 'ParameterArgumentValidationError/Profile'
 }
 $checks = @()
 foreach ($case in $expectations.Keys | Sort-Object) {
@@ -93,7 +100,17 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     $code = $LASTEXITCODE
     $summaries = @(Get-ChildItem -LiteralPath (Join-Path $fixture 'artifacts/runs') -Recurse -Filter summary.json |
         Where-Object { $_.Directory.Parent.Name -eq 'runs' })
-    if ($case -eq 'nested-artifacts' -or $case -like 'invalid-*') {
+    if ($case -like 'invalid-*') {
+        $errorPath = Join-Path $fixture 'invalid-profile-error.json'
+        if ($code -eq 0 -or !(Test-Path -LiteralPath $errorPath) -or
+            (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Invalid profile was not rejected before work: $log" }
+        $binding = Get-Content -LiteralPath $errorPath -Raw | ConvertFrom-Json
+        if ($binding.type -cne 'System.Management.Automation.ParameterBindingValidationException' -or
+            $binding.parameter -cne 'Profile' -or $binding.id -cne 'ParameterArgumentValidationError,build.ps1') { throw "Invalid profile failed for a different structured reason: $log" }
+        $checks += @{ scenario=$case;exit=$code;expectedFailure=$expectations[$case];structuredError=$binding;log=$log;summary=$null }
+        continue
+    }
+    if ($case -eq 'nested-artifacts') {
         $message = Get-Content -LiteralPath $log -Raw
         if ($code -eq 0 -or $message -notlike "*$($expectations[$case])*" -or
             (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Nested artifacts were not rejected before work: $log" }

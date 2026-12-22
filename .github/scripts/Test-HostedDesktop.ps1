@@ -240,6 +240,22 @@ Check 'task widget routing retains source pin and exclusive selection' {
         $wrapperSource -notmatch '-not \$TaskWidgets' -or $wrapperSource -notmatch '\$NavigationWidgets,\$TaskWidgets' -or
         $wrapperSource -notmatch '\$TaskWidgets\) \{ @\(''TaskWidgets''\)') { throw 'Missing task widget guards' }
 }
+Check 'horizontal bars cannot bypass explicit hosted review' {
+    & (Join-Path $repo 'scripts/HostedDesktop.ps1') -Scale Low -Phase Create -TrustedRepository trusted/reviewed -ReviewedHeadSha $sha -ApprovedPullRequest 7 -ApprovedHeadRef ci/reviewed -ApprovedBaseRef base-reviewed -HorizontalBars -OutputDirectory (Join-Path $workspace 'horizontal-bars-must-not-exist')
+} -Reject
+Check 'horizontal bar routing retains source pin and exclusive selection' {
+    if (Test-Path (Join-Path $workspace 'horizontal-bars-must-not-exist')) { throw 'Output created before preflight' }
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
+    if ($hostSource -notmatch '"HorizontalBars"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
+        $wrapperSource -notmatch '-not \$HorizontalBars' -or $wrapperSource -notmatch '\$TaskWidgets,\$HorizontalBars' -or
+        $wrapperSource -notmatch '\$HorizontalBars\) \{ @\(''HorizontalBars''\)') { throw 'Missing horizontal guards' }
+    if ([regex]::Matches($wrapperSource, 'if \(\$TraySettingsNames -or \$HorizontalBars\) \{').Count -ne 2 -or
+        $wrapperSource -notmatch 'if \(-not \$componentReport.restart\)' -or
+        $wrapperSource.IndexOf('$report.shellRenewedAfterComponent = $true') -gt $wrapperSource.IndexOf("if (`$componentExit -ne 0)")) {
+        throw 'Missing Explorer restart receipt or failure-path cleanup refresh'
+    }
+}
 @{ passed=$cases.Count; systemCalls=0; cases=@($cases) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ResultsDirectory 'results.json')
 Write-Output "Hosted desktop contracts: $($cases.Count) passed; no desktop system calls."
 exit 0

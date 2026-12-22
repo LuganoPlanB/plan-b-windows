@@ -14,6 +14,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using CairoDesktop.Infrastructure.ObjectModel;
 
 namespace CairoDesktop.MenuBar
 {
@@ -34,6 +35,8 @@ namespace CairoDesktop.MenuBar
         private readonly List<Root> roots = new();
         private bool disposed;
         private readonly NavigationWidgetHost widgets;
+        private readonly HorizontalRegionHost surface;
+        private static string WidgetId(MenuDefinition definition) => definition.Source is "programs" or "places" ? definition.Source : definition.Id == "plan-b" ? "plan-b" : "menu";
         private int sequence;
         private sealed record Root(MenuDefinition Definition, string Signature, MenuItem Item, Ownership Owner, string Token);
         private sealed class Ownership : IDisposable
@@ -55,14 +58,15 @@ namespace CairoDesktop.MenuBar
             roots.FirstOrDefault(root => root.Item.Visibility == Visibility.Visible)?.Item;
         internal MenuRenderer(Menu menu, ICommandService commands, IConfigurableActionService actions,
             Func<MenuDocument, MenuSources> sources, Func<MenuDefinition, bool, MenuItem> special,
-            Func<IReadOnlyList<(string Label, RoutedEventHandler Click)>> extensions, Action<MenuItem> releaseSpecial = null, string monitorId = "navigation")
+            Func<IReadOnlyList<(string Label, RoutedEventHandler Click)>> extensions, Action<MenuItem> releaseSpecial = null, string monitorId = "navigation", HorizontalRegionHost surface = null)
         {
             this.menu = menu; this.commands = commands; this.actions = actions; createSources = sources;
             this.special = special; this.extensions = extensions;
             this.releaseSpecial = releaseSpecial;
+            this.surface = surface;
             // XAML supplies prototypes; the widget host owns their presentation thereafter.
             menu.Items.Clear();
-            widgets = new NavigationWidgetHost(menu, null, monitorId);
+            widgets = new NavigationWidgetHost(menu, null, monitorId, surface);
         }
         internal void Render(MenuDocument document)
         {
@@ -74,6 +78,7 @@ namespace CairoDesktop.MenuBar
             {
                 foreach (var definition in document.Roots)
                 {
+                    if (surface != null && !surface.Includes(WidgetId(definition))) continue;
                     string signature = Signature(definition, byId, document.Sources);
                     var existing = roots.FirstOrDefault(root => root.Definition.Id == definition.Id && root.Signature == signature);
                     if (existing != null) { next.Add(existing); continue; }
@@ -107,7 +112,7 @@ namespace CairoDesktop.MenuBar
             try
             {
                 widgets.Reconcile(next.Select(root => (root.Token,
-                    root.Definition.Source is "programs" or "places" ? root.Definition.Source : root.Definition.Id == "plan-b" ? "plan-b" : "menu",
+                    WidgetId(root.Definition),
                     (object)root.Item, (Action)null)).ToArray());
             }
             catch

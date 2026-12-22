@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Data;
 using System.Windows.Threading;
 using ManagedShell.Common.Enums;
 using ManagedShell.Common.Helpers;
@@ -68,7 +69,8 @@ namespace CairoDesktop.Taskbar
         {
             if (sender is TaskButton button)
             {
-                if (button.Context != null) TaskNameBinding.SetOwner(button, button.Context.Names);
+                if (button.Context != null) BindingOperations.SetBinding(button, TaskNameBinding.OwnerProperty,
+                    new Binding(nameof(TaskWidgetContext.Names)) { Source = button.Context });
                 else button.ClearValue(TaskNameBinding.OwnerProperty);
                 if (button.IsLoaded) { button.Detach(); button.Attach(); }
             }
@@ -200,7 +202,7 @@ namespace CairoDesktop.Taskbar
             if (Context?.IsActive == false) return;
             _attached = true;
             attachedContext = Context;
-            if (attachedContext != null) attachedContext.Revoked += ContextRevoked;
+            if (attachedContext != null) { attachedContext.Revoked += ContextRevoked; attachedContext.LayoutInvalidated += ContextLayoutInvalidated; }
             _input = new TaskInputSession(() => WindowGroup?.OfType<ApplicationWindow>().Select(window => new TaskInputTarget(window, window.Handle.ToInt64(), Identity: _previewNames?.GetName(window)?.IdentityRevision ?? 0)).ToArray(),
                 () => _attached && IsLoaded && IsEnabled, InvokeInput, ApplyInputPopup);
             btn.PreviewMouseDown += InputMouseDown;
@@ -262,6 +264,11 @@ namespace CairoDesktop.Taskbar
         private void PreviewMembershipChanged(object sender, NotifyCollectionChangedEventArgs args)
         { _input?.MembershipChanged(); RebindGeometry(); ++_previewGeneration; thumbTimer?.Stop(); PreviewChanged(sender, null); }
         private void ContextRevoked(object sender, EventArgs args) => Detach();
+        private void ContextLayoutInvalidated(object sender, EventArgs args)
+        {
+            _input?.Invalidate(); ++_previewGeneration; thumbTimer?.Stop(); closeThumbTimer?.Stop(); closeThumb(true);
+            _pointerTicket = _hoverTicket = null; _pressCancelled = true;
+        }
         private void RebindGeometry()
         {
             foreach (var lease in geometryLeases) lease.Dispose(); geometryLeases.Clear();
@@ -300,7 +307,7 @@ namespace CairoDesktop.Taskbar
         {
             if (!_attached) return;
             _attached = false;
-            if (attachedContext != null) attachedContext.Revoked -= ContextRevoked;
+            if (attachedContext != null) { attachedContext.Revoked -= ContextRevoked; attachedContext.LayoutInvalidated -= ContextLayoutInvalidated; }
             _input?.Dispose(); _input = null;
             _pointerTicket = _hoverTicket = _dragTicket = null;
             btn.PreviewMouseDown -= InputMouseDown;

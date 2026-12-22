@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\CairoDesktop.Common\CairoDesktop.Common.csproj" />
+    <ProjectReference Include="..\..\CairoDesktop.Infrastructure\CairoDesktop.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

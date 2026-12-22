@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using CairoDesktop.Application.Interfaces;
 using CairoDesktop.Common;
 using CairoDesktop.Infrastructure.Services;
@@ -64,6 +65,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
 
         public void HandleScreenAdded(AppBarScreen screen)
         {
+            if (BarConfigurationState.IsExplicit) return;
             if (EnableService && (EnableMultiMon || (screen.Primary && Windows.Count < 1)))
             {
                 OpenWindow(screen);
@@ -80,6 +82,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
 
         public void RefreshWindows(WindowManagerEventArgs args)
         {
+            if (BarConfigurationState.IsExplicit) return;
             // update screens of stale windows
             if (!EnableService)
             {
@@ -109,6 +112,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
         protected void HandleEnableMultiMonChanged(bool newValue)
         {
             EnableMultiMon = newValue;
+            if (BarConfigurationState.IsExplicit || BarConfigurationState.IsTransitioning) return;
             
             if (!EnableService)
             {
@@ -155,6 +159,7 @@ namespace CairoDesktop.Infrastructure.ObjectModel
         protected void HandleEnableServiceChanged(bool newValue)
         {
             EnableService = newValue;
+            if (BarConfigurationState.IsExplicit || BarConfigurationState.IsTransitioning) return;
             
             if (EnableService)
             {
@@ -202,6 +207,20 @@ namespace CairoDesktop.Infrastructure.ObjectModel
                 window.AllowClose = true;
                 window.Close();
             }
+        }
+        // The layout transaction prepares missing legacy owners before retiring
+        // the previous generation. It alone performs final teardown on commit.
+        public IReadOnlyList<CairoAppBarWindow> PrepareLegacyPresentation()
+        {
+            var desired = new List<CairoAppBarWindow>();
+            if (!EnableService) return desired;
+            foreach (var screen in _windowManager.ScreenState.Where(screen => EnableMultiMon || screen.Primary))
+            {
+                var existing = Windows.FirstOrDefault(window => window.Screen.DeviceName == screen.DeviceName && !window.IsClosing);
+                if (existing == null) { OpenWindow(screen); existing = Windows.Last(); }
+                desired.Add(existing);
+            }
+            return desired;
         }
 
         protected abstract void OpenWindow(AppBarScreen screen);

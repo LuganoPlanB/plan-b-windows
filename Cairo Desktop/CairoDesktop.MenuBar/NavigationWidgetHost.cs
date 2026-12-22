@@ -7,6 +7,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using CairoDesktop.Infrastructure.ObjectModel;
 
 namespace CairoDesktop.MenuBar
 {
@@ -17,14 +18,17 @@ namespace CairoDesktop.MenuBar
         private IReadOnlyList<(string Token, string Id, object View, Action Release)> current = Array.Empty<(string, string, object, Action)>();
         private readonly ItemsControl items;
         private readonly Panel panel;
+        private readonly HorizontalRegionHost surface;
+        private readonly Dictionary<object, string> mounted = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, string> widgetIds = new();
         private readonly Dictionary<string, (object View, Action Release)> pending = new();
         internal static readonly string[] Ids = { "plan-b", "programs", "places", "menu", "stacks" };
         public string BarId { get; } = Guid.NewGuid().ToString("N");
         public string MonitorId { get; }
         public WidgetLocation Location => WidgetLocation.MenuBar;
-        internal NavigationWidgetHost(ItemsControl items, Panel panel, string monitor)
+        internal NavigationWidgetHost(ItemsControl items, Panel panel, string monitor, HorizontalRegionHost surface = null)
         {
-            this.items = items; this.panel = panel; MonitorId = monitor;
+            this.items = items; this.panel = panel; MonitorId = monitor; this.surface = surface;
             widgets = CreateService();
         }
         private WidgetHostService CreateService() => new(Ids.Select(id => new WidgetRegistration(
@@ -35,14 +39,14 @@ namespace CairoDesktop.MenuBar
             var retained = widgets.Views(BarId);
             if (views.Any(view => !retained.Contains(view.View) && !CanAttach(view.View)))
                 throw new InvalidOperationException("Navigation view already has a parent.");
-            foreach (var view in views) pending[view.Token] = (view.View, view.Release);
+            foreach (var view in views) { pending[view.Token] = (view.View, view.Release); widgetIds[view.Token] = view.Id; }
             var previous = current;
             try
             {
                 var failures = widgets.ReconcileWidgets(this, views.Select(view => new WidgetPlacement(view.Token, view.Id,
                     new Dictionary<string, object> { ["view"] = view.Token })).ToArray());
                 if (failures.Count != 0) throw new AggregateException(failures.Select(failure => failure.Error));
-                if (items != null)
+                if (items != null && surface == null)
                     for (int i = 0; i < views.Count; i++)
                     {
                         if (ReferenceEquals(items.Items[i], views[i].View)) continue;
@@ -61,19 +65,30 @@ namespace CairoDesktop.MenuBar
                 if (restored.Count != 0) throw new AggregateException(restored.Select(failure => failure.Error));
                 throw;
             }
-            finally { pending.Clear(); }
+            finally
+            {
+                pending.Clear();
+                var retainedTokens = current.Select(view => view.Token).ToHashSet(StringComparer.Ordinal);
+                foreach (string token in widgetIds.Keys.Where(token => !retainedTokens.Contains(token)).ToArray()) widgetIds.Remove(token);
+            }
             foreach (var old in previous.Where(old => !views.Any(view => view.Token == old.Token))) old.Release?.Invoke();
         }
         public bool HasService(Type type) => false;
         public bool CanAttach(object view) => view is FrameworkElement element && element.Parent == null && VisualTreeHelper.GetParent(element) == null;
         public void Attach(object view)
         {
-            if (items != null) items.Items.Add(view); else panel.Children.Add((UIElement)view);
+            if (surface != null)
+            {
+                string token = pending.First(pair => ReferenceEquals(pair.Value.View, view)).Key;
+                mounted[view] = token; surface.Attach(token, widgetIds[token], (FrameworkElement)view);
+            }
+            else if (items != null) items.Items.Add(view); else panel.Children.Add((UIElement)view);
         }
         public void Detach(object view)
         {
             if (view is MenuItem root) root.IsSubmenuOpen = false;
-            if (items != null) items.Items.Remove(view); else panel.Children.Remove((UIElement)view);
+            if (surface != null && mounted.Remove(view, out var token)) surface.Detach(token);
+            else if (items != null) items.Items.Remove(view); else panel.Children.Remove((UIElement)view);
         }
         public void Dispose()
         {

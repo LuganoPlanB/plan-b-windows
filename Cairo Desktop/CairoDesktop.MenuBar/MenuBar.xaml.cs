@@ -41,6 +41,18 @@ namespace CairoDesktop.MenuBar
         private StacksContainer stacksContainer;
 
         private MenuBarShadow shadow;
+        private DispatcherTimer pendingNavigation;
+        public override bool ToggleNavigation(bool programs) => programs ? ToggleProgramsMenu() : ToggleCairoMenu();
+        public override void SuspendConfigurationPresentation(bool suspended)
+        {
+            pendingNavigation?.Stop(); pendingNavigation = null;
+            if (suspended)
+            {
+                foreach (MenuItem root in ComposedMenu.Items.OfType<MenuItem>()) root.IsSubmenuOpen = false;
+                StopMenuBarExtensions(); closeShadow();
+            }
+            else { SetupMenuBarExtensions(); setupShadow(); }
+        }
 
         // Retain the constructor signature used by existing extensions.
         public MenuBar(ICairoApplication cairoApplication, AppBarEventService appBarEventService, ShellManager shellManager, IWindowManager windowManager, IHost host, IAppGrabber appGrabber, IApplicationUpdateService applicationUpdateService, ISettingsUIService settingsUiService, ICommandService commandService, Settings settings, AppBarScreen screen, AppBarEdge edge, AppBarMode mode)
@@ -218,6 +230,7 @@ namespace CairoDesktop.MenuBar
             }
 
             closeShadow();
+            pendingNavigation?.Stop(); pendingNavigation = null;
             _settings.PropertyChanged -= Settings_PropertyChanged;
             StopMenuBarExtensions();
             _navigationContext?.Revoke();
@@ -227,14 +240,16 @@ namespace CairoDesktop.MenuBar
 
         private void UnAutoHideBeforeAction(Action action)
         {
+            pendingNavigation?.Stop(); pendingNavigation = null;
             if (AppBarMode == AppBarMode.AutoHide && AllowAutoHide)
             {
-                DispatcherTimer timer = new DispatcherTimer();
+                DispatcherTimer timer = pendingNavigation = new DispatcherTimer();
                 timer.Interval = TimeSpan.FromMilliseconds(AutoHideShowAnimationMs);
                 timer.Tick += (object sender, EventArgs e) =>
                 {
-                    action();
                     timer.Stop();
+                    if (!ReferenceEquals(pendingNavigation, timer) || IsClosing || !IsVisible) return;
+                    pendingNavigation = null; action();
                 };
 
                 PeekDuringAutoHide();

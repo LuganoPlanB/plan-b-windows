@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="CairoDesktop.Tests" />
+    <InternalsVisibleTo Include="CairoDesktop" />
+    <InternalsVisibleTo Include="CairoDesktop.ComponentHost" />
     <InternalsVisibleTo Include="CairoDesktop.Infrastructure" />
     <InternalsVisibleTo Include="CairoDesktop.MenuBar" />
     <InternalsVisibleTo Include="CairoDesktop.Taskbar" />

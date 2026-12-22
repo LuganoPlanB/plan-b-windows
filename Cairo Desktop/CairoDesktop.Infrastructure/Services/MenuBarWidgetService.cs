@@ -23,7 +23,8 @@ namespace CairoDesktop.Infrastructure.Services
         private System.Windows.Threading.Dispatcher _dispatcher;
         public MenuBarWidgetService(ICairoApplication application) => _application = application;
 
-        public IReadOnlyList<(string InstanceId, Exception Error)> Refresh(IMenuBar bar, Grid panel, string monitorId)
+        public IReadOnlyList<(string InstanceId, Exception Error)> Refresh(IMenuBar bar, Grid panel, string monitorId) => Refresh(bar, panel, monitorId, null);
+        public IReadOnlyList<(string InstanceId, Exception Error)> Refresh(IMenuBar bar, Grid panel, string monitorId, HorizontalRegionHost surface)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             panel.Dispatcher.VerifyAccess();
@@ -38,7 +39,7 @@ namespace CairoDesktop.Infrastructure.Services
                 {
                     var descriptor = extension.WidgetDescriptor ?? new WidgetDescriptor("compat-" + ++_compatibility, new[] { WidgetLocation.MenuBar });
                     _ids.Add(extension, descriptor.Id);
-                    registrations.Add(new(descriptor, context => new Instance(extension, ((Host)context.Host).Bar, descriptor)));
+                    registrations.Add(Registration(extension, descriptor));
                 }
                 _widgets = new WidgetHostService(registrations);
             }
@@ -52,7 +53,7 @@ namespace CairoDesktop.Infrastructure.Services
             }
             if (!_hosts.TryGetValue(bar, out var host))
             {
-                host = new Host(bar, panel, monitorId); _hosts.Add(bar, host);
+                host = new Host(bar, panel, monitorId, surface); _hosts.Add(bar, host);
             }
             var failures = new List<(string, Exception)>();
             var placements = new List<WidgetPlacement>();
@@ -62,10 +63,10 @@ namespace CairoDesktop.Infrastructure.Services
                 if (!_ids.TryGetValue(extension, out string id))
                 {
                     var descriptor = extension.WidgetDescriptor ?? new WidgetDescriptor("compat-" + ++_compatibility, new[] { WidgetLocation.MenuBar });
-                    _widgets.Register(new(descriptor, context => new Instance(extension, ((Host)context.Host).Bar, descriptor)));
+                    _widgets.Register(Registration(extension, descriptor));
                     id = descriptor.Id; _ids.Add(extension, id);
                 }
-                try { if (extension.IsEnabled(bar)) placements.Add(new(id, id)); }
+                try { if ((surface == null || surface.Includes(LogicalId(id))) && extension.IsEnabled(bar)) placements.Add(new(id, id)); }
                 catch (Exception error) { failures.Add((id, error)); }
             }
             failures.AddRange(_widgets.ReconcileWidgets(host, placements));
@@ -73,11 +74,21 @@ namespace CairoDesktop.Infrastructure.Services
             panel.ColumnDefinitions.Clear();
             for (int i = 0; i < views.Count; i++)
             {
-                panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                Grid.SetColumn((UIElement)views[i], i); // Ordering never reparents a retained view.
+                if (surface == null)
+                {
+                    panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    Grid.SetColumn((UIElement)views[i], i); // Ordering never reparents a retained view.
+                }
             }
             return failures.AsReadOnly();
         }
+        private static string LogicalId(string id) => id.StartsWith("compat-", StringComparison.Ordinal) ? "compatibility" : id;
+        private static WidgetRegistration Registration(UserControlMenuBarExtension extension, WidgetDescriptor descriptor) => new(descriptor, context =>
+        {
+            var host = (Host)context.Host;
+            var instance = new Instance(extension, host.Bar, descriptor);
+            host.Remember(instance.View, descriptor.Id); return instance;
+        });
 
         public void Remove(IMenuBar bar)
         {
@@ -99,14 +110,25 @@ namespace CairoDesktop.Infrastructure.Services
         {
             internal readonly IMenuBar Bar;
             private readonly Grid _panel;
+            private readonly HorizontalRegionHost surface;
+            private readonly Dictionary<object, string> ids = new(ReferenceEqualityComparer.Instance);
             public string BarId { get; } = Guid.NewGuid().ToString("N");
             public string MonitorId { get; }
             public WidgetLocation Location => WidgetLocation.MenuBar;
-            internal Host(IMenuBar bar, Grid panel, string monitorId) { Bar = bar; _panel = panel; MonitorId = monitorId; }
+            internal Host(IMenuBar bar, Grid panel, string monitorId, HorizontalRegionHost surface) { Bar = bar; _panel = panel; MonitorId = monitorId; this.surface = surface; }
+            internal void Remember(object view, string id) => ids[view] = id;
             public bool HasService(Type type) => type == typeof(IMenuBar);
             public bool CanAttach(object view) => view is FrameworkElement element && element.Parent == null && VisualTreeHelper.GetParent(element) == null;
-            public void Attach(object view) => _panel.Children.Add((UIElement)view);
-            public void Detach(object view) { if (_panel.Children.Contains((UIElement)view)) _panel.Children.Remove((UIElement)view); }
+            public void Attach(object view)
+            {
+                if (surface == null) _panel.Children.Add((UIElement)view);
+                else surface.Attach(BarId + ids[view], LogicalId(ids[view]), (FrameworkElement)view);
+            }
+            public void Detach(object view)
+            {
+                if (surface != null && ids.Remove(view, out string id)) surface.Detach(BarId + id);
+                if (_panel.Children.Contains((UIElement)view)) _panel.Children.Remove((UIElement)view);
+            }
         }
         private sealed class Instance : WidgetInstance
         {

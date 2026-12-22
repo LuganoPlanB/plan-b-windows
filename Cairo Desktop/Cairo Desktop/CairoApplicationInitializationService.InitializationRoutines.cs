@@ -62,7 +62,8 @@ namespace CairoDesktop
             }
             // Even failed admission must complete late validation as a located
             // rejection, never publish an unbound startup menu generation.
-            _host.Services.GetRequiredService<CairoDesktop.MenuBar.Services.MenuConfigurationIntegration>().CompleteStartup();
+            _host.Services.GetRequiredService<HorizontalBarWindowService>();
+            _host.Services.GetRequiredService<CairoDesktop.MenuBar.Services.MenuConfigurationIntegration>().Bind();
         }
 
         void IInitializationService.LoadExtensions()
@@ -103,6 +104,9 @@ namespace CairoDesktop
 
             _host.Services.GetService<IDesktopManager>()?.Initialize();
             _host.Services.GetService<IWindowManager>()?.InitialSetup();
+            // A failed explicit startup layout can now restore real legacy
+            // owners and their measured work area, rather than an empty shell.
+            _host.Services.GetRequiredService<CairoDesktop.MenuBar.Services.MenuConfigurationIntegration>().CompleteStartup();
         }
     }
 }

@@ -10,6 +10,10 @@
     <RootNamespace>CairoDesktop.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../CairoDesktop.ComponentHost/SyntheticCaptureBackdrop.cs" Link="SyntheticCaptureBackdrop.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
+    <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
     <PackageReference Include="xunit" />

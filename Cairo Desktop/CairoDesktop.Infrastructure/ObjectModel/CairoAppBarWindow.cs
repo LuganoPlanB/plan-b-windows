@@ -13,6 +13,10 @@ namespace CairoDesktop.Infrastructure.ObjectModel
     {
         public virtual bool IsConfigurationPopupOpen => HasOpenPopup(this);
         public virtual bool IsConfigurationMenuBar => false;
+        public virtual void SuspendConfigurationPresentation(bool suspended) { }
+        public virtual bool ToggleNavigation(bool programs) => false;
+        public void ApplyConfigurationGeometry(AppBarScreen screen, AppBarEdge edge, double height)
+        { Screen = screen; AppBarEdge = edge; DesiredHeight = height; }
         private static bool HasOpenPopup(DependencyObject node)
         {
             if (node is Popup popup && popup.IsOpen || node is ContextMenu menu && menu.IsOpen ||
