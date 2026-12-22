@@ -54,6 +54,8 @@
     "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationReload.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationWatch.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationCompiler.cs",
+    "Cairo Desktop/CairoDesktop.Common/AppearanceConfiguration.cs",
+    "Cairo Desktop/CairoDesktop.Common/AppearanceRuntime.cs",
     "Cairo Desktop/CairoDesktop.Common/SettingsStartup.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopTomlReader.cs",
     "Cairo Desktop/CairoDesktop.Common/DesktopConfigurationFiles.cs",

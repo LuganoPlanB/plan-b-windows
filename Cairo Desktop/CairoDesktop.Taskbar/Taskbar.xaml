@@ -34,7 +34,7 @@
                 </Style.Triggers>
             </Style>
         </Border.Style>
-        <Border HorizontalAlignment="Center" Name="bdrMain">
+        <Border HorizontalAlignment="Center" Name="bdrMain" Opacity="{DynamicResource AppearanceOpacity}" Padding="{DynamicResource AppearanceSpacing}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="RenderTransform">

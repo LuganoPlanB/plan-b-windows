@@ -11,9 +11,10 @@ namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
         FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null, BarLayoutDocument Bars = null,
-        BindingDocument Bindings = null, RuleDocument Rules = null)
+        BindingDocument Bindings = null, RuleDocument Rules = null, AppearanceDocument Appearance = null)
     {
         internal bool Success => Diagnostic == null;
+        internal bool NeedsAppearanceConsumer => Appearance != null && Appearance != AppearanceDocument.Default && !AppearanceConfigurationState.Ready;
         internal bool NeedsRuleConsumer => Rules?.Rules.Count > 0 && !RuleConfigurationState.Ready;
         internal bool NeedsBindingConsumer => Bindings != null && !ReferenceEquals(Bindings, BindingDocument.Default) && !BindingConfigurationState.Ready;
         internal bool NeedsBarBinding => Bars?.Explicit == true && !BarConfigurationState.BindingReady;
@@ -42,10 +43,11 @@ namespace CairoDesktop.Common
     {
         // Registration is explicit. Future consumers must activate their section
         // AND bind all its allowed fields here; reserved names accept no data.
-        private static readonly FrozenSet<string> ActiveSections = new[] { "menubar", "taskbar" }.ToFrozenSet(StringComparer.Ordinal);
-        private static readonly FrozenSet<string> ReservedSections = new[] { "clock", "aliases", "menus", "keybindings", "rules", "themes" }.ToFrozenSet(StringComparer.Ordinal);
+        private static readonly FrozenSet<string> ActiveSections = new[] { "menubar", "taskbar", "appearance", "clock" }.ToFrozenSet(StringComparer.Ordinal);
+        private static readonly FrozenSet<string> ReservedSections = new[] { "aliases", "menus", "keybindings", "rules", "themes" }.ToFrozenSet(StringComparer.Ordinal);
         private static readonly FrozenSet<string> Fields = new[] { "schema", "menubar.position", "menubar.autohide", "taskbar.position", "taskbar.autohide", "taskbar.labels", "taskbar.icon_size", "taskbar.grouping", "taskbar.thumbnails" }
-            .Concat(new[] { "menubar", "taskbar" }.SelectMany(section => BarLayoutCompiler.Fields.Select(field => section + "." + field))).ToFrozenSet(StringComparer.Ordinal);
+            .Concat(new[] { "menubar", "taskbar" }.SelectMany(section => BarLayoutCompiler.Fields.Select(field => section + "." + field)))
+            .Concat(AppearanceConfiguration.Fields).ToFrozenSet(StringComparer.Ordinal);
 
         internal static string KnownKey(string[] parts)
         {
@@ -62,9 +64,7 @@ namespace CairoDesktop.Common
             catch (Exception error) when (error is ArgumentException or NotSupportedException)
             { return Failed("desktop.toml", default, "$", "configuration-root-invalid"); }
             // Materialize every approved read before deciding or publishing.
-            var files = DesktopTomlReader.FileNames.OrderBy(n => n, StringComparer.Ordinal)
-                .ToDictionary(n => n, reader.Read, StringComparer.Ordinal);
-            return Compile(files, owner);
+            return Compile(reader.ReadSet().Files, owner);
         }
 
         internal static DesktopConfigurationCandidate Compile(IReadOnlyDictionary<string, TomlReadResult> files, SettingsConfiguration owner)
@@ -73,11 +73,11 @@ namespace CairoDesktop.Common
             ArgumentNullException.ThrowIfNull(owner);
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
             {
-                if (!DesktopTomlReader.FileNames.Contains(file.Key)) return Failed("desktop.toml", default, "$", "file-not-approved");
+                if (!DesktopTomlReader.FileNames.Contains(file.Key) && !AppearanceConfiguration.IsPaletteFile(file.Key)) return Failed("desktop.toml", default, "$", "file-not-approved");
                 if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
             }
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml" or "keybindings.toml" or "rules.toml")) return Failed(file.Key, default, "$", "inactive-file");
+                if (!file.Value.Missing && !AppearanceConfiguration.IsPaletteFile(file.Key) && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml" or "keybindings.toml" or "rules.toml")) return Failed(file.Key, default, "$", "inactive-file");
 
             files.TryGetValue("rules.toml", out var ruleFile);
             var rules = RuleConfigurationCompiler.Compile(ruleFile, out var ruleError);
@@ -164,7 +164,9 @@ namespace CairoDesktop.Common
             var bars = BarLayoutCompiler.Compile(desktop?.Document, snapshot, out var barError);
             if (barError != null) return new(Diagnostic: barError);
             bars = bars with { ContentIdentity = desktop?.ContentIdentity };
-            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars, Bindings: bindings, Rules: rules);
+            var appearance = AppearanceConfiguration.Compile(entries, files, out var appearanceError);
+            if (appearanceError != null) return new(Diagnostic: appearanceError);
+            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars, Bindings: bindings, Rules: rules, Appearance: appearance);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

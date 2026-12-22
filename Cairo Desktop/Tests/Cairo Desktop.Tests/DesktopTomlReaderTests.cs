@@ -92,14 +92,74 @@ namespace CairoDesktop.Tests
         public void ReservedNamesUseOneReader(string name) => Assert.True(Parse("schema=1", name).Success);
 
         [Theory]
+        [InlineData("themes/example.toml")]
+        [InlineData("themes/Example_2-dark.toml")]
+        public void NamedPalettesUseTheSameSchemaAndSafeSyntaxReader(string name)
+        {
+            var valid = Parse("schema=1\nappearance.background='#123456'", name);
+            Assert.True(valid.Success); Assert.False(valid.Missing); Assert.NotNull(valid.Document);
+            Assert.Equal("unsupported-schema", Parse("schema=2", name).Diagnostic.Code);
+            const string privateText = "schema=1\nappearance.background='Budget-private-2026.xlsx";
+            var invalid = Parse(privateText, name);
+            Assert.False(invalid.Success); Assert.Null(invalid.Document);
+            Assert.Equal(name, invalid.Diagnostic.File);
+            Assert.Equal(2, invalid.Diagnostic.Line); Assert.True(invalid.Diagnostic.Column > 0);
+            Assert.Contains(invalid.Diagnostic.Key, new[] { "$", "appearance.background" });
+            Assert.DoesNotContain("Budget-private", invalid.Diagnostic.ToString());
+            Assert.DoesNotContain(privateText, invalid.Diagnostic.ToString());
+        }
+
+        [Theory]
         [InlineData("../desktop.toml")]
         [InlineData("Desktop.toml")]
-        [InlineData("themes/example.toml")]
-        public void RefusesUnapprovedPathsWithoutEcho(string name)
+        [InlineData("themes/nested/example.toml")]
+        [InlineData("themes/../Budget-private-2026.xlsx.toml")]
+        [InlineData("themes/./example.toml")]
+        [InlineData("themes\\example.toml")]
+        [InlineData("themes//example.toml")]
+        [InlineData("Themes/example.toml")]
+        [InlineData("themes/.toml")]
+        [InlineData("themes/example.TOML")]
+        [InlineData("themes/example.xaml")]
+        [InlineData("themes/example.toml:Budget-private-2026.xlsx")]
+        [InlineData("themes/Budget-private-2026.xlsx.toml")]
+        [InlineData("themes/example name.toml")]
+        [InlineData("/themes/example.toml")]
+        [InlineData("C:\\Private\\Budget-private-2026.xlsx\\example.toml")]
+        [InlineData("https://Budget-private-2026.xlsx/example.toml")]
+        [InlineData("themes/example.toml/extra")]
+        public void RefusesUnapprovedPathsWithoutEcho(string name) => AssertUnapproved(name);
+
+        [Fact]
+        public void EveryWindowsDeviceAliasIsRejectedBeforeParsingInEitherCase()
         {
-            var diagnostic = Parse("schema=1", name).Diagnostic;
+            foreach (string name in new[] { "CON", "PRN", "AUX", "NUL" }.Concat(
+                Enumerable.Range(1, 9).SelectMany(number => new[] { "COM" + number, "LPT" + number })))
+            {
+                AssertUnapproved("themes/" + name + ".toml");
+                AssertUnapproved("themes/" + name.ToLowerInvariant() + ".toml");
+            }
+        }
+
+        [Fact]
+        public void PaletteBasenameLengthBoundaryIsExact()
+        {
+            Assert.True(Parse("schema=1", "themes/" + new string('a', 48) + ".toml").Success);
+            AssertUnapproved("themes/" + new string('a', 49) + ".toml");
+        }
+
+        private static void AssertUnapproved(string name)
+        {
+            const string privateText = "schema=1\n#Budget-private-2026.xlsx";
+            var result = Parse(privateText, name);
+            Assert.False(result.Success); Assert.Null(result.Document);
+            var diagnostic = result.Diagnostic;
             Assert.Equal("<config>", diagnostic.File);
             Assert.Equal("file-not-approved", diagnostic.Code);
+            Assert.Equal("<config>:1:1 [$] file-not-approved", diagnostic.ToString());
+            Assert.DoesNotContain(name, diagnostic.ToString());
+            Assert.DoesNotContain("Budget-private", diagnostic.ToString());
+            Assert.DoesNotContain(privateText, diagnostic.ToString());
         }
 
         [Fact]

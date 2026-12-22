@@ -45,6 +45,7 @@ namespace CairoDesktop.Testing.Physical
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr parameter);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder value, int capacity);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
         [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int bytes);
 
@@ -122,6 +123,53 @@ namespace CairoDesktop.Testing.Physical
             }
         }
         public static ConsoleState ReadContext()
+            => ReadContextCore(0);
+
+        [StructLayout(LayoutKind.Sequential)] private struct HighContrastState { public uint Size, Flags; public IntPtr Scheme; }
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SystemParametersInfo(uint action, uint parameter, ref HighContrastState value, uint flags);
+        public static uint ReadHighContrastFlags()
+        {
+            var value = new HighContrastState { Size = (uint)Marshal.SizeOf<HighContrastState>() };
+            PhysicalDesktopPolicy.Require(SystemParametersInfo(0x42, value.Size, ref value, 0), "physical-high-contrast-read");
+            return value.Flags;
+        }
+        public static void RestoreHighContrast(PhysicalReview review, uint original)
+        {
+            PhysicalDesktopPolicy.Require(review.Scenario == "LiveTheme", "physical-live-theme-scenario");
+            PhysicalDesktopPolicy.ValidateConsole(review, ReadIdentity(), false, false);
+            var value = new HighContrastState { Size = (uint)Marshal.SizeOf<HighContrastState>() };
+            PhysicalDesktopPolicy.Require(SystemParametersInfo(0x42, value.Size, ref value, 0), "physical-high-contrast-read");
+            if (value.Flags != original)
+            {
+                value.Flags = original;
+                // SENDCHANGE only: the test never persists accessibility state.
+                PhysicalDesktopPolicy.Require(SystemParametersInfo(0x43, value.Size, ref value, 2), "physical-high-contrast-restore");
+            }
+            PhysicalDesktopPolicy.Require(ReadHighContrastFlags() == original, "physical-high-contrast-not-restored");
+        }
+
+        // Only the reviewed LiveTheme wrapper may ignore its exact owned child.
+        // All other windows still pass the original clean-desktop classifier.
+        public static ConsoleState ReadLiveThemeContext(PhysicalReview review, int childPid, long startTicksUtc)
+        {
+            var state = ReadLiveThemeObservation(review, childPid, startTicksUtc);
+            PhysicalDesktopPolicy.ValidateConsole(review, state, true, false);
+            return state;
+        }
+        // Observation alone authorizes no action. The caller still runs every
+        // clean-desktop gate before opening the reviewed Settings controls.
+        public static ConsoleState ReadLiveThemeObservation(PhysicalReview review, int childPid, long startTicksUtc)
+        {
+            PhysicalDesktopPolicy.Require(review.Scenario == "LiveTheme", "physical-live-theme-scenario");
+            using (var child = Process.GetProcessById(childPid))
+                PhysicalDesktopPolicy.Require(!child.HasExited && child.SessionId == review.SessionId &&
+                    child.StartTime.ToUniversalTime().Ticks == startTicksUtc && PhysicalDesktopPolicy.SamePath(child.MainModule.FileName, review.DotnetPath), "physical-live-theme-child");
+            var state = ReadContextCore(childPid);
+            PhysicalDesktopPolicy.ValidateConsole(review, state, false, false);
+            return state;
+        }
+
+        private static ConsoleState ReadContextCore(int ownedChildPid)
         {
             var state = ReadIdentity(); if (!OperatingSystem.IsWindows()) return state;
             state.ProfileAbsent = !Directory.Exists(state.ProfileLocalDirectory) && !File.Exists(state.ProfileLocalDirectory) && !Directory.Exists(state.ProfileRoamingDirectory) && !File.Exists(state.ProfileRoamingDirectory);
@@ -133,6 +181,25 @@ namespace CairoDesktop.Testing.Physical
                 {
                     state.UnrelatedWindowCount++;
                     int count; state.BlockerCategories.TryGetValue(category,out count); state.BlockerCategories[category]=count+1;
+                }
+                void Detail(string category, string nativeClass, Process process, IntPtr window, int[] bounds, bool visible, bool minimized, bool task, bool tool, bool cloaked)
+                {
+                    if(state.BlockerDetails.Count>=8){state.OmittedBlockerDetails++;return;}
+                    string owner="unavailable";
+                    try
+                    {
+                        string executable=process.MainModule.FileName,windows=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                        string[] exact={"explorer.exe","ImmersiveControlPanel/SystemSettings.exe","System32/ApplicationFrameHost.exe","System32/RuntimeBroker.exe","System32/rundll32.exe","System32/control.exe","System32/dllhost.exe","System32/taskhostw.exe"};
+                        string[] labels={"os-explorer","os-settings","os-frame","os-runtime-broker","os-control-host","os-control-panel","os-com-surrogate","os-task-host"};
+                        owner="unverified";
+                        for(int i=0;i<exact.Length;i++) if(PhysicalDesktopPolicy.SamePath(executable,Path.Combine(windows,exact[i].Replace('/',Path.DirectorySeparatorChar))))
+                        { PhysicalDesktopPolicy.RejectLinks(executable);owner=labels[i];break; }
+                        if(owner=="unverified" && executable.StartsWith(Path.Combine(windows,"SystemApps")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                        {PhysicalDesktopPolicy.RejectLinks(executable);owner="os-system-app";}
+                    }catch{owner="unavailable";}
+                    IntPtr nativeOwner=GetWindow(window,4);
+                    state.BlockerDetails.Add(new { category, windowClass=PhysicalDesktopPolicy.PublicWindowClass(nativeClass), verifiedOwner=owner,
+                        bounds,visible,minimized,task,tool,cloaked,ownerIsChild=ownedChildPid!=0 && nativeOwner!=IntPtr.Zero && HostedDesktopNative.WindowProcessId(nativeOwner)==ownedChildPid });
                 }
                 // No title, command line, UIA name or screenshot is read. Small,
                 // minimized and hidden APPWINDOW candidates cannot evade probes.
@@ -155,6 +222,7 @@ namespace CairoDesktop.Testing.Physical
                         int width=bounds[2]-bounds[0], height=bounds[3]-bounds[1];
                         if(tool && !task && !minimized && (width<=0 || height<=0)) return true;
                         uint pid = HostedDesktopNative.WindowProcessId(window);
+                        if (pid == ownedChildPid) { state.OwnedChildWindows++; return true; }
                         using (var process = Process.GetProcessById((int)pid))
                         {
                             if (process.SessionId != state.SessionId) return true;
@@ -163,7 +231,11 @@ namespace CairoDesktop.Testing.Physical
                             bool possibleOsSurface = name.ToString()=="Progman" || name.ToString()=="WorkerW" || name.ToString()=="Shell_TrayWnd" ||
                                 cloaked && !minimized && !task && (name.ToString()=="Windows.UI.Core.CoreWindow" || name.ToString()=="ApplicationFrameWindow" || name.ToString()=="EdgeUiInputTopWndClass" || tool && (name.ToString()=="ThumbnailDeviceHelperWnd" || name.ToString()=="DummyDWMListenerWindow")) ||
                                 tool && !minimized && !task && width<=1 && height<=1;
-                            if(!possibleOsSurface) { Block(PhysicalDesktopPolicy.WindowBlockerCategory(minimized,task,cloaked,false)); return true; }
+                            if(!possibleOsSurface) {
+                                string category=PhysicalDesktopPolicy.WindowBlockerCategory(minimized,task,cloaked,false);
+                                Detail(category,name.ToString(),process,window,bounds,visible,minimized,task,tool,cloaked);
+                                Block(category); return true;
+                            }
                             bool explorer;
                             if (!explorerOwners.TryGetValue(pid, out explorer))
                             {
@@ -191,7 +263,10 @@ namespace CairoDesktop.Testing.Physical
                             if(settingsOwners[pid] && name.ToString()=="Windows.UI.Core.CoreWindow" && cloak==2 && !minimized && !task) settingsCoreWindows++;
                             if(frameOwners[pid] && name.ToString()=="ApplicationFrameWindow" && cloak==2 && !minimized && !task && !settingsWindow)
                             { closedSettingsFrames++;return true; }
-                            if (PhysicalDesktopPolicy.BlocksCleanDesktop(name.ToString(), explorer, true, visible, minimized, task, cloaked, tool, textInputOwners[pid],width,height,osOwners[pid],settingsWindow,shellExperienceOwners[pid],cloak)) Block(PhysicalDesktopPolicy.WindowBlockerCategory(minimized,task,cloaked,true));
+                            if (PhysicalDesktopPolicy.BlocksCleanDesktop(name.ToString(), explorer, true, visible, minimized, task, cloaked, tool, textInputOwners[pid],width,height,osOwners[pid],settingsWindow,shellExperienceOwners[pid],cloak)) {
+                                string category=PhysicalDesktopPolicy.WindowBlockerCategory(minimized,task,cloaked,true);
+                                Detail(category,name.ToString(),process,window,bounds,visible,minimized,task,tool,cloaked);Block(category);
+                            }
                         }
                     }
                     catch { Block("inaccessible-or-racing-window"); }
@@ -257,6 +332,7 @@ namespace CairoDesktop.Testing.Physical
             explorer = state.Explorer, taskbarVisible = state.TaskbarVisible, taskbarUnoccluded = state.TaskbarUnoccluded,
             pointerObservationAvailable=state.PointerObservationAvailable, pointerOverTaskbar=state.PointerOverTaskbar,
             desktopUnoccluded = state.DesktopUnoccluded, otherApplication = state.OtherApplication, unrelatedWindows = state.UnrelatedWindows, unrelatedWindowCount = state.UnrelatedWindowCount, verifiedClosedSettingsPair=state.VerifiedClosedSettingsPair, blockerCategories=state.BlockerCategories, profileAbsent = state.ProfileAbsent,
+            blockerDetails=state.BlockerDetails,omittedBlockerDetails=state.OmittedBlockerDetails,ownedChildWindows=state.OwnedChildWindows,
             display = state.Display, displayObservationAvailable = state.Display != null && state.Display.Dpi > 0 && state.Display.TextPercent > 0
         };
         public static object Probe()

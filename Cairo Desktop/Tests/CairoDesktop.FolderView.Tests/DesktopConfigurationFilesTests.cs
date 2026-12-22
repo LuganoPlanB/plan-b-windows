@@ -202,5 +202,70 @@ namespace CairoDesktop.Tests
             Assert.Throws<ArgumentException>(() => new DesktopConfigurationFiles("relative"));
             Assert.Throws<ArgumentException>(() => new DesktopConfigurationFiles(@"\\server\share\config"));
         }
+
+        [Fact]
+        public void PaletteIdentityIncludesSelectedBytesAndMissingDirectoryWithoutWriting()
+        {
+            File.WriteAllText(FileName, "schema=1\nappearance.palette='test'");
+            var missing = Open().ReadSet();
+            Assert.True(missing.Files["themes/test.toml"].Missing);
+            Assert.False(Directory.Exists(Path.Combine(Root, "themes")));
+            Assert.Equal(missing.Identity, Open().ReadSet().Identity);
+            string themes = Path.Combine(Root, "themes"); Directory.CreateDirectory(themes);
+            string palette = Path.Combine(themes, "test.toml");
+            File.WriteAllText(palette, "schema=1\nappearance.background='#000000'");
+            var first = Open().ReadSet();
+            Assert.NotEqual(missing.Identity, first.Identity);
+            Assert.Equal(first.Identity, Open().ReadSet().Identity);
+            File.WriteAllText(palette, "schema=1\nappearance.background='#ffffff'");
+            Assert.NotEqual(first.Identity, Open().ReadSet().Identity);
+            File.Delete(palette);
+            Assert.Equal(missing.Identity, Open().ReadSet().Identity);
+            File.WriteAllText(FileName, "schema=1\nappearance.palette='../escape'");
+            Assert.Equal(5, Open().ReadSet().Files.Count);
+            Assert.Equal("file-not-approved", Open().Read("themes/../escape.toml").Diagnostic.Code);
+        }
+
+        [Fact]
+        public void PaletteJunctionAndFileSymlinkEscapesAreRejectedByHandles()
+        {
+            File.WriteAllText(FileName, "schema=1\nappearance.palette='test'");
+            string outside = Path.Combine(directory, "outside"), themes = Path.Combine(Root, "themes");
+            Directory.CreateDirectory(outside); Directory.CreateDirectory(themes);
+            string external = Path.Combine(outside, "test.toml");
+            File.WriteAllText(external, "schema=1\nappearance.background='#123456'");
+            Assert.True(SetJunction(themes, outside, out int error), "Junction fixture error " + error);
+            Assert.Equal("file-unreadable", Open().ReadSet().Files["themes/test.toml"].Diagnostic.Code);
+            Directory.Delete(themes); Directory.CreateDirectory(themes);
+            string link = Path.Combine(themes, "test.toml"); File.CreateSymbolicLink(link, external);
+            Assert.Equal("file-unreadable", Open().Read("themes/test.toml").Diagnostic.Code);
+            File.Delete(link);
+            File.WriteAllText(link, "schema=1");
+            Assert.True(Open().Read("themes/test.toml").Success);
+            using var exclusive = File.Open(link, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.Equal("file-unreadable", Open().Read("themes/test.toml").Diagnostic.Code);
+        }
+
+        [Fact]
+        public void SelectedPaletteWatcherUsesPinnedDirectoryAndReleasesItOnDispose()
+        {
+            File.WriteAllText(FileName, "schema=1\nappearance.palette='test'");
+            string themes = Path.Combine(Root, "themes"), outside = Path.Combine(directory, "outside-watch");
+            Directory.CreateDirectory(themes); Directory.CreateDirectory(outside);
+            Assert.True(SetJunction(themes, outside, out int error), "Junction fixture error " + error);
+            Assert.Throws<IOException>(() => Open().WatchSelectedPalette(() => { }, () => { }));
+            Directory.Delete(themes); Directory.CreateDirectory(themes);
+            string file = Path.Combine(themes, "test.toml"); File.WriteAllText(file, "schema=1");
+            using var notified = new ManualResetEventSlim();
+            using (var watcher = Open().WatchSelectedPalette(() => notified.Set(), () => { }))
+            {
+                Assert.Single(watcher.Filters); Assert.Contains("test.toml", watcher.Filters);
+                File.WriteAllText(file, "schema=1\nappearance.spacing=4");
+                Assert.True(notified.Wait(TimeSpan.FromSeconds(5)), "Selected palette notification did not arrive");
+            }
+            MoveFixture(themes, themes + "-released");
+            File.WriteAllText(FileName, "schema=1");
+            Assert.Null(Open().WatchSelectedPalette(() => { }, () => { }));
+        }
     }
 }

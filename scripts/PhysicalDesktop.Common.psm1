@@ -37,10 +37,21 @@ function Enter-PhysicalOutput {
 }
 function Write-PhysicalReceipt {
     param($Review, [string]$Name, $Data)
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($Name -cmatch '^(run-start|metadata|display-[a-f0-9]{32})\.json$', 'physical-receipt-name')
+    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::IsReceiptName($Review.Scenario,$Name), 'physical-receipt-name')
     $path = Join-Path $Review.OutputDirectory $Name
     [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($path)
     $text = $Data | ConvertTo-Json -Depth 15
+    if($Name.StartsWith('live-theme-', [StringComparison]::Ordinal)) {
+        [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($Review,[DateTimeOffset]::UtcNow)
+        $temporary=Join-Path $Review.OutputDirectory ('.live-receipt-'+[guid]::NewGuid().ToString('N')+'.tmp')
+        try {
+            $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try{$bytes=[Text.UTF8Encoding]::new($false).GetBytes($text);$stream.Write($bytes)}finally{$stream.Dispose()}
+            # Atomic publication prevents the live child seeing partial JSON.
+            [IO.File]::Move($temporary,$path)
+        } finally { if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)} }
+        return
+    }
     $stream = [IO.File]::Open($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes($text); $stream.Write($bytes) } finally { $stream.Dispose() }
 }

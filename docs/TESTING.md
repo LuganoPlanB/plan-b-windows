@@ -15,6 +15,38 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`AppearanceConfigurationTests` and `AppearanceRuntimeTests` cover bounded tokens,
+palette precedence, system color pairs, actual-culture clock bounds, atomic
+resource replacement, transaction compensation, text scaling, native bar metric
+decisions and disposal. Include existing bar/compiler, selected-palette file,
+watcher and region-focus regressions. Run the existing physical contract fixture;
+its required inventory includes `scripts/PhysicalScale.Common.psm1`.
+`AppearanceRenderingTests` renders the actual compiled menu template at both text
+scales. Its deliberate legacy-height control must detect clipped text. Native
+LiveTheme also checks intrinsic text dimensions, every ancestor clip, nonempty
+glyph pixels, the task-list icon and its painted focus cue before capture.
+
+The guarded physical `LiveTheme` scenario uses actual navigation and task widgets,
+clock/calendar and horizontal region layout in one owned component window. Input
+catalog/configuration files live only under its owned output and are removed
+before the final receipt. Canonical profiles stay absent and Explorer remains
+visible. It exercises palette notifications, retained category/calendar state,
+bad final tokens, later-participant compensation, native high-contrast events
+and bounded clock rendering. The wrapper snapshots high-contrast flags and
+restores/verifies them even after child failure, without persisting changes.
+
+Use the standard physical review with `scenario = LiveTheme`, both named scales
+and explicit scale-change authorization. The wrapper uses the shared reviewed
+Settings UIA adapter to change display DPI and text scale away and back while
+the same child remains alive. Only that exact child process can be exempted
+from the live pre-scale clean-window scan; all other admission checks remain.
+The child asserts effective HWND DPI and text metrics at each step, then
+reacquires native focus and verifies actual menu, task-list and overflow use.
+Retain `live-theme-{Low,High}.png`, corresponding `.uia.json`, native state
+receipts and normal wrapper restoration evidence. Captures happen only after
+the entry target is restored. This component does not register appbars; actual
+work-area/native registration regressions remain the existing bar scenarios.
+
 `ApplicationRuleTests` exercises the ordered `rules.toml` policy: exact executable
 and opaque AUMID identity, per-property winners, explicit catalog references,
 hosted apps, pending privacy and global preview suppression. It rejects title/tab

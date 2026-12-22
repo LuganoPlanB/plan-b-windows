@@ -30,7 +30,11 @@ namespace CairoDesktop.MenuBarExtensions
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
             InitializeClock();
+            AppearanceConfigurationState.Changed += AppearanceChanged;
         }
+
+        private void AppearanceChanged(object sender, EventArgs args) => UpdateTextAndToolTip();
+        internal int ActiveTimerCount => _clock?.IsEnabled == true ? 1 : 0;
 
         private void InitializeClock()
         {
@@ -54,12 +58,12 @@ namespace CairoDesktop.MenuBarExtensions
 
         private void UpdateToolTip()
         {
-            dateText.ToolTip = FormatDateTimeWithIsoWeek(DateTime.Now, _settings.DateFormat);
+            dateText.ToolTip = AppearanceConfiguration.RenderClock(DateTime.Now, AppearanceConfigurationState.Current.ClockDate, _settings.DateFormat, CultureInfo.CurrentCulture);
         }
 
         private void UpdateText()
         {
-            dateText.Text = FormatDateTimeWithIsoWeek(DateTime.Now, _settings.TimeFormat);
+            dateText.Text = AppearanceConfiguration.RenderClock(DateTime.Now, AppearanceConfigurationState.Current.ClockFormat, _settings.TimeFormat, CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -68,26 +72,7 @@ namespace CairoDesktop.MenuBarExtensions
         /// </summary>
         public static string FormatDateTimeWithIsoWeek(DateTime dateTime, string format)
         {
-            if (string.IsNullOrEmpty(format))
-            {
-                return dateTime.ToString(CultureInfo.CurrentCulture);
-            }
-
-            var isoWeekNumber = GetIsoWeekNumber(dateTime);
-
-            var result = format.Replace("WW", isoWeekNumber.ToString("D2"));
-            result = result.Replace("W", isoWeekNumber.ToString());
-
-            try
-            {
-                result = dateTime.ToString(result);
-            }
-            catch (FormatException)
-            {
-                result = dateTime.ToString(format);
-            }
-
-            return result;
+            return AppearanceConfiguration.RenderClock(dateTime, format, null, CultureInfo.CurrentCulture);
         }
 
         private void OpenTimeDateCPL(object sender, RoutedEventArgs e)
@@ -111,6 +96,7 @@ namespace CairoDesktop.MenuBarExtensions
         }
         internal void Stop()
         {
+            AppearanceConfigurationState.Changed -= AppearanceChanged;
             if (_clock != null) { _clock.Stop(); _clock.Tick -= Clock_Tick; _clock = null; }
             ClockMenuItem.IsSubmenuOpen = false;
         }

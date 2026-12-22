@@ -140,7 +140,7 @@ namespace CairoDesktop.Infrastructure.Services
                             _ = watch?.ReloadAsync();
                             return new("desktop.toml", 1, 1, "$", "configuration-deferred");
                         }
-                        if (candidate.NeedsMenuBinding)
+                        if (candidate.NeedsMenuBinding || candidate.NeedsAppearanceConsumer)
                         {
                             waiting = true;
                             return new("menus.toml", 1, 1, "$", "configuration-deferred");

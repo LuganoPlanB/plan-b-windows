@@ -7,6 +7,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
 using CairoDesktop.Common;
 using ManagedShell.AppBar;
 using Xunit;
@@ -80,19 +82,21 @@ namespace CairoDesktop.Tests
         [Theory]
         [InlineData("schema=1\ntaskbar.labels=Budget-private-2026.xlsx")]
         [InlineData("schema=1\ntaskbar.labels='Budget-private-2026.xlsx'")]
-        [InlineData("schema=1\ntaskbar.labels=false\nclock={format='Budget-private-2026.xlsx'}")]
+        [InlineData("schema=1\ntaskbar.labels=false\nclock={format='Budget-private-2026.xlsx%'}")]
         [InlineData("schema=1\nmenubar.position='top'\nmenubar.autohide=true\ntaskbar.position='top'\ntaskbar.autohide=true")]
         public void BadStartupUsesUnchangedLegacyPreferencesAndSafeLocatedDiagnostic(string text)
         {
             File.WriteAllText(profile.SettingsFile, "{\"Theme\":\"Synthetic\",\"ShowTaskbarLabels\":true}");
             Write("desktop.toml", text);
             var before = Tree();
+            var appearance = AppearanceConfigurationState.Current;
             var file = Open();
             var startup = Startup(file);
             using var owner = startup.Value.Configuration;
             Assert.Equal("Synthetic", startup.Value.Theme);
             Assert.True(startup.Value.ShowTaskbarLabels);
             Assert.False(startup.Value.EnableMenuBarAutoHide);
+            Assert.Same(appearance, AppearanceConfigurationState.Current);
             Assert.NotNull(startup.Diagnostic);
             Assert.Equal("desktop.toml", startup.Diagnostic.File);
             Assert.True(startup.Diagnostic.Line > 1);
@@ -101,6 +105,52 @@ namespace CairoDesktop.Tests
             Assert.DoesNotContain(directory, startup.Diagnostic.ToString());
             Assert.True(file.Flush(TimeSpan.FromSeconds(5)));
             AssertTree(before);
+        }
+
+        [Fact]
+        public Task InlineClockStartupWaitsForRuntimeThenPublishesWithoutWritingPreferences() => Sta(() =>
+        {
+            var aliases = ApplicationAliases.Current; var menus = MenuConfigurationState.Current;
+            var bars = BarConfigurationState.Current; var bindings = BindingConfigurationState.Current;
+            var rules = RuleConfigurationState.Current; var appearance = AppearanceConfigurationState.Current;
+            try
+            {
+                Assert.False(AppearanceConfigurationState.Ready);
+                File.WriteAllText(profile.SettingsFile, "{\"Theme\":\"Synthetic\",\"ShowTaskbarLabels\":true,\"TimeFormat\":\"ss\",\"DateFormat\":\"yyyy\"}");
+                Write("desktop.toml", "schema=1\ntaskbar.labels=false\nclock={format='HH:mm',date='ddd dd MMM WW'}");
+                var before = Tree(); var file = Open(); var startup = Startup(file);
+                var settings = startup.Value; using var owner = settings.Configuration;
+                Assert.Null(startup.Diagnostic);
+                Assert.NotNull(owner.PendingStartupCandidate);
+                Assert.True(owner.PendingStartupCandidate.NeedsAppearanceConsumer);
+                Assert.Equal("HH:mm", owner.PendingStartupCandidate.Appearance.ClockFormat);
+                Assert.Equal("ddd dd MMM WW", owner.PendingStartupCandidate.Appearance.ClockDate);
+                Assert.True(settings.ShowTaskbarLabels);
+                Assert.Same(appearance, AppearanceConfigurationState.Current);
+                var resources = new ResourceDictionary { ["MediumFontSize"] = 12d, ["SmallFontSize"] = 10d, ["LargeFontSize"] = 14d };
+                using var runtime = new AppearanceRuntime(resources, Dispatcher.CurrentDispatcher, () => { }, () => 1, () => false, false);
+                Assert.False(owner.PendingStartupCandidate.NeedsAppearanceConsumer);
+                Assert.Null(owner.CompleteStartupCandidate());
+                Assert.Null(startup.Diagnostic); Assert.Null(owner.PendingStartupCandidate);
+                Assert.False(settings.ShowTaskbarLabels);
+                Assert.Equal("HH:mm", AppearanceConfigurationState.Current.ClockFormat);
+                Assert.Equal("ddd dd MMM WW", AppearanceConfigurationState.Current.ClockDate);
+                Assert.NotNull(runtime.Overlay);
+                Assert.Equal("ss", settings.TimeFormat); Assert.Equal("yyyy", settings.DateFormat);
+                Assert.True(file.Flush(TimeSpan.FromSeconds(5))); AssertTree(before);
+            }
+            finally
+            {
+                ApplicationAliases.Stage(aliases); MenuConfigurationState.Stage(menus); BarConfigurationState.Stage(bars);
+                BindingConfigurationState.Stage(bindings); RuleConfigurationState.Stage(rules); AppearanceConfigurationState.Stage(appearance);
+            }
+        });
+
+        private static Task Sta(Action action)
+        {
+            var result = new TaskCompletionSource();
+            var thread = new Thread(() => { try { action(); result.SetResult(); } catch (Exception error) { result.SetException(error); } finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); } });
+            thread.SetApartmentState(ApartmentState.STA); thread.Start(); return result.Task;
         }
 
         [Fact]

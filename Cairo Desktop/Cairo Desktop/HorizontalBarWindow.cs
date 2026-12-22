@@ -48,6 +48,8 @@ namespace CairoDesktop
             Placement = placement;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false;
             Content = Surface; AutoHideElement = Surface; AutoHideShowDelayMs = settings.AutoHideShowDelayMs;
+            Surface.SetResourceReference(OpacityProperty, "AppearanceOpacity");
+            Surface.SetResourceReference(MarginProperty, "AppearanceSpacing");
             SetResourceReference(BackgroundProperty, "MenuBarBackground");
             SetDimensions(placement);
             Surface.Configure(placement.Start, placement.Center, placement.End); Surface.SetEdge(placement.Position);
@@ -66,11 +68,15 @@ namespace CairoDesktop
         }
         private void SetDimensions(BarPlacementPlan placement)
         {
-            DesiredHeight = DesiredWidth = placement.Size;
+            bool active = AppearanceConfigurationState.Current.FontSize != null || AppearanceConfigurationState.Current.Font != null || TryFindResource("AppearanceTextScale") is double scale && scale > 1;
+            double size = BarGeometry.IsVertical(placement.Position) ? placement.Size : AppearanceConfiguration.MinimumBarHeight(placement.Size, TryFindResource("MediumFontSize") is double font ? font : 12, active);
+            if (!BarGeometry.IsVertical(placement.Position) && active && TryFindResource("AppearanceMenuHeight") is double menuHeight) size = Math.Max(placement.Size, menuHeight);
+            DesiredHeight = DesiredWidth = size;
             var bounds = Screen.Bounds;
-            var frame = BarGeometry.Frame(new(bounds.Left, bounds.Top, bounds.Width, bounds.Height), placement.Position, placement.Size, DpiScale);
+            var frame = BarGeometry.Frame(new(bounds.Left, bounds.Top, bounds.Width, bounds.Height), placement.Position, size, DpiScale);
             Width = frame.Width / DpiScale; Height = frame.Height / DpiScale;
         }
+        public override void ApplyAppearanceMetrics() { SetDimensions(Placement); UpdatePosition(); }
         internal void ReleaseRemovedWidgets(BarPlacementPlan next)
         {
             var previous = Placement.Start.Concat(Placement.Center).Concat(Placement.End).ToHashSet(StringComparer.Ordinal);
