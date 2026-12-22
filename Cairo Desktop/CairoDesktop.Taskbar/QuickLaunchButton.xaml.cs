@@ -17,7 +17,7 @@ namespace CairoDesktop.Taskbar
         public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(nameof(Settings), typeof(Settings), typeof(QuickLaunchButton), new PropertyMetadata(null, InputSettingsChanged));
         public Settings Settings { get => (Settings)GetValue(SettingsProperty); set => SetValue(SettingsProperty, value); }
         private Settings _settings;
-        private bool _attached, _releaseAfterDrag;
+        private bool _attached, _releaseAfterDrag, sideMenu, sideFocus;
         private TaskInputSession _input;
         private TaskInputSession.Ticket _pressTicket;
         private TaskInputSession.Ticket _menuTicket, _dropTicket;
@@ -51,6 +51,26 @@ namespace CairoDesktop.Taskbar
                 else if (args.Key == Key.Escape) { _releaseAfterDrag = true; _input?.Invalidate(); }
             };
             btn.LostMouseCapture += (_, _) => { if (Mouse.LeftButton == MouseButtonState.Pressed) { _releaseAfterDrag = true; _input?.Invalidate(); } };
+            btn.ContextMenuOpening += (_, _) =>
+            {
+                if (Context?.Owner is CairoDesktop.Infrastructure.ObjectModel.CairoAppBarWindow owner && BarGeometry.IsVertical(owner.AppBarEdge))
+                {
+                    sideMenu = true;
+                    btn.ContextMenu.PlacementTarget = btn;
+                    btn.ContextMenu.Placement = owner.AppBarEdge == ManagedShell.AppBar.AppBarEdge.Left
+                        ? System.Windows.Controls.Primitives.PlacementMode.Right : System.Windows.Controls.Primitives.PlacementMode.Left;
+                    var screen = owner.Screen.Bounds;
+                    var room = BarGeometry.PopupRoom(new(screen.Left / owner.DpiScale, screen.Top / owner.DpiScale, screen.Width / owner.DpiScale, screen.Height / owner.DpiScale),
+                        new(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight), owner.AppBarEdge);
+                    btn.ContextMenu.MaxWidth = room.Width; btn.ContextMenu.MaxHeight = room.Height;
+                }
+                else if (sideMenu)
+                {
+                    sideMenu = false;
+                    btn.ContextMenu.ClearValue(ContextMenu.PlacementTargetProperty); btn.ContextMenu.ClearValue(ContextMenu.PlacementProperty);
+                    btn.ContextMenu.ClearValue(MaxWidthProperty); btn.ContextMenu.ClearValue(MaxHeightProperty);
+                }
+            };
             btn.DragLeave += (_, _) => _dropTicket = null;
             btn.MouseLeave += (_, _) => { if (!btn.IsMouseCaptured) _pressTicket = null; };
         }
@@ -63,9 +83,9 @@ namespace CairoDesktop.Taskbar
             if (Context?.IsActive == false) return;
             _attached = true;
             attachedContext = Context;
-            if (attachedContext != null) attachedContext.Revoked += ContextRevoked;
+            if (attachedContext != null) { attachedContext.Revoked += ContextRevoked; attachedContext.LayoutInvalidated += ContextLayoutInvalidated; }
             _settings.PropertyChanged += Instance_PropertyChanged;
-            setIconSize();
+            setIconSize(); UpdateTooltipPlacement();
             BindItem();
             _category = Catalog?.QuickLaunch;
             if (_category != null) _category.CollectionChanged += InputMembershipChanged;
@@ -81,7 +101,7 @@ namespace CairoDesktop.Taskbar
         }
         private void DetachInput()
         {
-            if (attachedContext != null) attachedContext.Revoked -= ContextRevoked;
+            if (attachedContext != null) { attachedContext.Revoked -= ContextRevoked; attachedContext.LayoutInvalidated -= ContextLayoutInvalidated; }
             attachedContext = null;
             _attached = false; _input?.Dispose(); _input = null; _pressTicket = _menuTicket = _dropTicket = null;
             btn.CaptureInputInvocation = null;
@@ -93,6 +113,17 @@ namespace CairoDesktop.Taskbar
             _settings = null; startPoint = null; inDrag = false; _releaseAfterDrag = false;
         }
         private void ContextRevoked(object sender, EventArgs args) => DetachInput();
+        private void ContextLayoutInvalidated(object sender, EventArgs args)
+        { _input?.Invalidate(); _pressTicket = _menuTicket = _dropTicket = null; startPoint = null; inDrag = false; _releaseAfterDrag = false; UpdateTooltipPlacement(); }
+        private void UpdateTooltipPlacement()
+        {
+            var edge = (Context?.Owner as CairoDesktop.Infrastructure.ObjectModel.CairoAppBarWindow)?.AppBarEdge;
+            bool vertical = edge is ManagedShell.AppBar.AppBarEdge.Left or ManagedShell.AppBar.AppBarEdge.Right;
+            if (vertical && !sideFocus) { btn.FocusVisualStyle = CairoDesktop.Infrastructure.ObjectModel.HorizontalRegionHost.CreateLauncherFocusVisual(); sideFocus = true; }
+            else if (!vertical && sideFocus) { btn.ClearValue(Control.FocusVisualStyleProperty); sideFocus = false; }
+            ToolTipService.SetPlacement(btn, edge == ManagedShell.AppBar.AppBarEdge.Left ? System.Windows.Controls.Primitives.PlacementMode.Right :
+                edge == ManagedShell.AppBar.AppBarEdge.Right ? System.Windows.Controls.Primitives.PlacementMode.Left : System.Windows.Controls.Primitives.PlacementMode.Top);
+        }
         private void BindItem()
         {
             if (_item != null) _item.PropertyChanged -= InputItemChanged;

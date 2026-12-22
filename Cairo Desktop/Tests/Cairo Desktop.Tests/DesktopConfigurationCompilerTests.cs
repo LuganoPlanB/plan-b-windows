@@ -136,7 +136,7 @@ namespace CairoDesktop.Tests
         [InlineData("'taskbar.labels'=false", "unknown-key")]
         [InlineData("taskbar=false", "wrong-type")]
         [InlineData("[[taskbar]]", "wrong-type")]
-        [InlineData("menubar.left=[]", "unknown-key")]
+        [InlineData("menubar.lefft=[]", "unknown-key")]
         public void UnknownAndInactiveDataNeverBecomesAnIgnoredSetting(string body, string code)
         {
             using var owner = Owner();

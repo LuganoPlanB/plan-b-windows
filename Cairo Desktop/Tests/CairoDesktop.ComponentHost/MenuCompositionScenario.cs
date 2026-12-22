@@ -97,7 +97,7 @@ namespace CairoDesktop.Testing
         private static MenuItem[] Rows(MenuItem item) => item.Items.OfType<MenuItem>().ToArray();
         private static object Call(object owner, string method, params object[] args) => owner.GetType().GetMethod(method, Private).Invoke(owner, args);
         private static Menu Composed(Bar bar) => (Menu)bar.FindName("ComposedMenu");
-        private static Popup Popup(MenuItem root)
+        internal static Popup Popup(MenuItem root)
         {
             root.ApplyTemplate();
             return (Popup)root.Template.FindName("SubMenuPopup", root) ?? throw new InvalidOperationException("Missing production popup");

@@ -27,9 +27,10 @@ namespace CairoDesktop.MenuBar.Services
         { this.commands = commands; this.catalog = catalog; this.actions = actions; this.targets = targets; this.completeStartup = completeStartup; }
         public void CompleteStartup()
         {
-            binding ??= MenuConfigurationState.Bind(document => Validate(document, commands, catalog, actions, targets));
+            Bind();
             completeStartup();
         }
+        public void Bind() => binding ??= MenuConfigurationState.Bind(document => Validate(document, commands, catalog, actions, targets));
         internal static ConfigurationDiagnostic Validate(MenuDocument document, ICommandService commands, IAppGrabber catalog,
             IConfigurableActionService actions, IConfigurableActionTargets targets)
         {

@@ -29,16 +29,17 @@ namespace CairoDesktop.Common
                     var owner = load();
                     var candidate = DesktopConfigurationCompiler.Read(root, owner);
                     Diagnostic = candidate.Diagnostic;
-                    if (candidate.Success)
+                    if (candidate.Success && Diagnostic == null)
                     {
-                        if (candidate.NeedsMenuBinding)
+                        if (candidate.NeedsMenuBinding || candidate.NeedsBarBinding)
                         {
                             // Keep the entire candidate inert until accepted
                             // commands and live catalog identities are available.
                             owner.PendingStartupCandidate = candidate;
                             owner.StartupDiagnostic = error => Diagnostic = error;
                         }
-                        else candidate.Apply(owner);
+                        else if (!candidate.Apply(owner).Applied)
+                            Diagnostic = new("desktop.toml", 1, 1, "$", "configuration-apply-failed");
                     }
                     Volatile.Write(ref published, owner.Effective);
                     return published;

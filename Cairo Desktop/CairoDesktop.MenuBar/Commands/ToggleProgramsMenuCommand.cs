@@ -17,10 +17,12 @@ namespace CairoDesktop.MenuBar.Commands
 
         private readonly Settings _settings;
         private readonly MenuBarWindowService _windowService;
+        private readonly IWindowService[] services;
         private readonly ToggleProgramsMenuCommandInfo _info = new ToggleProgramsMenuCommandInfo();
 
         public ToggleProgramsMenuCommand(IEnumerable<IWindowService> windowServices, Settings settings)
         {
+            services = windowServices.ToArray();
             foreach (var windowService in windowServices)
             {
                 if (windowService is MenuBarWindowService menuBarWindowService)
@@ -51,6 +53,13 @@ namespace CairoDesktop.MenuBar.Commands
 
         public bool Execute(params (string name, object value)[] parameters)
         {
+            if (BarConfigurationState.IsExplicit && _settings.EnableProgramsMenu)
+            {
+                foreach (var window in services.SelectMany(service => service.Windows).Where(w => w.IsVisible && !w.IsClosing)
+                    .OrderByDescending(w => CursorHelper.IsCursorOnScreen(w.Screen)).ThenByDescending(w => w.Screen.Primary))
+                    if (window.ToggleNavigation(true)) return true;
+                return false;
+            }
             if (_windowService == null || !_settings.EnableProgramsMenu)
             {
                 return false;

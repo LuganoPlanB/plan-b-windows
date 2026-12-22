@@ -5,16 +5,23 @@ using CairoDesktop.Common;
 using CairoDesktop.Taskbar.SupportingClasses;
 using System;
 using System.Collections;
+using System.ComponentModel;
 using System.Windows;
 
 namespace CairoDesktop.Taskbar
 {
     /// <summary>Per-bar operations and shared data; views never own the native appbar or task inventory.</summary>
-    public sealed class TaskWidgetContext
+    public sealed class TaskWidgetContext : INotifyPropertyChanged
     {
         public Settings Settings { get; }
         public IAppGrabber Catalog { get; }
-        public TaskDisplayNames Names { get; }
+        public TaskDisplayNames Names { get; private set; }
+        public event PropertyChangedEventHandler PropertyChanged;
+        internal void SetNames(TaskDisplayNames names)
+        {
+            if (ReferenceEquals(Names, names)) return;
+            Names = names; PropertyChanged?.Invoke(this, new(nameof(Names)));
+        }
         public TaskCategoryNames Categories { get; }
         public Window Owner { get; }
         public string MonitorId { get; }
@@ -29,6 +36,8 @@ namespace CairoDesktop.Taskbar
         private readonly Action<string> command;
         public bool IsActive { get; private set; } = true;
         public event EventHandler Revoked;
+        public event EventHandler LayoutInvalidated;
+        public void InvalidateLayout() { if (IsActive) LayoutInvalidated?.Invoke(this, EventArgs.Empty); }
         public TaskWidgetContext(Settings settings, IAppGrabber catalog, TaskDisplayNames names, TaskCategoryNames categories,
             Window owner, string monitorId, IEnumerable running, IEnumerable popup, TaskGeometryOwners geometry,
             Func<Rect> bounds, Func<double> buttonWidth, Func<bool> reportsBounds, Action focus, Action resize,
@@ -54,7 +63,7 @@ namespace CairoDesktop.Taskbar
         public void Revoke()
         {
             if (!IsActive) return; IsActive = false;
-            popupState(false); Revoked?.Invoke(this, EventArgs.Empty); Revoked = null;
+            popupState(false); Revoked?.Invoke(this, EventArgs.Empty); Revoked = null; LayoutInvalidated = null;
         }
     }
 }

@@ -54,9 +54,15 @@ foreach ($case in $cases.Keys | Sort-Object) {
     }
     $output = Join-Path $directory 'result.json'
     $failure = $null
-    try { & $checker -Reports $reports -RepositoryRoot $directory -PolicyPath (Join-Path $directory 'policy.json') -OutputPath $output } catch { $failure=$_.Exception.Message }
+    $failureRecord = $null
+    try { & $checker -Reports $reports -RepositoryRoot $directory -PolicyPath (Join-Path $directory 'policy.json') -OutputPath $output } catch { $failure=$_.Exception.Message; $failureRecord=$_ }
     if ($case -eq 'malformed') {
-        if (!$failure -or $failure -notlike '*Cannot convert value*') { throw "Malformed XML did not fail correctly: $failure" }
+        $xmlFailure = $false
+        $exception = if ($failureRecord) { $failureRecord.Exception } else { $null }
+        for (; $exception; $exception=$exception.InnerException) {
+            if ($exception -is [System.Xml.XmlException]) { $xmlFailure=$true; break }
+        }
+        if (!$failure -or !$xmlFailure) { throw "Malformed XML did not fail with an XmlException: $failure" }
     } elseif ($cases[$case]) {
         if (!$failure -or $failure -notlike "*$($cases[$case])*") { throw "Fixture $case mismatch: $failure" }
     } elseif ($failure) { throw "Fixture $case failed: $failure" }

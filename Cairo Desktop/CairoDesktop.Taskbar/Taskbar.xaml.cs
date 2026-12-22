@@ -80,6 +80,12 @@ namespace CairoDesktop.Taskbar
             }
         }
         public override bool IsConfigurationPopupOpen => IsPopupOpen || base.IsConfigurationPopupOpen;
+        public override void SuspendConfigurationPresentation(bool suspended)
+        {
+            btnTaskList.IsChecked = false;
+            CairoTaskbarTaskList.IsOpen = false;
+            TaskWidgets.ConfigureLayout(null, suspended ? Array.Empty<string>() : TaskWidgetRuntime.Ids);
+        }
         #endregion
 
         public Taskbar(ICairoApplication cairoApplication, 

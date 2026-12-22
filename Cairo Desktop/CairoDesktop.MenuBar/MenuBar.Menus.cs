@@ -39,23 +39,23 @@ namespace CairoDesktop.MenuBar
         internal NavigationMenus(NavigationContext context, ICairoApplication application, Menu menu,
             MenuItem main, MenuItem programs, MenuItem places, ProgramsMenu control,
             IConfigurableActionService actions, IConfigurableActionTargets targets,
-            System.Collections.Specialized.INotifyCollectionChanged running)
+            System.Collections.Specialized.INotifyCollectionChanged running, CairoDesktop.Infrastructure.ObjectModel.HorizontalRegionHost surface = null)
         {
             this.context = context; _cairoApplication = application; ComposedMenu = menu;
             CairoMenu = main; ProgramsMenu = programs; PlacesMenu = places; programsMenuControl = control;
             Dispatcher = menu.Dispatcher;
             _menuActions = actions ?? new EmptyActions(); _menuTargets = targets ?? new EmptyTargets();
-            InitializeMenuComposition(running);
+            InitializeMenuComposition(running, surface);
         }
 
-        private void InitializeMenuComposition(System.Collections.Specialized.INotifyCollectionChanged running)
+        private void InitializeMenuComposition(System.Collections.Specialized.INotifyCollectionChanged running, CairoDesktop.Infrastructure.ObjectModel.HorizontalRegionHost surface)
         {
             _menuRenderer = new MenuRenderer(ComposedMenu, _commandService, _menuActions,
                 document => new MenuSources(_appGrabber, _menuActions, _menuTargets, document.Sources, Dispatcher, _commandService,
                     document.Menus.Any(menu => menu.Source == "running") ? running : null),
                 CreateLegacyRoot,
                 () => _cairoApplication.CairoMenu.Select(extension => (extension.Header, new RoutedEventHandler(extension.MenuItem_Click))).ToArray(),
-                ReleaseLegacyRoot, context.MonitorId);
+                ReleaseLegacyRoot, context.MonitorId, surface);
             try
             {
                 MenuGenerationChanged(null, EventArgs.Empty);

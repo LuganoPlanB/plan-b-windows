@@ -84,12 +84,15 @@ namespace CairoDesktop.Tests
             var catalog = Catalog(); var settings = new Settings(); var owner = new Window(); var geometry = new TaskGeometryOwners();
             var context = Context(settings, catalog, owner, running, popup, geometry, () => calls++);
             context.Revoked += (_, _) => revoked++;
+            int layouts = 0; context.LayoutInvalidated += (_, _) => layouts++;
+            context.InvalidateLayout(); Assert.Equal(1, layouts); Assert.True(context.IsActive);
             Assert.Same(settings, context.Settings); Assert.Same(catalog, context.Catalog); Assert.Same(owner, context.Owner);
             Assert.Same(running, context.Running); Assert.Same(popup, context.Popup); Assert.NotSame(context.Running, context.Popup);
             Assert.Same(geometry, context.Geometry); Assert.Null(context.Names); Assert.Null(context.Categories);
             Assert.Equal("primary", context.MonitorId); Assert.Equal(800, context.Bounds().Width); Assert.Equal(120, context.ButtonWidth()); Assert.True(context.ReportsBounds);
             context.Focus(); context.Resize(); context.AnchorPopup(); context.SetPopup(true); context.Invoke("ToggleDesktopOverlay"); Assert.Equal(5, calls);
             context.Revoke(); context.Revoke(); Assert.Equal(6, calls); Assert.Equal(1, revoked); Assert.False(context.ReportsBounds);
+            context.InvalidateLayout(); Assert.Equal(1, layouts);
             context.Focus(); context.Resize(); context.AnchorPopup(); context.SetPopup(true); context.Invoke("TaskView"); Assert.Equal(6, calls);
             return Task.CompletedTask;
         });
@@ -140,6 +143,26 @@ namespace CairoDesktop.Tests
             Assert.Same(view.Windows, ((Panel)view.Windows.Parent).Children.Cast<object>().Last());
             view.Dispose(); Assert.False(context.IsActive); Assert.Empty(runtime.Views(view.BarId)); Assert.Null(view.Windows.ItemsSource);
             Assert.Throws<ObjectDisposedException>(() => view.Mount(runtime, context));
+            return Task.CompletedTask;
+        });
+        [Fact]
+        public Task RetainedTaskViewsBindFromNullToLiveNames() => MenuSourcesTests.OnSta(() =>
+        {
+            var resources = new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") };
+            using var runtime = new TaskWidgetRuntime(); using var view = new TaskbarWidgets(resources);
+            var source = new ObservableCollection<object>(); var context = Context(new Settings(), Catalog(), new Window(), source, source, runtime.Geometry, () => { });
+            view.Mount(runtime, context); var roots = runtime.Views(view.BarId).ToArray();
+            Assert.Null(view.Windows.Names); Assert.Null(view.PopupList.Names);
+            using var names = new TaskDisplayNames(source, null, _ => IntPtr.Zero, new System.Threading.SynchronizationContext());
+            int changes = 0; context.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(TaskWidgetContext.Names)) changes++; };
+            context.SetNames(names); view.RefreshNames();
+            Assert.Same(names, context.Names); Assert.Same(names, view.Windows.Names); Assert.Same(names, view.PopupList.Names);
+            Assert.Equal(roots, runtime.Views(view.BarId)); Assert.Equal(1, changes);
+            context.SetNames(names); Assert.Equal(1, changes);
+            context.SetNames(null); view.RefreshNames();
+            Assert.Null(view.Windows.Names); Assert.Null(view.PopupList.Names);
+            Assert.Equal(roots, runtime.Views(view.BarId)); Assert.Equal(2, changes);
+            view.Dispose(); Assert.False(System.Windows.Data.BindingOperations.IsDataBound(view.Windows, TaskWindowList.NamesProperty));
             return Task.CompletedTask;
         });
         private static IAppGrabber Catalog() => DispatchProxy.Create<IAppGrabber, WidgetCatalog>();

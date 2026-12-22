@@ -7,6 +7,7 @@
                     <DockPanel x:Name="WidgetPanel">
                         <ToggleButton x:Name="btnDesktopOverlay" Click="btnDesktopOverlay_Click" DockPanel.Dock="Left"
                                       IsChecked="{Binding Path=IsOverlayOpen, Mode=OneWay}"
+                                      AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sTaskbar_DesktopOverlayToolTip)}"
                                       ToolTip="{Binding Path=(l10n:DisplayString.sTaskbar_DesktopOverlayToolTip)}"
                                       ToolTipService.Placement="Top">
                             <Image Source="{DynamicResource DesktopOverlayIcon}"
@@ -35,7 +36,7 @@
                                             <ControlTemplate TargetType="{x:Type ListViewItem}">
                                                 <self:QuickLaunchButton
                                                     MouseRightButtonUp="TaskButton_MouseRightButtonUp"
-                                                    Context="{Binding Context, RelativeSource={RelativeSource AncestorType={x:Type self:TaskbarWidgets}}}" />
+                                                    Context="{Binding Path=(self:TaskbarWidgets.PresentationContext), RelativeSource={RelativeSource Self}}" />
                                             </ControlTemplate>
                                         </Setter.Value>
                                     </Setter>
@@ -44,6 +45,7 @@
                         </ListView>
                         <Grid x:Name="TaskListWidget" DockPanel.Dock="Right">
                         <ToggleButton x:Name="btnTaskList" Click="btnTaskList_Click"
+                                      AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sTaskbar_TaskListToolTip)}"
                                       ToolTip="{Binding Path=(l10n:DisplayString.sTaskbar_TaskListToolTip)}"
                                       ToolTipService.Placement="Top">
                             <Image Source="{DynamicResource TaskListMenuIcon}"

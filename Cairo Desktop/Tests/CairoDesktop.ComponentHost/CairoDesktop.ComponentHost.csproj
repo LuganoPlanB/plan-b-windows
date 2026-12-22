@@ -24,10 +24,15 @@
     <Reference Include="$(CairoComponentBin)/ManagedShell.WindowsTasks.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.Interop.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.Hosting.Abstractions.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.Hosting.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.DependencyInjection.dll" Private="false" />
+    <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.DependencyInjection.Abstractions.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.ShellFolders.dll" Private="false" />
     <Reference Include="$(CairoComponentBin)/ManagedShell.Common.dll" Private="false" />
     <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
     <Compile Include="../Cairo Desktop.Tests/Fixtures/AppNamePrivacyFixtures.cs" Link="AppNamePrivacyFixtures.cs" />
   </ItemGroup>
   <Target Name="ValidateComponentReferences" BeforeTargets="ResolveReferences">

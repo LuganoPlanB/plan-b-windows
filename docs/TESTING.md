@@ -1,5 +1,12 @@
 # Test Plan-B Windows
 
+## Physical console verification
+
+For explicitly approved dedicated-machine testing, use the separate
+[physical desktop runner](physical-desktop-testing.md). Its console/review guard
+does not replace or relax the GitHub-hosted guards below. Keep physical evidence
+and restoration receipts separate from guest evidence.
+
 From PowerShell 7 on Windows, run `./build.ps1 -Target Verify`. It rebuilds
 the x64 application, runs both test suites on .NET 10, checks fresh TRX
 reports and enforces [coverage policy](../coverage-policy.json). Use
@@ -793,3 +800,11 @@ These numbers cover only the listed code. Raw reports name
 `CairoDesktop.Interop` but contain no classes for it. Tests load production Common rather than linked copies. HTML,
 raw Cobertura, merged Cobertura, JSON and TRX remain under each unique run.
 Failure runs retain generated reports and CI uploads them with `always()`.
+
+L15 side-launcher checks include `VerticalBarTests` (schema, real topology and
+physical/DIP geometry) and the isolated `HorizontalRegionHostFocusTests` in the
+FolderView project (retained orientation and overflow views). The separate
+physical harness runs `VerticalLauncher` at both named scales, producing
+`vertical-launcher-Low.png`, `vertical-launcher-High.png` and matching UIA.
+See [physical desktop testing](physical-desktop-testing.md) for console and
+review requirements; full Verify and coverage policy remain acceptance gates.

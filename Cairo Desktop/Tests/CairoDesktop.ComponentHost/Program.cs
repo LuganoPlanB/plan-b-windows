@@ -26,7 +26,8 @@ namespace CairoDesktop.Testing
                     options.Add(args[i++].Substring(2), args[i]);
                 }
                 if (!options.ContainsKey("load-mode")) options.Add("load-mode", "cold");
-                Guard(options);
+                if (options.ContainsKey("physical-review")) PhysicalDesktopAuthorization.Guard(options);
+                else Guard(options);
                 string binaries = Path.GetFullPath(options["binary-directory"]);
                 AssemblyLoadContext.Default.Resolving += (context, name) =>
                 {
@@ -37,6 +38,8 @@ namespace CairoDesktop.Testing
             }
             catch (Exception error)
             {
+                if (error is Physical.PhysicalGuardException)
+                { Console.Error.WriteLine("Physical host refused: " + error.Message); return 1; }
                 Console.Error.WriteLine("Component host refused or failed: " + error.GetType().FullName + " " + error.HResult);
                 return 1;
             }
@@ -48,7 +51,7 @@ namespace CairoDesktop.Testing
             if (!options.ContainsKey("reviewed") || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows() ||
                 Env("GITHUB_ACTIONS") != "true" || Env("RUNNER_ENVIRONMENT") != "github-hosted" || Env("RUNNER_OS") != "Windows" || Env("RUNNER_ARCH") != "X64" || Env("ImageOS") != "win22" || Env("GITHUB_EVENT_NAME") != "pull_request") throw new InvalidOperationException("Hosted Windows AMD64 guard");
             string repo = options["trusted-repository"], head = options["reviewed-head"];
-            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload" or "AliasRefresh" or "AliasEditor" or "MenuComposition" or "MenuExtrasHost" or "NavigationWidgets" or "TaskWidgets";
+            bool names = options["component"] is "TaskbarNames" or "ProgramsRecovery" or "LauncherNames" or "TraySettingsNames" or "TaskInteractions" or "SettingsLiveReload" or "AliasRefresh" or "AliasEditor" or "MenuComposition" or "MenuExtrasHost" or "NavigationWidgets" or "TaskWidgets" or "HorizontalBars";
             if ((options["component"] != "DesktopIcons" && options["component"] != "StacksScroller" && options["component"] != "SettingsUpdates" && !names) || (options["variant"] != "before" && options["variant"] != "after") || ((options["component"] == "SettingsUpdates" || names) && options["variant"] != "after")) throw new InvalidOperationException("Scenario selection");
             if (options["resolution"] != "1366x768" && options["resolution"] != "1920x1080") throw new InvalidOperationException("Resolution selection");
             if (options["load-mode"] != "cold" && options["load-mode"] != "stable") throw new InvalidOperationException("Load mode");
@@ -111,7 +114,9 @@ namespace CairoDesktop.Testing
         private static int Launch(Dictionary<string, string> options)
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
-            return options["component"] == "TaskWidgets" ? TaskWidgetsScenario.Run(options) :
+            return options["component"] == "VerticalLauncher" ? VerticalLauncherScenario.Run(options) :
+                options["component"] == "HorizontalBars" ? HorizontalBarsScenario.Run(options) :
+                options["component"] == "TaskWidgets" ? TaskWidgetsScenario.Run(options) :
                 options["component"] == "NavigationWidgets" ? NavigationWidgetsScenario.Run(options) :
                 options["component"] == "MenuExtrasHost" ? MenuExtrasHostScenario.Run(options) :
                 options["component"] == "MenuComposition" ? MenuCompositionScenario.Run(options) :

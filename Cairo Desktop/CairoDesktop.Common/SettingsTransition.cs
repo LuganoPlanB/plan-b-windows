@@ -40,6 +40,7 @@ namespace CairoDesktop.Common
             if (Deferred) return false;
             var attempted = new List<SettingsNotification>();
             ISettingsTransitionBoundary boundary = null;
+            ISettingsTransitionBoundary bars = null;
             IsApplying = true;
             bool staged = false;
             string property = null;
@@ -47,6 +48,10 @@ namespace CairoDesktop.Common
             {
                 Preflight();
                 boundary = Enter(FeatureSettings.Capture(settings), FeatureSettings.Capture(candidate));
+                bars = BarConfigurationState.Enter();
+                // Legacy listeners must keep owning their native changes when
+                // no configured layout consumer supplies a bar boundary.
+                BarConfigurationState.IsTransitioning = bars != null;
                 staged = true; // also restore if a setter fails halfway through staging
                 var captured = settings.CaptureConfigurationNotifications(stage);
                 var last = new Dictionary<(string, PropertyChangedEventHandler), int>();
@@ -64,13 +69,16 @@ namespace CairoDesktop.Common
                     notifications[i].Run(settings);
                     Checkpoint(i, true);
                 }
+                bars?.Commit();
                 boundary?.Commit();
+                bars?.Dispose(); bars = null;
                 boundary?.Dispose();
                 boundary = null;
                 return true;
             }
             catch (Exception error)
             {
+                BarConfigurationState.IsRestoring = true;
                 bool rollbackFailed = error is SettingsRollbackException;
                 if (staged)
                 {
@@ -82,6 +90,9 @@ namespace CairoDesktop.Common
                         catch { rollbackFailed = true; } // keep compensating independent listeners
                     }
                 }
+                try { bars?.Dispose(); }
+                catch { rollbackFailed = true; }
+                bars = null;
                 try { boundary?.Dispose(); }
                 catch { rollbackFailed = true; }
                 boundary = null;
@@ -92,6 +103,8 @@ namespace CairoDesktop.Common
             finally
             {
                 IsApplying = false;
+                BarConfigurationState.IsTransitioning = false;
+                BarConfigurationState.IsRestoring = false;
             }
         }
     }
