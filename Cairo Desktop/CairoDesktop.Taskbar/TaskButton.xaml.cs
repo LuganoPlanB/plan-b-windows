@@ -464,7 +464,7 @@ namespace CairoDesktop.Taskbar
         {
             var ticket = _pointerTicket; _pointerTicket = null;
             if (_pressCancelled) return;
-            DispatchInput(TaskGesture.Activate, ticket);
+            DispatchInput(TaskGesture.PointerActivate, ticket);
         }
 
         private void btn_MouseUp(object sender, MouseButtonEventArgs e)

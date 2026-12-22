@@ -10,14 +10,17 @@ using Tomlyn.Syntax;
 namespace CairoDesktop.Common
 {
     internal sealed record DesktopConfigurationCandidate(DesktopOverrides Overrides = null,
-        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null, BarLayoutDocument Bars = null)
+        FeatureSettings Snapshot = null, ConfigurationDiagnostic Diagnostic = null, AppNameAliases Aliases = null, MenuDocument Menus = null, BarLayoutDocument Bars = null,
+        BindingDocument Bindings = null)
     {
         internal bool Success => Diagnostic == null;
+        internal bool NeedsBindingConsumer => Bindings != null && !ReferenceEquals(Bindings, BindingDocument.Default) && !BindingConfigurationState.Ready;
         internal bool NeedsBarBinding => Bars?.Explicit == true && !BarConfigurationState.BindingReady;
         internal ConfigurationDiagnostic BindingDiagnostic
         {
             get
             {
+                if (BindingConfigurationState.Validate(Bindings, Snapshot) is { } bindingError) return bindingError;
                 if (Bars?.Explicit != true) return null;
                 if (BarConfigurationState.BindingReady) return BarConfigurationState.Validate(Bars, Snapshot);
                 return BarDiagnostic("bar-layout-consumer-unavailable");
@@ -72,7 +75,11 @@ namespace CairoDesktop.Common
                 if (!file.Value.Success) return new(Diagnostic: file.Value.Diagnostic);
             }
             foreach (var file in files.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml")) return Failed(file.Key, default, "$", "inactive-file");
+                if (!file.Value.Missing && file.Key is not ("desktop.toml" or "aliases.toml" or "menus.toml" or "keybindings.toml")) return Failed(file.Key, default, "$", "inactive-file");
+
+            files.TryGetValue("keybindings.toml", out var bindingFile);
+            var bindings = BindingConfigurationCompiler.Compile(bindingFile, out var bindingParseError);
+            if (bindingParseError != null) return new(Diagnostic: bindingParseError);
 
             files.TryGetValue("aliases.toml", out var aliasFile);
             var aliases = AliasConfigurationCompiler.Compile(aliasFile, out var aliasError);
@@ -151,7 +158,7 @@ namespace CairoDesktop.Common
             var bars = BarLayoutCompiler.Compile(desktop?.Document, snapshot, out var barError);
             if (barError != null) return new(Diagnostic: barError);
             bars = bars with { ContentIdentity = desktop?.ContentIdentity };
-            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars);
+            return new(overrides, snapshot, Aliases: aliases, Menus: menus, Bars: bars, Bindings: bindings);
         }
 
         private static DesktopConfigurationCandidate Failed(string file, SourceSpan span, string key, string code) =>

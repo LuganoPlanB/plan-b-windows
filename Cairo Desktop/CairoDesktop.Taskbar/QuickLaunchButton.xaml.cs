@@ -163,7 +163,7 @@ namespace CairoDesktop.Taskbar
         private void LaunchProgram(object sender, RoutedEventArgs e)
         {
             var ticket = _pressTicket; _pressTicket = null;
-            DispatchInput(TaskGesture.Activate, ticket);
+            DispatchInput(TaskGesture.PointerActivate, ticket);
         }
 
         private void programsMenu_Open(object sender, RoutedEventArgs e)

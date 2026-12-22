@@ -13,6 +13,10 @@ namespace CairoDesktop.Application.Interfaces
     {
         IReadOnlyList<WindowActionReference> CaptureWindowReferences();
     }
+    public interface IApplicationActionInventory
+    {
+        string ReferenceFor(object identity);
+    }
     public interface IConfigurableActionService
     {
         IReadOnlyCollection<ActionDescriptor> Descriptors { get; }

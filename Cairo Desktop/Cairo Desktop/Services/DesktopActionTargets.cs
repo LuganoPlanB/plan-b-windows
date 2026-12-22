@@ -54,7 +54,7 @@ namespace CairoDesktop.Services
 
     // This policy owns no process/window handles. The native source returns
     // current lifetimes; dispatch always resolves the reference a second time.
-    internal class DesktopActionTargets : IConfigurableActionTargets, IWindowActionInventory, IDisposable
+    internal class DesktopActionTargets : IConfigurableActionTargets, IWindowActionInventory, IApplicationActionInventory, IDisposable
     {
         private readonly Func<IEnumerable<ApplicationInfo>> catalog;
         private readonly Func<IEnumerable<WindowActionCandidate>> windows;
@@ -106,6 +106,16 @@ namespace CairoDesktop.Services
         public IReadOnlyCollection<string> CatalogReferences
         {
             get { try { return Array.AsReadOnly(CatalogSnapshot().Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray()); } catch (Exception) { return Array.Empty<string>(); } }
+        }
+        public string ReferenceFor(object identity)
+        {
+            try
+            {
+                if (disposed || identity is not ApplicationInfo item || !catalog().Take(1025).Any(value => ReferenceEquals(value, item))) return null;
+                var reference = "catalog." + Convert.ToHexString(SHA256.HashData(StrictUtf8.GetBytes(item.Path))).ToLowerInvariant();
+                return CatalogSnapshot().ContainsKey(reference) ? reference : null;
+            }
+            catch { return null; }
         }
 
         public bool CanLaunch(string reference)

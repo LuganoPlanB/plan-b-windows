@@ -58,6 +58,11 @@ $reviewFile=Join-Path $ResultsDirectory 'synthetic-review.json'
 [IO.File]::WriteAllText($reviewFile,($data|ConvertTo-Json -Depth 10))
 $digest=(Get-FileHash -LiteralPath $reviewFile).Hash
 $review=[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,$digest)
+Check 'reviewed binding scenario uses the same physical guard' {
+    $priorScenario=$review.Scenario
+    try { $review.Scenario='KeybindingFeedback';[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
+    finally { $review.Scenario=$priorScenario }
+}
 Check 'reviewed clean source and complete binaries' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)}
 Check 'missing digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,'')} 'review-digest-required'
 Check 'changed digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,('0'*64))} 'review-digest-mismatch'

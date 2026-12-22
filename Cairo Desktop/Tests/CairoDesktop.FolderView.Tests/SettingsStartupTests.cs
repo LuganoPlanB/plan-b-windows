@@ -136,7 +136,7 @@ namespace CairoDesktop.Tests
         [Theory]
         [InlineData("aliases.toml", "schema=1\n[aliases.exe]\n'Code.exe'='' ")]
         [InlineData("menus.toml", "schema=1")]
-        [InlineData("keybindings.toml", "schema=1")]
+        [InlineData("keybindings.toml", "schema=1\n[keybindings]\n'Ctrl+A'=42")]
         [InlineData("rules.toml", "schema=1")]
         [InlineData("rules.toml", "schema=1\nrules=[")]
         public void EveryPresentFileValidatesBeforeAnyStartupOverride(string name, string text)

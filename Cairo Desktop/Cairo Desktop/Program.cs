@@ -156,9 +156,8 @@ namespace CairoDesktop
 
                     services.AddSingleton<ISettingsUIService, SettingsUIService>();
 
-                    services.AddHostedService<MenuBarHotKeyService>();
-                    services.AddHostedService<MenuExtraHotKeyService>();
-                    services.AddHostedService<ShellHotKeyService>();
+                    services.AddSingleton<CairoDesktop.Infrastructure.Services.DesktopBindingService>();
+                    services.AddHostedService(s => s.GetRequiredService<CairoDesktop.Infrastructure.Services.DesktopBindingService>());
 
                     services.AddSingleton<IThemeService, CairoApplicationThemeService>();
 

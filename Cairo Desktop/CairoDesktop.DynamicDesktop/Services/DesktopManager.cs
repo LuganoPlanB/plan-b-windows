@@ -41,6 +41,7 @@ namespace CairoDesktop.DynamicDesktop.Services
         private readonly ILogger<DesktopManager> _logger;
         private readonly ICommandService _commandService;
         private readonly Settings _settings;
+        private readonly bool sessionOwnsBindings;
 
         public DesktopIcons DesktopIconsControl { get; private set; }
 
@@ -73,8 +74,9 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         public ShellFolder DesktopLocation => DesktopIconsControl?.Location;
 
-        public DesktopManager(ILogger<DesktopManager> logger, ICairoApplication cairoApplication, ShellManagerService shellManagerService, ICommandService commandService, IWindowManager windowManager, Settings settings)
+        public DesktopManager(ILogger<DesktopManager> logger, ICairoApplication cairoApplication, ShellManagerService shellManagerService, ICommandService commandService, IWindowManager windowManager, Settings settings, DesktopBindingService bindings = null)
         {
+            sessionOwnsBindings = bindings != null;
             // DesktopManager is always created on startup, regardless of desktop preferences
             // this allows for dynamic creation and destruction of the desktop per user preference
             _cairoApplication = cairoApplication;
@@ -216,6 +218,7 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         private void RegisterHotKey()
         {
+            if (sessionOwnsBindings || BindingConfigurationState.Ready) return; // the session owner handles all production hotkeys
             if (IsEnabled && _settings.EnableDesktopOverlayHotKey)
             {
                 _overlayHotKey = HotKeyManager.Replace(_overlayHotKey, _settings.DesktopOverlayHotKey, OnShowDesktop, true);

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Windows.Input;
+using System.Runtime.InteropServices;
 using ManagedShell.Common;
-using static ManagedShell.Interop.NativeMethods;
 
 namespace CairoDesktop.Common
 {
@@ -14,7 +14,26 @@ namespace CairoDesktop.Common
 
         public Action<HotKey> Action { get; set; }
 
-        public int Id { get; set; }
+        private int id;
+        private readonly object identityGate = new();
+        public int Id
+        {
+            get { lock (identityGate) return id; }
+            set
+            {
+                lock (identityGate)
+                {
+                    if (_registered && value != id) throw new InvalidOperationException("An active hotkey ID cannot change.");
+                    id = value;
+                }
+            }
+        }
+        internal int LastNativeError { get; private set; }
+        internal int LastAttemptId { get; private set; }
+        [DllImport("user32.dll", SetLastError = true, EntryPoint = "RegisterHotKey")]
+        private static extern bool NativeRegister(IntPtr window, int id, uint modifiers, uint key);
+        [DllImport("user32.dll", SetLastError = true, EntryPoint = "UnregisterHotKey")]
+        private static extern bool NativeUnregister(IntPtr window, int id);
 
         private bool _registered;
         public bool IsRegistered => _registered;
@@ -35,27 +54,36 @@ namespace CairoDesktop.Common
         {
             if (_registered) return true;
 
-            int virtualKeyCode = KeyInterop.VirtualKeyFromKey(Key);
-            Id = virtualKeyCode + ((int)KeyModifiers * 0x10000);
-            if (HotKeyManager.HotKeys.ContainsKey(Id)) return false;
-
-            _registered = RegisterHotKey(IntPtr.Zero, Id, (uint)KeyModifiers, (uint)virtualKeyCode);
-            if (_registered)
+            lock (HotKeyManager.HotKeys)
+            lock (identityGate)
             {
-                HotKeyManager.HotKeys.Add(Id, this);
+                if (_registered) return true;
+                LastNativeError = 0; LastAttemptId = 0;
+                int virtualKeyCode = KeyInterop.VirtualKeyFromKey(Key);
+                _registered = HotKeyManager.Ids.TryAcquire(this, virtualKeyCode, (uint)KeyModifiers, id =>
+                {
+                    LastAttemptId = id;
+                    bool result = NativeRegister(IntPtr.Zero, id, (uint)KeyModifiers, (uint)virtualKeyCode);
+                    if (!result) LastNativeError = Marshal.GetLastWin32Error();
+                    return result;
+                }, out int assigned);
+                if (_registered) { id = assigned; HotKeyManager.HotKeys.Add(Id, this); }
+                return _registered;
             }
-
-            return _registered;
         }
 
         public void Unregister()
         {
-            if (_registered)
+            if (!_registered) return;
+            lock (HotKeyManager.HotKeys)
+            lock (identityGate)
             {
-                if (HotKeyManager.HotKeys.TryGetValue(Id, out HotKey hotKey) && ReferenceEquals(hotKey, this))
+                if (_registered)
                 {
-                    if (!UnregisterHotKey(IntPtr.Zero, Id)) throw new InvalidOperationException("Hotkey removal failed.");
-                    HotKeyManager.HotKeys.Remove(hotKey.Id);
+                    if (!HotKeyManager.HotKeys.TryGetValue(Id, out HotKey hotKey) || !ReferenceEquals(hotKey, this) ||
+                        !HotKeyManager.Ids.Release(this, Id, id => NativeUnregister(IntPtr.Zero, id)))
+                        throw new InvalidOperationException("Hotkey removal failed.");
+                    HotKeyManager.HotKeys.Remove(Id);
                     _registered = false;
                 }
             }

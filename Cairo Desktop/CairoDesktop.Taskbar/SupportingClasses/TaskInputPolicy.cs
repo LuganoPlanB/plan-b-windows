@@ -4,7 +4,7 @@ using System;
 namespace CairoDesktop.Taskbar.SupportingClasses
 {
     public enum TaskInputSurface { Task, Thumbnail, Shortcut }
-    public enum TaskGesture { Activate, KeyboardActivate, MiddleRelease, HoverElapsed, DragHoverElapsed, NewInstance, Close, Pin, Cancel }
+    public enum TaskGesture { Activate, KeyboardActivate, MiddleRelease, HoverElapsed, DragHoverElapsed, NewInstance, Close, Pin, Cancel, PointerActivate }
     [Flags]
     public enum TaskInputModifiers { None = 0, Shift = 1, Control = 2, Alt = 4, Windows = 8 }
     public enum TaskInputAction { None, ActivateWindow, MinimizeWindow, LaunchInstance, LaunchShortcut, CloseWindow, CloseGroup, PinWindow }
@@ -75,6 +75,7 @@ namespace CairoDesktop.Taskbar.SupportingClasses
                     if (thumbnail && input.HasWindow) return new TaskInputIntent(TaskInputAction.CloseWindow, TaskPopupAction.CloseIfSingle);
                     return default;
                 case TaskGesture.Activate:
+                case TaskGesture.PointerActivate:
                 case TaskGesture.KeyboardActivate:
                     if (input.Surface == TaskInputSurface.Shortcut)
                         return input.HasShortcut && (!input.ReleaseAfterDrag || input.Gesture == TaskGesture.KeyboardActivate)

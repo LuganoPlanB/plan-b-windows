@@ -177,7 +177,7 @@ namespace CairoDesktop.Taskbar
             _pressedButton = null;
             if (e.ChangedButton == MouseButton.Left)
             {
-                var ticket = _pointerTicket; _pointerTicket = null; DispatchInput(TaskGesture.Activate, ticket);
+                var ticket = _pointerTicket; _pointerTicket = null; DispatchInput(TaskGesture.PointerActivate, ticket);
             }
             else if (e.ChangedButton == MouseButton.Middle)
             {

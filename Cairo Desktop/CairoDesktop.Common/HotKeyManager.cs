@@ -10,6 +10,7 @@ namespace CairoDesktop.Common
     public static class HotKeyManager
     {
         internal readonly static Dictionary<int, HotKey> HotKeys = new Dictionary<int, HotKey>();
+        internal static readonly HotKeyIdPool Ids = new();
 
         static HotKeyManager()
         {
@@ -22,7 +23,9 @@ namespace CairoDesktop.Common
             {
                 if (msg.message == (int)WM.HOTKEY)
                 {
-                    if (HotKeys.TryGetValue((int)msg.wParam, out HotKey hotKey))
+                    HotKey hotKey;
+                    lock (HotKeys) HotKeys.TryGetValue((int)msg.wParam, out hotKey);
+                    if (hotKey?.IsRegistered == true && HotKeyIdPool.MatchesMessage(KeyInterop.VirtualKeyFromKey(hotKey.Key), (uint)hotKey.KeyModifiers, msg.lParam.ToInt64()))
                     {
                         if (hotKey.Action != null)
                         {

@@ -114,7 +114,8 @@ namespace CairoDesktop.Testing
         private static int Launch(Dictionary<string, string> options)
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
-            return options["component"] == "VerticalLauncher" ? VerticalLauncherScenario.Run(options) :
+            return options["component"] == "KeybindingFeedback" ? KeybindingFeedbackScenario.Run(options) :
+                options["component"] == "VerticalLauncher" ? VerticalLauncherScenario.Run(options) :
                 options["component"] == "HorizontalBars" ? HorizontalBarsScenario.Run(options) :
                 options["component"] == "TaskWidgets" ? TaskWidgetsScenario.Run(options) :
                 options["component"] == "NavigationWidgets" ? NavigationWidgetsScenario.Run(options) :

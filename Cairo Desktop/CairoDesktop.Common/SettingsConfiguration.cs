@@ -118,7 +118,14 @@ namespace CairoDesktop.Common
             {
                 error = candidate.BindingDiagnostic ?? MenuConfigurationState.Validate(candidate.Menus);
                 if (error == null && !ApplyCandidate(candidate).Applied)
-                    error = candidate.Bars?.Explicit == true ? candidate.BarDiagnostic("configuration-apply-failed") : new("menus.toml", 1, 1, "$", "configuration-apply-failed");
+                {
+                    string code = Transition?.LastFailure?.Code ?? "configuration-apply-failed";
+                    var bindingFailure = BindingConfigurationState.ApplicationFailure;
+                    error = bindingFailure != null ? bindingFailure with { Code = code == "configuration-rollback-failed" ? code : bindingFailure.Code } :
+                        Transition?.LastFailure?.Property == "$bars" && candidate.Bars?.Explicit == true ? candidate.BarDiagnostic(code) :
+                        Transition?.LastFailure?.Property == "$menus" && candidate.Menus != null && !ReferenceEquals(candidate.Menus, MenuDocument.Default) ? new("menus.toml", 1, 1, "$", code) :
+                        LocateApplyFailure(candidate.Overrides, Transition?.LastFailure ?? new(null, code));
+                }
                 StartupDiagnostic?.Invoke(error);
             }
             finally { CompletingStartup = false; }
@@ -129,19 +136,21 @@ namespace CairoDesktop.Common
         {
             if (!candidate.Success || candidate.BindingDiagnostic != null || MenuConfigurationState.Validate(candidate.Menus ?? MenuDocument.Default) != null)
                 return new(SettingsChangeStatus.Invalid);
+            BindingConfigurationState.BeginApply();
             var priorAliases = ApplicationAliases.Current;
             var priorMenus = MenuConfigurationState.Current;
             var priorBars = BarConfigurationState.Current;
+            var priorBindings = BindingConfigurationState.Current;
             bool aliasesChanged = false;
             var originalTransition = Transition;
             Transition ??= new SettingsTransition();
             try
             {
                 return Apply(candidate.Overrides,
-                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); BarConfigurationState.Stage(candidate.Bars); },
-                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); BarConfigurationState.Stage(priorBars); },
+                    () => { aliasesChanged = ApplicationAliases.Stage(candidate.Aliases); MenuConfigurationState.Stage(candidate.Menus); BarConfigurationState.Stage(candidate.Bars); BindingConfigurationState.Stage(candidate.Bindings); },
+                    () => { ApplicationAliases.Stage(priorAliases); MenuConfigurationState.Stage(priorMenus); BarConfigurationState.Stage(priorBars); BindingConfigurationState.Stage(priorBindings); },
                     new[] { new SettingsNotification("$aliases", (_, _) => { if (aliasesChanged) ApplicationAliases.Notify(); }) }
-                        .Concat(MenuConfigurationState.Notifications()).Concat(BarConfigurationState.Notifications()));
+                        .Concat(MenuConfigurationState.Notifications()).Concat(BarConfigurationState.Notifications()).Concat(BindingConfigurationState.Notifications()));
             }
             finally { Transition = originalTransition; }
         }

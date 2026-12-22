@@ -117,7 +117,7 @@ namespace CairoDesktop.Testing
             DesktopConfigurationService coordinator = null;
             MenuBarWindowService menuService = null;
             TaskbarWindowService taskService = null;
-            MenuBarHotKeyService menuKeys = null;
+            DesktopBindingService menuKeys = null;
             AppGrabberService catalog = null;
             Window settingsWindow = null;
             bool ownsProfile = false;
@@ -169,13 +169,14 @@ namespace CairoDesktop.Testing
                     if (beforeHotkeyFault && e.PropertyName == nameof(Settings.CairoMenuHotKey) && settings.CairoMenuHotKey[2] == "K")
                         throw new InvalidOperationException("synthetic before-hotkey fault");
                 };
-                menuKeys = new MenuBarHotKeyService(facade, new ScenarioCommands(), settings);
+                menuKeys = new DesktopBindingService(settings, new ScenarioCommands(), new EmptyBindingActions(), new EmptyBindingTargets());
+                menuKeys.Activate();
                 settings.PropertyChanged += (_, e) =>
                 {
                     if (afterHotkeyFault && e.PropertyName == nameof(Settings.CairoMenuHotKey) && settings.CairoMenuHotKey[2] == "K")
                         throw new InvalidOperationException("synthetic after-hotkey fault");
                 };
-                HotKey CurrentMenuKey() => (HotKey)typeof(MenuBarHotKeyService).GetField("cairoMenuHotKey", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menuKeys);
+                HotKey CurrentMenuKey() => BindingChord.TryParse(string.Join('+', settings.CairoMenuHotKey), out var chord) ? menuKeys.NativeKey(chord) : null;
                 ui.Show(); settingsWindow = app.Windows.Cast<Window>().Single(w => w is CairoDesktop.SettingsUI);
                 settingsWindow.Left = 80; settingsWindow.Top = 60;
                 var reload = (Button)settingsWindow.FindName("btnReloadConfiguration");
@@ -661,6 +662,19 @@ namespace CairoDesktop.Testing
             public void Start() { }
             public void Dispose() { }
             public bool InvokeCommand(string name, params (string name, object value)[] args) => false;
+        }
+        private sealed class EmptyBindingActions : IConfigurableActionService
+        {
+            public IReadOnlyCollection<ActionDescriptor> Descriptors => Array.Empty<ActionDescriptor>();
+            public bool Validate(ActionRequest request) => false;
+            public bool Invoke(ActionRequest request) => false;
+        }
+        private sealed class EmptyBindingTargets : IConfigurableActionTargets
+        {
+            public IReadOnlyCollection<string> CatalogReferences => Array.Empty<string>();
+            public IReadOnlyCollection<string> WindowReferences => Array.Empty<string>();
+            public bool CanLaunch(string value) => false; public bool Launch(string value, Func<bool> admission) => false;
+            public bool CanActivate(string value) => false; public bool Activate(string value, Func<bool> admission) => false;
         }
     }
 }

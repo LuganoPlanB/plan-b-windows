@@ -32,10 +32,12 @@ namespace CairoDesktop.Common
         internal Action<int, bool> Checkpoint { get; init; } = (_, _) => { };
         internal bool Deferred { get; private set; }
         internal bool IsApplying { get; private set; }
+        internal SettingsTransitionFailure LastFailure { get; private set; }
 
         internal bool Execute(Settings settings, Settings candidate, Action stage, Action restore, IEnumerable<SettingsNotification> final = null)
         {
             if (IsApplying) return false;
+            LastFailure = null;
             Deferred = !Ready();
             if (Deferred) return false;
             var attempted = new List<SettingsNotification>();
@@ -96,7 +98,8 @@ namespace CairoDesktop.Common
                 try { boundary?.Dispose(); }
                 catch { rollbackFailed = true; }
                 boundary = null;
-                try { Report(new(property, rollbackFailed ? "configuration-rollback-failed" : "configuration-apply-failed")); }
+                LastFailure = new(property, rollbackFailed ? "configuration-rollback-failed" : "configuration-apply-failed");
+                try { Report(LastFailure); }
                 catch { /* Reporting cannot interrupt compensation. */ }
                 return false;
             }

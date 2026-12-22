@@ -7,6 +7,19 @@ namespace CairoDesktop.Tests
 {
     public sealed class DesktopConfigurationStatusTests
     {
+        [Theory]
+        [InlineData("hotkey-registration-failed", "Shortcut unavailable.")]
+        [InlineData("configuration-rollback-failed", "Previous shortcuts could not be restored.")]
+        [InlineData("invalid-action", "Correct file.")]
+        public void NativeAndRollbackFeedbackRemainDistinctFromInvalidInput(string code, string expected)
+        {
+            var status = new DesktopConfigurationStatus();
+            status.ReportFile(new("keybindings.toml", 3, 1, "keybindings.Ctrl+Alt+F8", code));
+            string text = status.Format("Correct file.", "Apply failed.", "Preference rejected.", "Pending.",
+                "Shortcut unavailable.", "Previous shortcuts could not be restored.");
+            Assert.StartsWith(expected, text); Assert.Contains("keybindings.toml:3:1 [keybindings.Ctrl+Alt+F8]", text);
+            if (code != "invalid-action") Assert.DoesNotContain("Correct file.", text);
+        }
         private const string RejectedPreference = "Preference rejected. Try another selection.";
         private const string ApplyFailed = "Configuration failed. Resolve conflict and reload.";
         private const string Pending = "Pending menu closure.";
