@@ -191,6 +191,7 @@ namespace CairoDesktop
                 message => Trace.TraceWarning(message), _terminateForShutdown);
             _shutdown.Stop(
                 ("exit callbacks", () => base.OnExit(e)),
+                ("reload endpoint stop", () => Host?.Services.GetService<DesktopReloadEndpoint>()?.Dispose()),
                 ("configuration stop", () => Host?.Services.GetService<DesktopConfigurationService>()?.Dispose()),
                 ("settings flush", _flushForShutdown),
                 ("Explorer restoration", _restoreForShutdown ?? (() => {

@@ -5,6 +5,10 @@
   ],
   "minimumLinePercent": 80,
   "newLogic": [
+    "Cairo Desktop/CairoDesktop.Common/DesktopReloadResult.cs",
+    "Cairo Desktop/CairoDesktop.Common/DesktopReloadChannel.cs",
+    "Cairo Desktop/CairoDesktop.Infrastructure/Services/DesktopReloadEndpoint.cs",
+    "Cairo Desktop/Cairo Desktop/Services/DesktopOfflineCli.cs",
     "Cairo Desktop/CairoDesktop.Common/StableTaskIdentity.cs",
     "Cairo Desktop/CairoDesktop.Common/ApplicationRules.cs",
     "Cairo Desktop/CairoDesktop.Common/RuleConfigurationState.cs",

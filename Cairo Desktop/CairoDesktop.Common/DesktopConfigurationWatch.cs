@@ -35,6 +35,7 @@ namespace CairoDesktop.Common
         }
 
         internal Task ReloadAsync() => reload.ReloadAsync();
+        internal Task<DesktopReloadResult> RequestAsync(CancellationToken token) => reload.RequestAsync(token);
         internal Task OverflowAsync() => reload.ReloadAsync();
 
         internal static bool IsKnownChange(string name) => name != null &&

@@ -19,6 +19,7 @@ $summary = [ordered]@{
     succeeded = $false; sdk = $null; commands = @(); tests = @(); coverage = @(); publishDirectory = $null
 }
 $app = 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj'
+$cli = 'Cairo Desktop/PlanB.Cli/PlanB.Cli.csproj'
 $matrix = @(
     @{ profile = 'x64'; platform = 'x64'; framework = 'net10.0-windows'; directory = 'publish-x64' }
 )
@@ -54,6 +55,8 @@ function Invoke-DotNet([string[]]$Arguments) {
 function Restore-App($row) {
     Invoke-DotNet @('restore', $app, '--locked-mode', "-p:Platform=$($row.platform)",
         "-p:PublishProfile=$($row.profile)", '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
+    Invoke-DotNet @('restore', $cli, '--locked-mode', '-p:SelfContained=true', '-p:PublishReadyToRun=true',
+        '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
 }
 
 function Build-App($row) {
@@ -61,6 +64,9 @@ function Build-App($row) {
     Invoke-DotNet @('build', $app, '-c', 'Release', '-f', $row.framework, '--no-restore',
         '-t:Rebuild', '-p:RestoreLockedMode=true', '-p:EnableNETAnalyzers=true', '-p:RunAnalyzers=true', '-p:RunAnalyzersDuringBuild=true',
         "-p:Platform=$($row.platform)", '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
+    Invoke-DotNet @('build', $cli, '-c', 'Release', '-f', $row.framework, '--no-restore',
+        '-p:RestoreLockedMode=true', '-p:EnableNETAnalyzers=true', '-p:RunAnalyzers=true',
+        '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
 }
 
 function Get-CoverageReports([string]$Directory) {
@@ -159,6 +165,35 @@ function Publish-App($row) {
         '-p:RestoreLockedMode=true', '-p:EnableNETAnalyzers=true', '-p:RunAnalyzers=true', '-p:RunAnalyzersDuringBuild=true',
         "-p:PublishProfile=$($row.profile)", "-p:Platform=$($row.platform)",
         "-p:PublishDir=$staging/", '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
+    # Publish independently. The GUI already owns the shared dependency set;
+    # copy only the companion entry files, never a second set of GUI files.
+    $cliStaging = Join-Path $run "cli-publish/$($row.profile)"
+    Invoke-DotNet @('publish', $cli, '-c', 'Release', '-f', $row.framework, '--no-restore',
+        '--self-contained', 'true', '-p:PublishReadyToRun=true', "-p:PublishDir=$cliStaging/",
+        '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
+    $guiDeps = Get-Content -LiteralPath (Join-Path $staging 'CairoDesktop.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    $cliDeps = Get-Content -LiteralPath (Join-Path $cliStaging 'PlanB.Cli.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($key in $cliDeps.libraries.Keys | Where-Object { $_ -notlike 'PlanB.Cli/*' }) {
+        if ($cliDeps.libraries[$key].type -in @('project', 'reference')) {
+            # Restore project labels and stamped assembly versions differ for
+            # executable references. Verify the actual shared runtime images.
+            $assets = $cliDeps.targets[$cliDeps.runtimeTarget.name][$key].runtime
+            foreach ($asset in $assets.Keys) {
+                $relative = $asset.Replace('/', [IO.Path]::DirectorySeparatorChar)
+                $guiImage = Join-Path $staging $relative
+                $cliImage = Join-Path $cliStaging $relative
+                if ([Reflection.AssemblyName]::GetAssemblyName($guiImage).FullName -cne [Reflection.AssemblyName]::GetAssemblyName($cliImage).FullName -or
+                    [Diagnostics.FileVersionInfo]::GetVersionInfo($guiImage).FileVersion -cne [Diagnostics.FileVersionInfo]::GetVersionInfo($cliImage).FileVersion) { throw 'CLI and GUI project images differ.' }
+            }
+            continue
+        }
+        if (!$guiDeps.libraries.ContainsKey($key) -or $guiDeps.libraries[$key].type -ne $cliDeps.libraries[$key].type -or
+            $guiDeps.libraries[$key].sha512 -ne $cliDeps.libraries[$key].sha512) { throw 'CLI and GUI dependency sets differ.' }
+    }
+    foreach ($leaf in @('PlanB.Cli.exe', 'PlanB.Cli.dll', 'PlanB.Cli.pdb', 'PlanB.Cli.deps.json', 'PlanB.Cli.runtimeconfig.json')) {
+        Copy-Item -LiteralPath (Join-Path $cliStaging $leaf) -Destination (Join-Path $staging $leaf)
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $staging 'PlanB.Cli.exe') -PathType Leaf)) { throw 'Publish produced no PlanB.Cli.exe.' }
     if (!(Test-Path -LiteralPath (Join-Path $staging 'CairoDesktop.exe') -PathType Leaf)) { throw 'Publish produced no CairoDesktop.exe.' }
     $destination = Join-Path $root "Cairo Desktop/Cairo Desktop/bin/Release/$($row.framework)/$($row.directory)"
     # Only an allowlisted profile directory below this checkout may be removed.

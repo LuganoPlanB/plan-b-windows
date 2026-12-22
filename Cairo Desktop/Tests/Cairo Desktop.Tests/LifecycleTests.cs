@@ -35,16 +35,53 @@ namespace CairoDesktop.Tests
             public readonly List<string> Calls = new List<string>();
             public int Owner;
             public int DisposeThread;
+            public DesktopReloadEndpoint ReloadEndpoint;
+            public string ReloadPipe;
+            public Task<DesktopReloadResult> ReloadClient;
+            public Task<DesktopReloadResult> QueuedReload;
+            public int ReloadApplications;
+            private DispatcherProcessingDisabled? transportStopBlock;
             public IServiceProvider Services => this;
-            public object GetService(Type type) => type == typeof(IExtensionService) ? this : null;
+            public object GetService(Type type)
+            {
+                if (type == typeof(DesktopReloadEndpoint))
+                {
+                    Calls.Add("reload endpoint stop");
+                    transportStopBlock = Dispatcher.CurrentDispatcher.DisableProcessing();
+                    return ReloadEndpoint;
+                }
+                if (type == typeof(DesktopConfigurationService))
+                {
+                    Calls.Add("configuration stop");
+                    // Closing the endpoint must not pump or await the queued UI
+                    // publication. All pipe operations must settle first.
+                    try
+                    {
+                        Assert.False(QueuedReload.IsCompleted);
+                        Assert.True(ReloadClient.Wait(TimeSpan.FromSeconds(2)));
+                        Assert.NotEqual(DesktopReloadStatus.Applied, ReloadClient.Result.Status);
+                        Assert.False(QueuedReload.IsCompleted);
+                        var replacement = new DesktopReloadServer(_ => Task.FromResult(new DesktopReloadResult(DesktopReloadStatus.Failed)), ReloadPipe);
+                        replacement.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                        Calls.Add("reload transport settled");
+                    }
+                    finally { transportStopBlock?.Dispose(); transportStopBlock = null; }
+                    return null;
+                }
+                return type == typeof(IExtensionService) ? this : null;
+            }
             public Task StartAsync(CancellationToken token = default) => Task.CompletedTask;
             public async Task StopAsync(CancellationToken token = default)
             {
                 Calls.Add("host stop");
+                if (ReloadEndpoint != null) await ReloadEndpoint.StopAsync(token);
                 await Dispatcher.Yield();
+                if (QueuedReload != null)
+                    try { await QueuedReload; }
+                    catch (OperationCanceledException) { }
                 Calls.Add("host settled");
             }
-            public void Dispose() { DisposeThread = Environment.CurrentManagedThreadId; Calls.Add("dispose"); }
+            public void Dispose() { ReloadEndpoint?.Dispose(); DisposeThread = Environment.CurrentManagedThreadId; Calls.Add("dispose"); }
             public void Start() { }
             public void Stop() => Calls.Add("extensions");
         }
@@ -113,6 +150,8 @@ namespace CairoDesktop.Tests
             string message = (string)result.Element(ns + "Output")?.Element(ns + "ErrorInfo")?.Element(ns + "Message");
             if (message?.StartsWith("Assert.Null() Failure", StringComparison.Ordinal) == true && message.Contains(nameof(ApplicationProbe), StringComparison.Ordinal))
                 output.WriteLine("isolated-lifecycle-application-current-not-cleared");
+            if (message?.Contains("isolated-lifecycle-reload-endpoint-stage-missing", StringComparison.Ordinal) == true)
+                output.WriteLine("isolated-lifecycle-reload-endpoint-shutdown-order");
             Assert.Equal(0, child.ExitCode); Assert.Equal("0", (string)counters.Attribute("failed"));
             Assert.Equal("1", (string)counters.Attribute("passed")); Assert.Equal("Passed", (string)result.Attribute("outcome"));
             Assert.Equal("Completed", (string)document.Root.Element(ns + "ResultSummary").Attribute("outcome"));
@@ -179,6 +218,22 @@ namespace CairoDesktop.Tests
                         Assert.Contains("theme load failed", File.ReadAllText(Path.Combine(themeDirectory, "lifecycle.jsonl")));
                     }
                     finally { app.Resources.MergedDictionaries.Clear(); LifecycleRecovery.Current = null; Directory.Delete(themeDirectory, true); }
+                    var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    host.ReloadPipe = "PlanB.lifecycle.reload." + Guid.NewGuid().ToString("N");
+                    host.ReloadEndpoint = new DesktopReloadEndpoint(token =>
+                    {
+                        host.QueuedReload = app.Dispatcher.InvokeAsync(() =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            host.ReloadApplications++;
+                            return new DesktopReloadResult(DesktopReloadStatus.Applied, new string('A', 64));
+                        }, DispatcherPriority.Background).Task;
+                        queued.SetResult();
+                        return host.QueuedReload;
+                    }, host.ReloadPipe);
+                    host.ReloadEndpoint.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    host.ReloadClient = DesktopReloadClient.RequestAsync(host.ReloadPipe, DesktopReloadClient.Session, CancellationToken.None);
+                    using (app.Dispatcher.DisableProcessing()) Assert.True(queued.Task.Wait(TimeSpan.FromSeconds(5)));
                     app.Exit += (_, _) => host.Calls.Add("exit callbacks");
                     bool lateCallback = false;
                     app.Dispatch(() => lateCallback = true);
@@ -186,7 +241,10 @@ namespace CairoDesktop.Tests
                         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new object[] { 0 }, null);
                     app.ExitNow(exit);
                     app.ExitNow(exit);
-                    Assert.Equal(new[] { "exit callbacks", "flush", "restore", "extensions", "host stop", "host settled", "dispose" }, host.Calls);
+                    Assert.True(host.Calls.Contains("reload endpoint stop"), "isolated-lifecycle-reload-endpoint-stage-missing");
+                    Assert.True(host.Calls.Contains("reload transport settled"), "isolated-lifecycle-reload-transport-not-settled");
+                    Assert.Equal(new[] { "exit callbacks", "reload endpoint stop", "configuration stop", "reload transport settled", "flush", "restore", "extensions", "host stop", "host settled", "dispose" }, host.Calls);
+                    Assert.Equal(0, host.ReloadApplications);
                     Assert.False(lateCallback);
                     Assert.Equal(host.Owner, host.DisposeThread);
                     Assert.Equal(1, armed);

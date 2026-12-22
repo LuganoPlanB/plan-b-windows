@@ -33,6 +33,10 @@ registering a replacement shell. Choose **Exit Plan-B Windows** in the menu
 to quit. Keep the whole publish folder together. If you lose the taskbar,
 [restore Explorer](RECOVERY.md).
 
+The folder also includes the [Plan-B configuration CLI](desktop-cli.md),
+`PlanB.Cli.exe`, for offline validation, selected portable export and explicit
+alias suggestions. It writes console output without starting a desktop.
+
 ## Publish profiles
 
 | Profile | Runtime | Architecture / RID | Publish directory under `bin/Release` |

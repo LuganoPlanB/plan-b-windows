@@ -74,6 +74,16 @@ namespace CairoDesktop.Infrastructure.Services
         }
 
         public Task ReloadAsync() => disposed || watch == null ? Task.CompletedTask : watch.ReloadAsync();
+        public async Task<DesktopReloadResult> ReloadRequestedAsync(CancellationToken token)
+        {
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                if (disposed || watch == null) return new(DesktopReloadStatus.Stopped);
+                var result = await watch.RequestAsync(token).ConfigureAwait(false);
+                if (result.Status != DesktopReloadStatus.Superseded || token.IsCancellationRequested) return result;
+            }
+            return new(DesktopReloadStatus.Superseded);
+        }
 
         public void CompleteStartupMenuConfiguration()
         {

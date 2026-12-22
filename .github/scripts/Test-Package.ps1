@@ -39,6 +39,7 @@ try {
         Assert ($summaries.Count -eq 1) "pass $iteration summary"
         $summary = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
         Assert $summary.succeeded "pass $iteration succeeds"
+        Assert (Test-Path -LiteralPath (Join-Path $summary.publishDirectory 'PlanB.Cli.exe')) "pass $iteration console companion"
         $package = $summary.package
         Assert-ReleaseManifest -OutputDirectory (Split-Path $package.installer) -PublishDirectory $summary.publishDirectory
         Assert (Test-Path -LiteralPath $package.release.sbom) "pass $iteration SBOM exists"
@@ -48,6 +49,20 @@ try {
         Assert (@($release.files | Where-Object { $_.path -match 'WinSparkle' }).Count -eq 0) "pass $iteration disabled WinSparkle excluded"
         Assert (@($release.files | Where-Object { $_.architecture -eq 'AMD64' -and !$_.origins.Count }).Count -eq 0) "pass $iteration native provenance complete"
         $sbom = Get-Content -LiteralPath $package.release.sbom -Raw | ConvertFrom-Json
+        $cliEntry = @($release.files | Where-Object path -eq 'PlanB.Cli.exe')
+        $cliHash = (Get-FileHash -LiteralPath (Join-Path $summary.publishDirectory 'PlanB.Cli.exe')).Hash
+        Assert ($cliEntry.Count -eq 1 -and $cliEntry[0].architecture -eq 'AMD64' -and $cliEntry[0].sha256 -ceq $cliHash -and
+            $cliEntry[0].origins -contains "dotnet-sdk-apphost/$($release.toolchain.sdk)") "pass $iteration published CLI hash and apphost provenance"
+        $cliProject = @($sbom.components | Where-Object { $_.type -eq 'library' -and $_.name -eq 'PlanB.Cli' })
+        $guiProject = @($sbom.components | Where-Object { $_.type -eq 'library' -and $_.name -eq 'CairoDesktop' })
+        Assert ($cliProject.Count -eq 1 -and $guiProject.Count -eq 1 -and !$cliProject[0].purl -and !$guiProject[0].purl -and
+            @($cliProject[0].externalReferences | Where-Object { $_.type -eq 'vcs' -and $_.url -eq "https://github.com/LuganoPlanB/plan-b-windows/tree/$($release.source.revision)" }).Count -eq 1) "pass $iteration CLI and GUI project provenance"
+        Assert (@($sbom.components | Where-Object { $_.name -eq 'CairoDesktop.Reference' -or $_.purl -like 'pkg:nuget/CairoDesktop.Reference@*' }).Count -eq 0) "pass $iteration no compiler alias package"
+        $cliEdge = @($sbom.dependencies | Where-Object ref -eq $cliProject[0].'bom-ref')
+        Assert ($cliEdge.Count -eq 1 -and @($cliEdge[0].dependsOn).Count -eq 3 -and
+            @($cliEdge[0].dependsOn | Where-Object { $_ -eq $guiProject[0].'bom-ref' }).Count -eq 1 -and
+            @($cliEdge[0].dependsOn | Sort-Object -Unique).Count -eq @($cliEdge[0].dependsOn).Count -and
+            @($cliEdge[0].dependsOn | Where-Object { $_ -like 'runtimepack.Microsoft.*.App.Runtime.win-x64/*' }).Count -eq 2) "pass $iteration CLI relationship contains one project and exact runtime packs"
         $nsis = @($sbom.metadata.tools.components | Where-Object name -eq 'NSIS')
         Assert ($package.nsis -ceq $expectedNsis -and $release.toolchain.nsis -ceq $expectedNsis -and
             $nsis.Count -eq 1 -and $nsis[0].version -ceq $expectedNsis) "pass $iteration records actual NSIS version"

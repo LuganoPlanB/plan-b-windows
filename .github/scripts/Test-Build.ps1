@@ -45,6 +45,14 @@ if ($Scenario) {
             $staging = ($arguments | Where-Object { $_ -like '-p:PublishDir=*' }).Substring(14)
             New-Item -ItemType Directory -Path $staging -Force | Out-Null
             [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.exe'), 'fixture application')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.exe'), 'fixture console companion')
+            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.deps.json'), 'fixture gui dependency manifest')
+            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.runtimeconfig.json'), 'fixture gui runtime manifest')
+            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.deps.json'), '{"libraries":{}}')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.deps.json'), '{"libraries":{}}')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.dll'), 'fixture console assembly')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.pdb'), 'fixture console symbols')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.runtimeconfig.json'), 'fixture console runtime manifest')
             [IO.File]::WriteAllText((Join-Path $staging '.fixture-asset'), 'fixture hidden asset')
         }
     }
