@@ -35,6 +35,17 @@ how to try a change while keeping the previous build open during compilation.
 
 ## Trace a change
 
+For declarative customization, `DesktopConfigurationFiles` pins and reads the
+optional Roaming `config` set; `DesktopTomlReader` and
+`DesktopConfigurationCompiler` validate it against the production schemas.
+`SettingsConfiguration` owns explicit/derived settings above saved preferences.
+The session `DesktopConfigurationService` coordinates late registry admission,
+popup deferral, dispatcher publication and compensation. Menu, bar, binding,
+rule and appearance participants share one accepted generation. Invalid files
+cannot partially publish; imported catalog/pin XML stays owned by App Grabber.
+The console companion shares these readers without starting WPF or plugins.
+See [editing and ownership](customization.md) and [configuration grammar](desktop-configuration.md).
+
 For a settings change such as `ProgramsMenuLayout`, start at its radio controls in
 `Cairo Desktop/Cairo Desktop/SettingsUI.xaml`, then its property in
 `Cairo Desktop/CairoDesktop.Common/Settings.cs`. The setter raises

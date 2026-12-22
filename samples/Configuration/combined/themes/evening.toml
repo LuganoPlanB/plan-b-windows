@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[appearance]
+background = "#202630"
+foreground = "#FFFFFF"
+accent = "#34485C"
+opacity = 0.95
+spacing = 4

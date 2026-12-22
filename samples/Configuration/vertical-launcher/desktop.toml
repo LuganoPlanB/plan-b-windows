@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+schema = 1
+[taskbar]
+left = ["show-desktop"]
+center = ["windows"]
+right = []
+[[bar]]
+id = "launcher"
+position = "left"
+size = 64
+left = ["quicklaunch"]
+center = []
+right = ["task-list"]

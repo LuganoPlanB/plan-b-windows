@@ -19,6 +19,9 @@ the new desktop, you can [restore just the menu](docs/development-profile.md#res
 To [reload after saving a source file](docs/desktop-development.md), run
 `./scripts/Watch-Desktop.ps1` from PowerShell 7.
 
+[Customize your desktop](docs/customization.md) with tested configuration examples,
+safe application names and reversible editing instructions.
+
 [Documentation](docs/README.md) · [Restore Explorer](docs/RECOVERY.md)
 
 ## License

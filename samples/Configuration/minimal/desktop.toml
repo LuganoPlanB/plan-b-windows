@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Keep saved preferences and the shipped menu; own no individual setting.
+schema = 1
