@@ -48,6 +48,9 @@ function Invoke-Guide([string]$Name, [int]$Expected = 0) {
     $commands.Add($record)
     $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $evidence "$number.command.json")
     if ($null -eq $commandExit -or $commandExit -ne $Expected) { throw "Guide command $number/$Name returned unexpected exit" }
+    # Keep the actual exit in the evidence. GitHub's pwsh wrapper must not
+    # report an expected CLI rejection (including no running desktop) as a failed step.
+    if ($commandExit -ne 0) { $global:LASTEXITCODE = 0 }
     return [IO.File]::ReadAllText($out)
 }
 function Pass([string]$Name) { $checks.Add($Name) }
