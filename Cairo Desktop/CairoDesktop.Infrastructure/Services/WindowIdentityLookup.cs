@@ -21,7 +21,7 @@ namespace CairoDesktop.Infrastructure.Services
         string GetPackageRevision(string exactAumid) => null;
     }
 
-    internal sealed record ProcessIdentity(string Aumid, string ImagePath, long Started)
+    internal sealed record ProcessIdentity(string Aumid, string ImagePath, long Started, bool AumidUnavailable = false)
     {
         public override string ToString() => nameof(ProcessIdentity);
     }
@@ -41,7 +41,7 @@ namespace CairoDesktop.Infrastructure.Services
         public override string ToString() => nameof(WindowMetadataKey);
     }
     internal sealed record WindowMetadataCapture(IntPtr Window, uint ProcessId, long ProcessStarted, string WindowAumid,
-        string ProcessAumid, string ImagePath, ImageRevision ImageRevision, string PackageRevision)
+        string ProcessAumid, string ImagePath, ImageRevision ImageRevision, string PackageRevision, bool AumidUnavailable = false)
     {
         internal WindowMetadataKey Key(string culture) => new WindowMetadataKey(
             string.IsNullOrEmpty(WindowAumid) ? ProcessAumid : WindowAumid, ImagePath, ImageRevision, PackageRevision, culture);
@@ -102,7 +102,7 @@ namespace CairoDesktop.Infrastructure.Services
             uint pid = Optional(() => source.GetProcessId(window));
             token.ThrowIfCancellationRequested();
             if (pid == 0) return null;
-            string explicitId = Optional(() => source.GetWindowAumid(window));
+            string explicitId = Optional(() => source.GetWindowAumid(window), out bool windowIdUnavailable);
             var process = Optional(() => source.ReadProcess(pid));
             token.ThrowIfCancellationRequested();
             string exactId = string.IsNullOrEmpty(explicitId) ? process?.Aumid : explicitId;
@@ -111,10 +111,12 @@ namespace CairoDesktop.Infrastructure.Services
             var imageRevision = files?.ReadRevision(process?.ImagePath);
             token.ThrowIfCancellationRequested();
             if (Optional(() => source.GetProcessId(window)) != pid ||
-                !string.Equals(explicitId, Optional(() => source.GetWindowAumid(window)), StringComparison.Ordinal) ||
+                !string.Equals(explicitId, Optional(() => source.GetWindowAumid(window), out bool unavailableAgain), StringComparison.Ordinal) ||
+                unavailableAgain != windowIdUnavailable ||
                 process != null && !Optional(() => source.IsProcessCurrent(pid, process.Started))) return null;
             return new WindowMetadataCapture(window, pid, process?.Started ?? 0, explicitId, process?.Aumid,
-                process?.ImagePath, imageRevision, packageRevision);
+                process?.ImagePath, imageRevision, packageRevision,
+                windowIdUnavailable || string.IsNullOrEmpty(explicitId) && process?.AumidUnavailable != false);
         }
 
         internal AppNameInput ReadMetadata(WindowMetadataKey key, CancellationToken token = default)
@@ -164,14 +166,16 @@ namespace CairoDesktop.Infrastructure.Services
         }
 
         private static WindowIdentitySnapshot Empty() => new WindowIdentitySnapshot(0, 0, null, new AppNameInput());
-        private static T Optional<T>(Func<T> read)
+        private static T Optional<T>(Func<T> read) => Optional(read, out _);
+        private static T Optional<T>(Func<T> read, out bool unavailable)
         {
+            unavailable = false;
             try { return read(); }
             catch (Exception ex) when (ex is Win32Exception || ex is COMException || ex is IOException ||
                 ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException ||
                 ex is NotSupportedException || ex is EntryPointNotFoundException || ex is DllNotFoundException ||
                 (ex is InvalidCastException && ex.HResult == unchecked((int)0x80004002)))
-            { return default; } // Never log optional metadata or third-party exception messages.
+            { unavailable = true; return default; } // Never log optional metadata or third-party exception messages.
         }
     }
 }

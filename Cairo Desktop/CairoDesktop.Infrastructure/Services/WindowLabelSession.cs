@@ -40,6 +40,7 @@ namespace CairoDesktop.Infrastructure.Services
         // Opaque lifetime token: identity metadata never enters a binding or label.
         public long IdentityRevision { get { lock (gate) return identityRevision; } }
         public bool HasIdentity { get { lock (gate) return identity != null; } }
+        public bool AumidUnavailable { get { lock (gate) return identity?.AumidUnavailable == true; } }
         // Only verified lookup keys escape for rule matching; never a label or title.
         public AppNameInput IdentityKeys { get { lock (gate) return identity == null || input == null ? null :
             new AppNameInput(ExactAumid: input.ExactAumid, ExecutableLeaf: input.ExecutableLeaf); } }

@@ -112,6 +112,21 @@ namespace CairoDesktop.Tests
         }
 
         [Fact]
+        public void UnknownImageCanOnlyRevokeAStillUndecidedPreview()
+        {
+            const string deny = "[[rules]]\nmatch.executable=['Editor.exe']\npreviews=false\ngroup='Hidden'\n";
+            const string allow = "[[rules]]\nmatch.aumid=['Vendor!One']\npreviews=true\n";
+            var partial = new RuleIdentity(null, "Vendor!One");
+            Assert.False(Parse(deny).Resolve(partial, null, null, true).Previews.Value);
+            Assert.False(Parse(deny + allow).Resolve(partial, null, null, true).Previews.Value);
+            Assert.Null(Parse(deny).Resolve(partial, null, null, true).Group.Value);
+            Assert.Equal(new RuleValue<bool>(true, 1), Parse(allow + deny).Resolve(partial, null, null, true).Previews);
+            var both = Parse("[[rules]]\nmatch.executable=['Editor.exe']\nmatch.aumid=['Vendor!Two']\npreviews=false");
+            Assert.True(both.Resolve(partial, null, null, true).Previews.Value);
+            Assert.True(Parse(deny).Resolve(new("ApplicationFrameHost.exe", "Vendor!One"), null, null, true).Previews.Value);
+        }
+
+        [Fact]
         public void CategoriesRequireAnExactExplicitCatalogReference()
         {
             var document = Parse("[[rules]]\nmatch.executable=['Code.exe']\ncategory='Work'");

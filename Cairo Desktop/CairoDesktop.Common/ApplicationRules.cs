@@ -32,14 +32,20 @@ namespace CairoDesktop.Common
             Aumids = Array.AsReadOnly(aumids.ToArray()); Category = category; Group = group;
             Taskbar = taskbar; Previews = previews; Line = line;
         }
-        internal bool Matches(RuleIdentity identity)
+        // A missing image may reflect denied access. An absent AUMID, in
+        // contrast, is normal for classic apps unless lookup itself failed.
+        internal bool Matches(RuleIdentity identity, bool aumidUnavailable, out bool possible)
         {
+            possible = false;
             if (identity == null) return false;
             // A shared host executable never identifies the child application.
-            bool executable = AppNameText.TryKey(identity.ExecutableLeaf, true, out var leaf) && !AppNameResolver.IsSharedHost(leaf);
-            bool aumid = AppNameText.TryKey(identity.ExactAumid, false, out var exact);
-            return (Executables.Count == 0 || executable && Executables.Contains(leaf, StringComparer.OrdinalIgnoreCase)) &&
-                (Aumids.Count == 0 || aumid && Aumids.Contains(exact, StringComparer.Ordinal));
+            bool imageKnown = AppNameText.TryKey(identity.ExecutableLeaf, true, out var leaf);
+            bool matchesImage = Executables.Count == 0 || imageKnown && !AppNameResolver.IsSharedHost(leaf) &&
+                Executables.Contains(leaf, StringComparer.OrdinalIgnoreCase);
+            bool matchesId = Aumids.Count == 0 || AppNameText.TryKey(identity.ExactAumid, false, out var exact) &&
+                Aumids.Contains(exact, StringComparer.Ordinal);
+            possible = (matchesImage || !imageKnown) && (matchesId || aumidUnavailable);
+            return matchesImage && matchesId;
         }
     }
 
@@ -55,18 +61,27 @@ namespace CairoDesktop.Common
             return bad == null ? null : new("rules.toml", bad.Line, 1, "rules.category", "unknown-category");
         }
         internal RuleResolution Resolve(RuleIdentity identity, string catalogCategory, string safeDefaultGroup,
-            bool globalPreviews, bool identityPending = false)
+            bool globalPreviews, bool identityPending = false, bool aumidUnavailable = false)
         {
             RuleValue<string> category = null, group = null;
             RuleValue<bool> taskbar = null, previews = null;
             if (!identityPending)
                 foreach (var rule in Rules)
                 {
-                    if (!rule.Matches(identity)) continue;
+                    bool match = rule.Matches(identity, aumidUnavailable, out bool possible);
+                    // A fallback process ID may still drive presentation, but
+                    // cannot authorize pixels over an unreadable window ID.
+                    if (previews == null && rule.Previews.HasValue)
+                    {
+                        if (match && (!aumidUnavailable || rule.Aumids.Count == 0))
+                            previews = new(rule.Previews.Value, rule.Index);
+                        else if (possible && !rule.Previews.Value)
+                            previews = new(false, null);
+                    }
+                    if (!match) continue;
                     if (rule.Category != null) category ??= new(rule.Category, rule.Index);
                     if (rule.Group != null) group ??= new(rule.Group, rule.Index);
                     if (rule.Taskbar.HasValue) taskbar ??= new(rule.Taskbar.Value, rule.Index);
-                    if (rule.Previews.HasValue) previews ??= new(rule.Previews.Value, rule.Index);
                 }
             category ??= new(catalogCategory, null);
             group ??= new(category.Value ?? safeDefaultGroup, null);

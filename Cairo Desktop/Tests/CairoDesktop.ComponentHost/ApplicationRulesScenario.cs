@@ -158,13 +158,60 @@ namespace CairoDesktop.Testing
                             var thumb = visible.ThumbWindow; bool aggregate = thumb.ShowThumbnails;
                             var image = Descendants<DwmThumbnail>(thumb).Single(); image.Peek(true, bar.Handle);
                             Require(previews.PeekStarts > 0, "positive-native-peek-control");
+                            // Keep the real popup open throughout. Only the pixel
+                            // restriction can take effect before normal publication.
+                            int previousStops = previews.PeekStops;
+                            settings.EnableTaskbarThumbnails = false;
+                            Require(settings.EnableTaskbarThumbnails && thumb.IsVisible && previews.Active.Count == 0 &&
+                                previews.PeekStops > previousStops, "deferred-preference-off-revokes-image-and-peek");
+                            int beforeDenied = previews.Registers, beforePeek = previews.PeekStarts;
+                            image.Refresh(); image.Peek(true, bar.Handle); await Present();
+                            Require(previews.Registers == beforeDenied && previews.PeekStarts == beforePeek,
+                                "deferred-preference-off-denies-reacquisition");
+                            bool prematureGrant = false;
+                            void ObserveGrant(object sender, EventArgs args) =>
+                                prematureGrant |= settings.EnableTaskbarThumbnails && bar.TaskNames.ResolveRules(members[0]).Previews.Value;
+                            RuleConfigurationState.Changed += ObserveGrant;
+                            try
+                            {
+                                thumb.Close(); visible.ThumbWindow = null;
+                                await Until(() => !settings.EnableTaskbarThumbnails && !RuleConfigurationState.PreviewOffPending,
+                                    "deferred-preference-off-commits-after-popup-close");
+                                Require(!prematureGrant && previews.Registers == beforeDenied, "preference-replay-never-grants-before-commit");
+                            }
+                            finally { RuleConfigurationState.Changed -= ObserveGrant; }
+                            settings.EnableTaskbarThumbnails = true;
+                            visible = await Hover(); thumb = visible.ThumbWindow;
+                            image = Descendants<DwmThumbnail>(thumb).Single();
+                            await Until(() => previews.Active.Count == 1, "reenabled-preference-restores-image");
+                            previousStops = previews.PeekStops;
+                            image.Peek(true, bar.Handle);
+                            Require(previews.PeekStarts > beforePeek, "positive-peek-before-file-disable");
+                            string desktopFile = Path.Combine(config, "desktop.toml");
+                            File.WriteAllText(desktopFile, "schema=1\ntaskbar.thumbnails=false\ntaskbar.labels=false\n");
+                            var disable = coordinator.ReloadAsync();
+                            await Until(() => previews.Active.Count == 0 && previews.PeekStops > previousStops,
+                                "deferred-file-off-revokes-image-and-peek");
+                            Require(thumb.IsVisible && settings.EnableTaskbarThumbnails && settings.ShowTaskbarLabels,
+                                "deferred-file-off-leaves-other-settings-staged");
+                            beforeDenied = previews.Registers; beforePeek = previews.PeekStarts;
+                            image.Refresh(); image.Peek(true, bar.Handle); await Present();
+                            Require(previews.Registers == beforeDenied && previews.PeekStarts == beforePeek,
+                                "deferred-file-off-denies-reacquisition");
+                            File.Delete(desktopFile);
+                            var withdraw = coordinator.ReloadAsync();
+                            await Until(() => thumb.IsVisible && previews.Active.Count == 1, "withdrawn-file-off-restores-image");
+                            previousStops = previews.PeekStops;
+                            image.Peek(true, bar.Handle);
+                            Require(previews.PeekStarts > beforePeek, "positive-peek-before-rule-disable");
                             File.WriteAllText(rulesFile, Rules(true)); var pending = coordinator.ReloadAsync();
                             await Until(() => RuleConfigurationState.Pending != null && previews.Active.Count == 0, "restrictive-reload-revokes-active-preview-before-popup-close");
-                            Require(aggregate && thumb.ShowThumbnails && previews.PeekStops > 0, "per-member-teardown-with-unchanged-showthumbnails");
+                            Require(aggregate && thumb.ShowThumbnails && previews.PeekStops > previousStops, "per-member-teardown-with-unchanged-showthumbnails");
                             int registers = previews.Registers, peeks = previews.PeekStarts;
                             image.Refresh(); image.Peek(true, bar.Handle); await Task.Delay(100);
                             Require(registers == previews.Registers && peeks == previews.PeekStarts, "pending-restriction-denies-register-and-peek");
-                            thumb.Close(); visible.ThumbWindow = null; await pending.WaitAsync(TimeSpan.FromSeconds(15));
+                            thumb.Close(); visible.ThumbWindow = null;
+                            await Task.WhenAll(disable, withdraw, pending).WaitAsync(TimeSpan.FromSeconds(15));
                             await Until(() => RuleConfigurationState.Pending == null && !bar.TaskNames.ResolveRules(members[0]).Previews.Value, "coherent-restrictive-generation-applied");
                         }
                         settings.EnableTaskbarThumbnails = false;
