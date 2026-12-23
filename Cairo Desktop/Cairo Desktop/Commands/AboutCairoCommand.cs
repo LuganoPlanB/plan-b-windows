@@ -18,15 +18,19 @@ namespace CairoDesktop.Commands
         {
             System.Reflection.Assembly assembly = System.Reflection.Assembly.GetExecutingAssembly();
             FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assembly.Location);
-            string version = fvi.FileVersion;
+            string version = VersionLabel(fvi.ProductVersion, fvi.FileVersion);
 
             CairoMessage.Show(
-                DisplayString.sAbout_Version + " " + version + " - " + DisplayString.sAbout_PreRelease
+                DisplayString.sAbout_Version + " " + version
                 + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()),
                 Common.ApplicationIdentity.DisplayName, CairoMessageImage.Default);
 
             return true;
         }
+
+        internal static string VersionLabel(string product, string file) =>
+            Version.TryParse(product, out var version) && version.Build >= 0 && version.Revision < 0 &&
+            file == product + ".0" ? product : file + " - " + DisplayString.sAbout_PreRelease;
     }
 
     public class AboutCairoCommandInfo : ICairoCommandInfo
