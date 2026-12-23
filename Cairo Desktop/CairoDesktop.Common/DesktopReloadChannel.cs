@@ -47,10 +47,7 @@ namespace CairoDesktop.Common
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
             try
             {
-                using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Anonymous);
-                await pipe.ConnectAsync(connectMs, timeout.Token).ConfigureAwait(false);
-                if (!DesktopReloadServer.ServerSession(pipe.SafePipeHandle, session)) return new(DesktopReloadStatus.Denied);
-                pipe.ReadMode = PipeTransmissionMode.Message;
+                using var pipe = await ConnectAsync(name, session, connectMs, timeout.Token).ConfigureAwait(false);
                 await pipe.WriteAsync(DesktopReloadWire.Request, timeout.Token).ConfigureAwait(false);
                 var frame = new byte[136];
                 int count = await pipe.ReadAsync(frame, timeout.Token).ConfigureAwait(false);
@@ -65,6 +62,34 @@ namespace CairoDesktop.Common
             catch (OperationCanceledException) { return new(DesktopReloadStatus.TimedOut); }
             catch (InvalidDataException) { return new(DesktopReloadStatus.ProtocolError); }
             catch (IOException) { return new(DesktopReloadStatus.Failed, Code: "reload-channel-closed"); }
+        }
+
+        internal static async Task<NamedPipeClientStream> ConnectAsync(string name, int session, int connectMs, CancellationToken token)
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var user = identity.User ?? throw new UnauthorizedAccessException();
+            var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
+            try
+            {
+                await pipe.ConnectAsync(connectMs, token).ConfigureAwait(false);
+                // CurrentUserOnly compares the token's default owner, which can be
+                // Administrators. This endpoint explicitly belongs to the user SID.
+                VerifyOwner(pipe, user);
+                if (!DesktopReloadServer.ServerSession(pipe.SafePipeHandle, session)) throw new UnauthorizedAccessException();
+                pipe.ReadMode = PipeTransmissionMode.Message;
+                return pipe;
+            }
+            catch
+            {
+                pipe.Dispose();
+                throw;
+            }
+        }
+
+        internal static void VerifyOwner(NamedPipeClientStream pipe, SecurityIdentifier user)
+        {
+            if (user == null || !user.Equals(pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier))))
+                throw new UnauthorizedAccessException();
         }
     }
 
@@ -154,10 +179,10 @@ namespace CairoDesktop.Common
             await Completion.ConfigureAwait(false);
             stop.Dispose();
         }
-        // Explicit DACL ownership supports the client's CurrentUserOnly check.
+        // The owner and the sole DACL entry must both identify the user.
         // Native mode also rejects SMB/remote callers and preserves first-instance
         // ownership for this server's entire accept/disconnect lifetime.
-        private static NamedPipeServerStream Open(string name)
+        internal static NamedPipeServerStream Open(string name)
         {
             using var identity = WindowsIdentity.GetCurrent();
             string sid = identity.User?.Value ?? throw new UnauthorizedAccessException();

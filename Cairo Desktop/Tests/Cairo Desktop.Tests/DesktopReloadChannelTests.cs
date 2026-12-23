@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using CairoDesktop.Common;
@@ -40,6 +41,21 @@ namespace CairoDesktop.Tests
             Assert.Throws<InvalidDataException>(() => DesktopReloadWire.Decode(new byte[0]));
             Assert.Throws<InvalidDataException>(() => DesktopReloadWire.Decode(valid.Concat(new byte[] { 1 }).ToArray()));
         }
+        [Fact]
+        public async Task PipeOwnerMustMatchTheAccountEvenWhenTheDefaultOwnerIsAGroup()
+        {
+            string name = Name();
+            using var server = DesktopReloadServer.Open(name);
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var accepted = server.WaitForConnectionAsync(stop.Token);
+            using var client = await DesktopReloadClient.ConnectAsync(name, DesktopReloadClient.Session, 1000, stop.Token);
+            await accepted;
+            using var identity = WindowsIdentity.GetCurrent();
+            Assert.Equal(identity.User, client.GetAccessControl().GetOwner(typeof(SecurityIdentifier)));
+            var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            Assert.Throws<UnauthorizedAccessException>(() => DesktopReloadClient.VerifyOwner(client, administrators));
+        }
+
         [Fact]
         public async Task NativeChannelAuthenticatesAndSerializesConcurrentRequests()
         {
@@ -92,8 +108,7 @@ namespace CairoDesktop.Tests
         {
             string name = Name(); int calls = 0;
             await using var server = new DesktopReloadServer(_ => { calls++; return Task.FromResult(Applied); }, name);
-            using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await client.ConnectAsync(1000); client.ReadMode = PipeTransmissionMode.Message;
+            using var client = await DesktopReloadClient.ConnectAsync(name, DesktopReloadClient.Session, 1000, default);
             byte[] request = trailing ? DesktopReloadWire.Request.Concat(new byte[] { 1 }).ToArray() : new byte[] { 80, 66, 82, 1, 2 };
             await client.WriteAsync(request);
             var reply = new byte[7]; await client.ReadExactlyAsync(reply).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -110,8 +125,8 @@ namespace CairoDesktop.Tests
                 try { await Task.Delay(Timeout.Infinite, token); acted = true; return Applied; }
                 finally { settled.SetResult(); }
             }, name);
-            using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
-            { await client.ConnectAsync(1000); await client.WriteAsync(DesktopReloadWire.Request); await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
+            using (var client = await DesktopReloadClient.ConnectAsync(name, DesktopReloadClient.Session, 1000, default))
+            { await client.WriteAsync(DesktopReloadWire.Request); await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
             await settled.Task.WaitAsync(TimeSpan.FromSeconds(5)); Assert.False(acted);
         }
         [Fact]
@@ -150,7 +165,7 @@ namespace CairoDesktop.Tests
         public async Task ClientRejectsMalformedOrClosedServerWithoutDisplayingPayload(string mode)
         {
             string name = Name(); using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Message, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            using var server = DesktopReloadServer.Open(name);
             var serve = Task.Run(async () =>
             {
                 await server.WaitForConnectionAsync(stop.Token);
@@ -174,9 +189,8 @@ namespace CairoDesktop.Tests
         {
             string name = Name(); int calls = 0;
             await using var server = new DesktopReloadServer(_ => { calls++; return Task.FromResult(Applied); }, name);
-            using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+            using (var client = await DesktopReloadClient.ConnectAsync(name, DesktopReloadClient.Session, 1000, default))
             {
-                await client.ConnectAsync(1000); client.ReadMode = PipeTransmissionMode.Message;
                 if (mode != "disconnected")
                 {
                     try
@@ -231,8 +245,8 @@ namespace CairoDesktop.Tests
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             await using var server = new DesktopReloadServer(_ =>
             { Interlocked.Increment(ref calls); entered.TrySetResult(); return Task.FromResult(Applied); }, name);
-            using var unread = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await unread.ConnectAsync(1000); await unread.WriteAsync(DesktopReloadWire.Request);
+            using var unread = await DesktopReloadClient.ConnectAsync(name, DesktopReloadClient.Session, 1000, default);
+            await unread.WriteAsync(DesktopReloadWire.Request);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(Applied, await DesktopReloadClient.RequestAsync(name, DesktopReloadClient.Session, default));
             Assert.Equal(2, calls);

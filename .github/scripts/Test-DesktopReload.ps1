@@ -58,9 +58,15 @@ function Stop-Instance{
 }
 function Malformed([string]$Mode){
     $name='PlanB.Windows.reload.'+[Diagnostics.Process]::GetCurrentProcess().SessionId
-    $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeDirection]::InOut,([IO.Pipes.PipeOptions]::Asynchronous -bor [IO.Pipes.PipeOptions]::CurrentUserOnly),[Security.Principal.TokenImpersonationLevel]::Anonymous)
+    $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous,[Security.Principal.TokenImpersonationLevel]::Anonymous)
     try{
-        $pipe.Connect(3000);$pipe.ReadMode=[IO.Pipes.PipeTransmissionMode]::Message
+        $pipe.Connect(3000)
+        $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+        try {
+            $owner=[IO.Pipes.PipesAclExtensions]::GetAccessControl($pipe).GetOwner([Security.Principal.SecurityIdentifier])
+            if (!$identity.User -or !$identity.User.Equals($owner)) { throw 'Unexpected reload pipe owner' }
+        } finally { $identity.Dispose() }
+        $pipe.ReadMode=[IO.Pipes.PipeTransmissionMode]::Message
         $request=[byte[]]@(80,66,82,1,1)
         if($Mode -eq 'oversized'){$invalid=[byte[]]::new(1024);$pipe.Write($invalid,0,$invalid.Length)}
         elseif($Mode -eq 'split'){$pipe.Write($request,0,2);$pipe.Write($request,2,3)}
