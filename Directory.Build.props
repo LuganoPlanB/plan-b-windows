@@ -22,6 +22,8 @@
   <ItemGroup>
     <PackageReference Include="Nerdbank.GitVersioning">
       <Version Condition="'$(UsingMicrosoftNETSdk)' != 'true'">3.10.94</Version>
+      <!-- Stable builds use the SDK version attributes supplied by build.ps1. -->
+      <ExcludeAssets Condition="'$(PlanBRelease)' == 'true'">build;buildTransitive;buildMultitargeting</ExcludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
