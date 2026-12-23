@@ -31,6 +31,7 @@
             <TextBlock Grid.Column="2" Text="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Preview)}" />
         </Grid>
         <ListBox x:Name="AliasEditorRows" ItemsSource="{Binding Rows}" MinHeight="100" MaxHeight="210" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                  IsEnabled="{Binding IsBusy, Converter={StaticResource NotBusy}}" AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sSettings_Aliases_Heading)}">
             <ListBox.Resources>
@@ -45,6 +46,7 @@
                     <Setter Property="AutomationProperties.Name" Value="{Binding Caption}" />
                     <Setter Property="AutomationProperties.HelpText" Value="{Binding CurrentSource, Converter={StaticResource AliasText}}" />
                     <Setter Property="Padding" Value="2" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>

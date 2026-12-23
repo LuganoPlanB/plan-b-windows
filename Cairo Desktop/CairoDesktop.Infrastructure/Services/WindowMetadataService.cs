@@ -23,6 +23,10 @@ namespace CairoDesktop.Infrastructure.Services
         private int probes, requests;
         private bool disposed;
 
+        // Optional test observer: fixed operation IDs only, no identities or labels.
+        // Null in the desktop; instrumentation is owned by the guarded test host.
+        internal Action<string> OperationObserved { get; set; }
+
         public WindowMetadataService(WindowIdentityLookup lookup, IHostApplicationLifetime lifetime)
             : this(lookup, lifetime, 128, 256, TimeProvider.System) { }
         internal WindowMetadataService(WindowIdentityLookup lookup, IHostApplicationLifetime lifetime, int capacity, int admissionLimit, TimeProvider clock)
@@ -79,6 +83,7 @@ namespace CairoDesktop.Infrastructure.Services
         }
         private CachedMetadata ReadMetadata(WindowMetadataKey key)
         {
+            OperationObserved?.Invoke("metadata-read");
             var oldCulture = CultureInfo.CurrentCulture; var oldUi = CultureInfo.CurrentUICulture;
             try
             {
@@ -99,7 +104,7 @@ namespace CairoDesktop.Infrastructure.Services
             }
             var work = Task.Run(() =>
             {
-                try { token.ThrowIfCancellationRequested(); return read(); }
+                try { OperationObserved?.Invoke("identity-probe"); token.ThrowIfCancellationRequested(); return read(); }
                 finally { lock (gate) if (--probes == 0) idle.TrySetResult(); }
             });
             _ = work.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,

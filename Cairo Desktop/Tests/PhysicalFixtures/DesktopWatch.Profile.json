@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "scenario": "DesktopWatch",
+  "files": [
+    {
+      "area": "local",
+      "path": "settings.json",
+      "content": "{\"IsFirstRun\":false,\"Language\":\"en_US\",\"Theme\":\"Default\",\"EnableMenuBar\":true,\"EnableTaskbar\":true,\"EnableDesktop\":false,\"EnableDynamicDesktop\":false,\"EnableSysTray\":false,\"EnableTaskbarThumbnails\":false,\"EnableMenuExtraClock\":true,\"EnableMenuExtraVolume\":false,\"EnableMenuExtraSearch\":false,\"EnableMenuExtraActionCenter\":false,\"EnablePlacesMenu\":false,\"EnableWinKey\":false,\"EnableCairoMenuHotKey\":false,\"EnableDesktopOverlayHotKey\":false,\"ShowStacksRemovableDrives\":false,\"EnableMenuBarBlur\":false,\"EnableMenuBarShadow\":false,\"EnableMenuBarMultiMon\":false,\"EnableTaskbarMultiMon\":false,\"ShowTaskbarLabels\":true,\"FullWidthTaskBar\":true,\"TaskbarGroupingStyle\":1,\"DesktopDirectory\":\"C:\\\\PlanB.Synthetic.Unused\"}"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoStacksConfig.xml",
+      "content": "<ArrayOfString />"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoAppConfig.xml",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoAppConfig.xml.bak",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "config/desktop.toml",
+      "content": "schema=1\n"
+    }
+  ]
+}

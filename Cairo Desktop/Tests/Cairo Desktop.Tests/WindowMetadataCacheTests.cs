@@ -17,6 +17,32 @@ namespace CairoDesktop.Tests
     {
         private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-US");
 
+        [Fact]
+        public async Task OptionalObserverCountsRealMissesAndWarmReuseWithoutChangingResults()
+        {
+            using var rig = new MetadataCacheRig();
+            var counts = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+            rig.Service.OperationObserved = id => counts.AddOrUpdate(id, 1, (_, old) => old + 1);
+            Assert.Equal("Draw", (await rig.Service.ReadAsync((IntPtr)1, English)).PackagedName);
+            Assert.Equal(1, counts["metadata-read"]);
+            int probes = counts["identity-probe"];
+            Assert.Equal("Draw", (await rig.Service.ReadAsync((IntPtr)1, English)).PackagedName);
+            Assert.Equal(1, counts["metadata-read"]); Assert.True(counts["identity-probe"] > probes);
+            await rig.Service.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        [Fact]
+        public async Task ThrowingProbeObserverReleasesAdmissionAndIdleForSubsequentRequests()
+        {
+            using var rig = new MetadataCacheRig(admission: 1);
+            rig.Service.OperationObserved = _ => throw new InvalidOperationException("synthetic observer fault");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Service.ReadAsync((IntPtr)1, English));
+            await rig.Service.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10));
+            rig.Service.OperationObserved = null;
+            Assert.NotNull(await rig.Service.ReadAsync((IntPtr)1, English));
+            await rig.Service.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

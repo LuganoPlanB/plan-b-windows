@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "scenario": "InstalledRecovery",
+  "files": [
+    {
+      "area": "local",
+      "path": "settings.json",
+      "content": "{\"IsFirstRun\":false,\"Language\":\"en_US\",\"Theme\":\"Default\",\"EnableMenuBar\":true,\"EnableTaskbar\":false,\"EnableDesktop\":false,\"EnableDynamicDesktop\":false,\"EnableSysTray\":false,\"EnableTaskbarThumbnails\":false,\"EnableMenuExtraClock\":true,\"EnableMenuExtraVolume\":false,\"EnableMenuExtraSearch\":false,\"EnableMenuExtraActionCenter\":false,\"EnablePlacesMenu\":false,\"EnableWinKey\":false,\"EnableCairoMenuHotKey\":false,\"EnableDesktopOverlayHotKey\":false,\"ShowStacksRemovableDrives\":false,\"EnableMenuBarBlur\":false,\"EnableMenuBarShadow\":false,\"EnableMenuBarMultiMon\":false,\"EnableTaskbarMultiMon\":false,\"ShowTaskbarLabels\":true,\"FullWidthTaskBar\":true,\"TaskbarGroupingStyle\":1,\"DesktopDirectory\":\"C:\\\\PlanB.Synthetic.Unused\"}"
+    },
+    {
+      "area": "local",
+      "path": "retained-data.txt",
+      "content": "Plan-B owned installed acceptance retained synthetic data\n"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoStacksConfig.xml",
+      "content": "<ArrayOfString />"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoAppConfig.xml",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\planb.installed.synthetic.exe</Path><Target>C:\\Synthetic\\planb.installed.synthetic.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='Installed fixture'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\planb.installed.synthetic.exe</Path><Target>C:\\Synthetic\\planb.installed.synthetic.exe</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "CairoAppConfig.xml.bak",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\planb.installed.synthetic.exe</Path><Target>C:\\Synthetic\\planb.installed.synthetic.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='Installed fixture'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\planb.installed.synthetic.exe</Path><Target>C:\\Synthetic\\planb.installed.synthetic.exe</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "config/desktop.toml",
+      "content": "schema=1\n"
+    },
+    {
+      "area": "roaming",
+      "path": "config/aliases.toml",
+      "content": "schema=1\n[aliases.exe]\n'planb.installed.synthetic.exe'='Seed Studio'\n"
+    }
+  ]
+}

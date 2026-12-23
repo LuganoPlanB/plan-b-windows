@@ -33,6 +33,7 @@
     <Reference Include="$(CairoComponentBin)/ManagedShell.Common.dll" Private="false" />
     <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalInstalled.Contract.cs" Link="PhysicalInstalled.Contract.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
     <Compile Include="../Cairo Desktop.Tests/Fixtures/AppNamePrivacyFixtures.cs" Link="AppNamePrivacyFixtures.cs" />
     <Compile Include="../Cairo Desktop.Tests/Fixtures/RenderedAppearanceProbe.cs" Link="RenderedAppearanceProbe.cs" />

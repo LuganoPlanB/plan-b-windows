@@ -366,39 +366,74 @@ namespace CairoDesktop.Testing
             return new { workArea = work, scale, window.Left, window.Top, window.Width, window.Height,
                 bounds = HostedDesktopNative.WindowBounds(new WindowInteropHelper(window).Handle), marginPixels = 16 };
         }
-        internal static async Task<object> RestartExplorer()
+        internal static async Task<object> RestartExplorer(Action<object> observed=null,Func<Task> settleOwnedPresentation=null)
         {
-            int session = Process.GetCurrentProcess().SessionId;
-            string path = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "explorer.exe");
-            var processes = Process.GetProcessesByName("explorer").Where(p => p.SessionId == session).ToArray();
-            Require(processes.Length == 1 && string.Equals(processes[0].MainModule.FileName, path, StringComparison.OrdinalIgnoreCase), "verified-current-session-explorer");
-            using var before = processes[0]; int pid = before.Id;
+            int session=Process.GetCurrentProcess().SessionId;
+            string path=Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"),"explorer.exe"),active="initial-identity";
+            var elapsed=Stopwatch.StartNew();bool killed=false,fallbackStarted=false;int oldPid=0;
+            (int Count,int[] Verified,int Inaccessible,IntPtr Shell,int ShellPid) Read()
+            {
+                var verified=new List<int>();int count=0,inaccessible=0;
+                foreach(var process in Process.GetProcessesByName("explorer"))using(process)
+                {
+                    bool counted=false;try{if(process.SessionId!=session)continue;count++;counted=true;if(string.Equals(process.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase))verified.Add(process.Id);}
+                    catch{if(!counted)count++;inaccessible++;}
+                }
+                IntPtr shell=HostedDesktopNative.GetShellWindow();return(count,verified.ToArray(),inaccessible,shell,shell==IntPtr.Zero?0:(int)HostedDesktopNative.WindowProcessId(shell));
+            }
+            void Emit(string name,string failedCheck=null)
+            {
+                try
+                {
+                    var state=Read();IntPtr bar=HostedDesktopNative.ExplorerTaskbar();
+                    observed?.Invoke(new{stage=name,failedCheck,elapsedMs=elapsed.ElapsedMilliseconds,oldPid,processCount=state.Count,verifiedPids=state.Verified,inaccessibleCount=state.Inaccessible,
+                        shellPresent=state.Shell!=IntPtr.Zero,shellPid=state.ShellPid,taskbarPresent=bar!=IntPtr.Zero,taskbarPid=bar==IntPtr.Zero?0:(int)HostedDesktopNative.WindowProcessId(bar),
+                        taskbarVisible=bar!=IntPtr.Zero && HostedDesktopNative.IsWindowVisible(bar),taskbarUnoccluded=HostedDesktopNative.TaskbarUnoccluded(),fallbackStarted});
+                }catch{}
+            }
+            void Check(bool good,string id){active=id;if(!good)Emit("failed",id);Require(good,id);}
+            var initial=Read();Emit("before-identity");
+            Check(initial.Count==1 && initial.Verified.Length==1 && initial.Shell!=IntPtr.Zero && initial.ShellPid==initial.Verified[0],"verified-current-session-explorer");
+            oldPid=initial.Verified[0];using var before=Process.GetProcessById(oldPid);
+            Check(before.SessionId==session && string.Equals(before.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase) &&
+                HostedDesktopNative.WindowProcessId(HostedDesktopNative.GetShellWindow())==oldPid,"verified-current-session-explorer");
             try
             {
-                before.Kill(); await before.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-                await Task.Delay(2000);
-                if (!HasExplorer(session)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
-                var clock = Stopwatch.StartNew();
-                while (HostedDesktopNative.GetShellWindow() == IntPtr.Zero && clock.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(100);
-                var after = Process.GetProcessesByName("explorer").Where(p => p.SessionId == session).ToArray();
-                Require(HostedDesktopNative.GetShellWindow() != IntPtr.Zero && after.Length == 1 && after[0].Id != pid && string.Equals(after[0].MainModule.FileName, path, StringComparison.OrdinalIgnoreCase), "explorer-native-replacement-recovered");
-                var taskbarClock = Stopwatch.StartNew();
-                IntPtr bar;
-                do {
-                    bar = HostedDesktopNative.ExplorerTaskbar();
-                    if (bar != IntPtr.Zero) HostedDesktopNative.ShowWindow(bar, 5);
-                    if (bar != IntPtr.Zero && HostedDesktopNative.IsWindowVisible(bar) && HostedDesktopNative.TaskbarUnoccluded()) break;
+                active="kill-verified-explorer";before.Kill();killed=true;await before.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));Emit("original-exited");
+                // Explorer can auto-restart concurrently. Wait for one protected
+                // replacement shell owner; a shell HWND alone is not convergence.
+                var recovery=Stopwatch.StartNew();int stable=0,next=0;
+                while(recovery.Elapsed<TimeSpan.FromSeconds(30))
+                {
+                    var state=Read();bool ready=state.Count==1 && state.Verified.Length==1 && state.Shell!=IntPtr.Zero && state.ShellPid==state.Verified[0] && state.ShellPid!=oldPid;
+                    stable=ready?(next==state.ShellPid?stable+1:1):0;if(ready)next=state.ShellPid;
+                    if(stable>=3)break;
+                    if(!fallbackStarted && recovery.Elapsed>=TimeSpan.FromSeconds(10) && state.Count==0 && state.Shell==IntPtr.Zero)
+                    {fallbackStarted=true;Process.Start(new ProcessStartInfo(path){UseShellExecute=true})?.Dispose();Emit("manual-fallback-started");}
                     await Task.Delay(100);
-                } while (taskbarClock.Elapsed < TimeSpan.FromSeconds(20));
-                Require(bar != IntPtr.Zero && HostedDesktopNative.IsWindowVisible(bar) && HostedDesktopNative.TaskbarUnoccluded(), "explorer-taskbar-recovered");
-                int next = after[0].Id; foreach (var process in after) process.Dispose(); return new { before = pid, after = next };
+                }
+                var replacement=Read();Check(stable>=3 && replacement.Count==1 && replacement.Verified.Length==1 && replacement.Shell!=IntPtr.Zero && replacement.ShellPid==next && next!=oldPid,"explorer-native-replacement-recovered");Emit("replacement-owner-settled");
+                if(settleOwnedPresentation!=null){active="owned-presentation-converged";await settleOwnedPresentation();Emit("owned-presentation-converged");}
+                var taskbarClock=Stopwatch.StartNew();IntPtr bar=IntPtr.Zero;
+                do
+                {
+                    bar=HostedDesktopNative.ExplorerTaskbar();
+                    if(bar!=IntPtr.Zero)HostedDesktopNative.ShowWindow(bar,5);
+                    if(bar!=IntPtr.Zero && HostedDesktopNative.WindowProcessId(bar)==next && HostedDesktopNative.IsWindowVisible(bar) && HostedDesktopNative.TaskbarUnoccluded())break;
+                    await Task.Delay(100);
+                }while(taskbarClock.Elapsed<TimeSpan.FromSeconds(20));
+                Check(bar!=IntPtr.Zero && HostedDesktopNative.WindowProcessId(bar)==next && HostedDesktopNative.IsWindowVisible(bar) && HostedDesktopNative.TaskbarUnoccluded(),"explorer-taskbar-recovered");Emit("taskbar-recovered");
+                return new{before=oldPid,after=next,fallbackStarted,elapsedMs=elapsed.ElapsedMilliseconds};
             }
+            catch{Emit("restart-exception",active);throw;}
             finally
             {
-                if (!HasExplorer(session)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
-                var recovery = Stopwatch.StartNew();
-                while (HostedDesktopNative.GetShellWindow() == IntPtr.Zero && recovery.Elapsed < TimeSpan.FromSeconds(20)) await Task.Delay(100);
-                Require(HostedDesktopNative.GetShellWindow() != IntPtr.Zero, "explorer-cleanup-shell-recovered");
+                if(killed)
+                {
+                    if(!HasExplorer(session))Process.Start(new ProcessStartInfo(path){UseShellExecute=true})?.Dispose();
+                    var recovery=Stopwatch.StartNew();while(HostedDesktopNative.GetShellWindow()==IntPtr.Zero && recovery.Elapsed<TimeSpan.FromSeconds(20))await Task.Delay(100);
+                    Check(HostedDesktopNative.GetShellWindow()!=IntPtr.Zero,"explorer-cleanup-shell-recovered");Emit("cleanup-shell-present");
+                }
             }
         }
         private static bool HasExplorer(int session)

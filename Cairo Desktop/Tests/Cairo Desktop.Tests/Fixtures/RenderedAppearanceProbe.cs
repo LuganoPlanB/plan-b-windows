@@ -30,7 +30,7 @@ namespace CairoDesktop.Tests.Fixtures
         }
         // A layout slot is not a clip: glyphs may overhang its edge. Only
         // the viewport and actual visual/layout clips constrain the drawing.
-        private static Rect ClippingBounds(FrameworkElement element, FrameworkElement viewport)
+        internal static Rect ClippingBounds(FrameworkElement element, FrameworkElement viewport)
         {
             var visible = new Rect(viewport.RenderSize);
             Rect InViewport(Visual visual, Rect bounds) => visual == viewport ? bounds : visual.TransformToAncestor(viewport).TransformBounds(bounds);

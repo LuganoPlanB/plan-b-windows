@@ -110,6 +110,43 @@ namespace CairoDesktop.Testing
             if (!IsForeground(owner)) throw new InvalidOperationException("physical-input-handoff-survives-fixture-close");
             observations.Add(new { stage = "physical-input-fixture-closed", state = Observe(owner) });
         }
+        // The shipping app owns the target HWND. This temporary controller button
+        // obtains foreground rights without constructing or substituting its UI.
+        internal static async Task AcquireExternal(IntPtr owner,int process,Action identityGuard,ICollection<string> checks,ICollection<object> observations)
+        {
+            identityGuard();
+            if(owner==IntPtr.Zero || HostedDesktopNative.WindowProcessId(owner)!=process || process==Environment.ProcessId)
+                throw new InvalidOperationException("installed-input-target-identity");
+            var area=SystemParameters.WorkArea;var button=new Button{Content="Owned installed test input",Margin=new Thickness(12)};
+            var fixture=new Window{Title="Synthetic installed input",Content=button,ShowInTaskbar=false,ShowActivated=true,Topmost=true,
+                Width=260,Height=110,Left=area.Left+(area.Width-260)/2,Top=area.Top+(area.Height-110)/2,ResizeMode=ResizeMode.NoResize};
+            bool saved=false;NativePoint cursor=default;
+            try
+            {
+                fixture.Show();await Wait(()=>fixture.IsLoaded && button.IsLoaded && button.IsVisible && button.ActualWidth>0,"installed-input-fixture-loaded");
+                IntPtr handle=new WindowInteropHelper(fixture).Handle;identityGuard();
+                if(HostedDesktopNative.WindowProcessId(handle)!=Environment.ProcessId)throw new InvalidOperationException("installed-input-controller-owner");
+                fixture.Activate();SetForegroundWindow(handle);
+                if(!IsForeground(fixture))
+                {
+                    saved=GetCursorPos(out cursor);if(!saved)throw new InvalidOperationException("installed-input-cursor-observation");
+                    var position=button.PointToScreen(new Point(button.ActualWidth/2,button.ActualHeight/2));var point=new NativePoint{X=(int)position.X,Y=(int)position.Y};
+                    identityGuard();
+                    if(!HostedDesktopNative.WindowUnoccluded(handle) || WindowFromPoint(point)!=handle || !SetCursorPos(point.X,point.Y) || WindowFromPoint(point)!=handle)
+                        throw new InvalidOperationException("installed-input-owned-hit-test");
+                    mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);
+                }
+                await Wait(()=>IsForeground(fixture),"installed-input-fixture-foreground");identityGuard();SetForegroundWindow(owner);
+                await Wait(()=>HostedDesktopNative.WindowProcessId(GetForegroundWindow())==process,"installed-input-native-handoff");
+                observations.Add(new{phase="installed-input-native-handoff",controllerOwned=true,shippingProcessOwned=true});
+            }
+            finally
+            {fixture.Close();if(saved && !SetCursorPos(cursor.X,cursor.Y))throw new InvalidOperationException("installed-input-cursor-restore");}
+            await Dispatcher.CurrentDispatcher.InvokeAsync(()=>{},DispatcherPriority.Input);
+            if(HostedDesktopNative.WindowProcessId(GetForegroundWindow())!=process)throw new InvalidOperationException("installed-input-handoff-after-close");
+            checks.Add("installed-input-owned-controller-to-shipping-process");
+        }
+
         private static async Task Wait(Func<bool> ready, string id)
         {
             var deadline = DateTime.UtcNow.AddSeconds(5);

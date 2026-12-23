@@ -53,11 +53,26 @@ namespace CairoDesktop.Testing.Physical
         public string ProfileLocalDirectory { get; set; }
         public string ProfileRoamingDirectory { get; set; }
         public string Scenario { get; set; }
+        public string SyntheticProfileManifest { get; set; }
+        public string PwshPath { get; set; }
+        public string PwshSha256 { get; set; }
         public string Scale { get; set; }
         public int TimeoutSeconds { get; set; }
         public bool AllowResolutionChanges { get; set; }
         public bool AllowScaleChanges { get; set; }
         public bool AllowTaskbarTooltipHoverRecovery { get; set; }
+        public bool AllowSearchHostRecovery { get; set; }
+        public bool AllowPerUserInstallation { get; set; }
+        public string Installer { get; set; }
+        public string InstallerSha256 { get; set; }
+        public string PackageManifest { get; set; }
+        public string PackageManifestSha256 { get; set; }
+        public string ReleaseManifest { get; set; }
+        public string ReleaseManifestSha256 { get; set; }
+        public string Sbom { get; set; }
+        public string SbomSha256 { get; set; }
+        public string PackageChecksums { get; set; }
+        public string PackageChecksumsSha256 { get; set; }
         public string SettingsWindowName { get; set; }
         public string SettingsApplyName { get; set; }
         public string DisplayScale100Name { get; set; }
@@ -101,8 +116,28 @@ namespace CairoDesktop.Testing.Physical
         public int OmittedBlockerDetails { get; set; }
         public int OwnedChildWindows { get; set; }
         public bool ProfileAbsent { get; set; }
+        public bool OwnedSyntheticProfile { get; set; }
+        public bool DesktopClearExceptOwnedEdgeBars { get; set; }
         public DisplayState Display { get; set; }
     }
+    // Evidence for a single narrowly reviewed post-Explorer Search dismissal.
+    public sealed class SearchHostRecoveryState
+    {
+        public bool AfterExplorerRestart { get; set; }
+        public bool OutsideCaptureAndInput { get; set; }
+        public bool OwnedChild { get; set; }
+        public bool ExactSignedSearchHost { get; set; }
+        public bool SearchSameSession { get; set; }
+        public bool ExpectedForeground { get; set; }
+        public bool NoUserInput { get; set; }
+        public bool PointerUnchanged { get; set; }
+        public bool SearchBackground { get; set; }
+        public bool OpenedByThisAttempt { get; set; }
+        public int SearchProbeMask { get; set; }
+        public int DesktopProbeMask { get; set; }
+        public int Attempt { get; set; }
+    }
+
     public static class PhysicalDesktopPolicy
     {
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
@@ -114,7 +149,9 @@ namespace CairoDesktop.Testing.Physical
         { if (!good) throw new PhysicalGuardException(code); }
         public static bool IsReceiptName(string scenario, string name) => name != null &&
             (Regex.IsMatch(name, @"\A(run-start|metadata|display-[a-f0-9]{32})\.json\z") || scenario == "LiveTheme" &&
-                new[] { "live-theme-away.json", "live-theme-restored.json", "live-theme-abort.json" }.Contains(name, StringComparer.Ordinal));
+                new[] { "live-theme-away.json", "live-theme-restored.json", "live-theme-abort.json" }.Contains(name, StringComparer.Ordinal) ||
+                scenario == "InstalledRecovery" && name == "installed-recovery-abort.json" ||
+                scenario == "DesktopTransitions" && Regex.IsMatch(name, @"\Adesktop-transitions-(?:(default|combined|recovered)-(away|restored)|abort)\.json\z"));
         public static string PublicWindowClass(string name) => new[] { "#32770", "ApplicationFrameWindow", "Windows.UI.Core.CoreWindow", "Xaml_WindowedPopupClass", "Shell_TrayWnd", "Progman", "WorkerW", "tooltips_class32", "Microsoft.UI.Content.DesktopChildSiteBridge", "Windows.UI.Composition.DesktopWindowContentBridge" }.Contains(name, StringComparer.Ordinal) ? name :
             name?.StartsWith("HwndWrapper[", StringComparison.Ordinal) == true ? "WPF" : name?.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) == true ? "Chromium" : "other";
         public static int? PublicScaleChoice(string name)
@@ -142,7 +179,17 @@ namespace CairoDesktop.Testing.Physical
             Require(review.ExpiresUtc > now && review.ExpiresUtc <= now.AddDays(1), "review-expiry");
             Require(!string.IsNullOrWhiteSpace(review.MachineName) && !string.IsNullOrWhiteSpace(review.UserSid) && review.SessionId > 0, "review-identity");
             Require(Hash(review.Head, 40) && Hash(review.Tree, 40) && Hash(review.BaseCommit, 40), "review-source");
-            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules" || review.Scenario == "LiveTheme" || review.Scenario == "WidgetSdkSample", "physical-scenario");
+            Require(review.Scenario == "HorizontalBars" || review.Scenario == "TaskWidgets" || review.Scenario == "VerticalLauncher" || review.Scenario == "KeybindingFeedback" || review.Scenario == "ApplicationRules" || review.Scenario == "LiveTheme" || review.Scenario == "WidgetSdkSample" || review.Scenario == "DesktopIntegrated" || review.Scenario == "DesktopComparison" || review.Scenario == "DesktopTransitions" || review.Scenario == "DesktopWatch" || review.Scenario == "InstalledRecovery", "physical-scenario");
+            Require(review.Scenario is not ("DesktopTransitions" or "DesktopWatch" or "InstalledRecovery") || !string.IsNullOrWhiteSpace(review.SyntheticProfileManifest), "physical-profile-manifest-required");
+            Require(review.Scenario is "DesktopTransitions" or "DesktopWatch" or "InstalledRecovery" || review.SyntheticProfileManifest == null, "physical-profile-manifest-scenario");
+            Require(review.Scenario != "DesktopWatch" || !string.IsNullOrWhiteSpace(review.PwshPath) && Path.IsPathFullyQualified(review.PwshPath) && Hash(review.PwshSha256,64), "physical-watch-powershell-pin");
+            Require(review.Scenario == "DesktopWatch" || review.PwshPath == null && review.PwshSha256 == null, "physical-watch-powershell-scenario");
+            Require(!review.AllowSearchHostRecovery || review.Scenario == "DesktopTransitions", "physical-search-recovery-scenario");
+            var installedPaths=new[]{review.Installer,review.PackageManifest,review.ReleaseManifest,review.Sbom,review.PackageChecksums};
+            var installedHashes=new[]{review.InstallerSha256,review.PackageManifestSha256,review.ReleaseManifestSha256,review.SbomSha256,review.PackageChecksumsSha256};
+            if(review.Scenario=="InstalledRecovery")
+                Require(installedPaths.All(value=>!string.IsNullOrWhiteSpace(value)) && installedHashes.All(value=>Hash(value,64)),"physical-installed-package-pins");
+            else Require(!review.AllowPerUserInstallation && installedPaths.All(value=>value==null) && installedHashes.All(value=>value==null),"physical-installation-scenario");
             Require(review.Scale == "Low" || review.Scale == "High", "physical-scale");
             Require(review.TimeoutSeconds >= 60 && review.TimeoutSeconds <= 1200, "physical-timeout");
             Require(review.Files != null && review.Files.Length > 0 && review.Files.Length <= 4096, "review-files");
@@ -234,6 +281,23 @@ namespace CairoDesktop.Testing.Physical
                 verifiedExplorer && expectedExplorerForeground && windowClass=="Xaml_WindowedPopupClass" && visible &&
                 !minimized && !task && !tool && cloak==0 && TaskbarTooltipGeometry(state.Display,popup,taskbar);
         }
+        // Separate installed route. The absence-based route above is unchanged.
+        public static bool CanRecoverInstalledTaskbarTooltip(PhysicalReview review,ConsoleState state,bool stoppedExitOrPrelaunch,bool ownedProfileVerified,
+            bool verifiedExplorer,bool expectedExplorerForeground,string windowClass,bool visible,bool minimized,bool task,bool tool,int cloak,int[] popup,int[] taskbar)
+        {
+            if(review?.Scenario!="InstalledRecovery" || !review.AllowPerUserInstallation || !review.AllowTaskbarTooltipHoverRecovery ||
+                !stoppedExitOrPrelaunch || !ownedProfileVerified || state==null || state.BlockerCategories==null)return false;
+            try{ValidateConsole(review,state,false,true);}catch(PhysicalGuardException){return false;}
+            return state.Explorer && state.TaskbarVisible && state.TaskbarUnoccluded && state.DesktopUnoccluded && !state.ProfileAbsent && state.OwnedSyntheticProfile &&
+                !state.OtherApplication && state.UnrelatedWindows && state.OmittedBlockerDetails==0 && state.BlockerDetails?.Count==1 &&
+                state.PointerObservationAvailable && (state.UnrelatedWindowCount==1 && state.BlockerCategories.Count==1 ||
+                    state.VerifiedClosedSettingsPair && state.UnrelatedWindowCount==2 && state.BlockerCategories.Count==2 &&
+                    state.BlockerCategories.TryGetValue("cloaked-unverified-frame",out int frames) && frames==1) &&
+                state.BlockerCategories.TryGetValue("visible-user-window",out int count) && count==1 &&
+                verifiedExplorer && expectedExplorerForeground && windowClass=="Xaml_WindowedPopupClass" && visible &&
+                !minimized && !task && !tool && cloak==0 && TaskbarTooltipGeometry(state.Display,popup,taskbar);
+        }
+
         public static bool SamePath(string a, string b) => !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
         public static string Within(string root, string relative)
         {
@@ -287,6 +351,15 @@ namespace CairoDesktop.Testing.Physical
             }
             foreach (string relative in new[] { "scripts/PhysicalDesktop.ps1", "scripts/PhysicalDisplay.ps1", "scripts/PhysicalDesktop.Common.psm1", "scripts/PhysicalScale.Common.psm1", "scripts/PhysicalDesktop.Contract.cs", "scripts/PhysicalDesktop.Native.cs", "scripts/HostedDesktop.Native.cs", review.Host })
                 Require(expected.ContainsKey(Within(review.Workspace, relative)), "physical-required-file");
+            if(review.Scenario=="InstalledRecovery")
+            {
+                string[] paths={review.Installer,review.PackageManifest,review.ReleaseManifest,review.Sbom,review.PackageChecksums};
+                string[] hashes={review.InstallerSha256,review.PackageManifestSha256,review.ReleaseManifestSha256,review.SbomSha256,review.PackageChecksumsSha256};
+                for(int i=0;i<paths.Length;i++)Require(expected.TryGetValue(Within(review.Workspace,paths[i]),out var hash) && string.Equals(hash,hashes[i],StringComparison.OrdinalIgnoreCase),"physical-installed-artifact-pin");
+                Require(expected.ContainsKey(Within(review.Workspace,"scripts/PhysicalInstalled.Contract.cs")),"physical-installed-contract-pin");
+            }
+            if (review.SyntheticProfileManifest != null)
+                Require(expected.ContainsKey(Within(review.Workspace, review.SyntheticProfileManifest)), "physical-profile-manifest-pin");
             string host = Within(review.Workspace, review.Host), binaries = Within(review.Workspace, review.Binaries);
             if (review.Scenario == "WidgetSdkSample")
                 foreach (string leaf in new[] { "PlanB.SampleWidget.dll", "widget.json" })
@@ -310,6 +383,182 @@ namespace CairoDesktop.Testing.Physical
             using (var stream = File.OpenRead(review.DotnetPath))
                 Require(string.Equals(Convert.ToHexString(SHA256.HashData(stream)), review.DotnetSha256, StringComparison.OrdinalIgnoreCase), "physical-toolchain-digest");
             Require(Command(review, review.DotnetPath, "--version") == review.SdkVersion, "physical-sdk-version");
+            if (review.Scenario == "DesktopWatch")
+            {
+                RejectLinks(review.PwshPath);
+                Require(Path.GetFileName(review.PwshPath).Equals("pwsh.exe",StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(review.PwshPath))),review.PwshSha256,StringComparison.OrdinalIgnoreCase),"physical-watch-powershell-digest");
+            }
+        }
+
+        public static void ValidateLiveConsole(PhysicalReview review, ConsoleState state)
+        {
+            if (review.Scenario == "LiveTheme") { ValidateConsole(review, state, true, false); return; }
+            Require(review.Scenario == "DesktopTransitions", "physical-live-scenario");
+            ValidateConsole(review, state, false, false);
+            Require(state.Explorer && state.TaskbarVisible && state.TaskbarUnoccluded && (state.DesktopUnoccluded || state.DesktopClearExceptOwnedEdgeBars) &&
+                !state.OtherApplication && !state.UnrelatedWindows && !state.ProfileAbsent && state.OwnedSyntheticProfile, "physical-owned-live-clean-state");
+        }
+
+        private static bool SearchRecoveryCommon(PhysicalReview review, ConsoleState state, SearchHostRecoveryState proof)
+        {
+            if(review?.AllowSearchHostRecovery!=true || review.Scenario!="DesktopTransitions" || state==null || proof==null) return false;
+            try { ValidateReview(review,DateTimeOffset.UtcNow);ValidateConsole(review,state,false,false); } catch(PhysicalGuardException) { return false; }
+            return state.Explorer && state.TaskbarVisible && state.TaskbarUnoccluded && !state.OtherApplication && !state.UnrelatedWindows && state.UnrelatedWindowCount==0 && state.BlockerCategories?.Count==0 &&
+                !state.ProfileAbsent && state.OwnedSyntheticProfile && state.OwnedChildWindows>0 &&
+                proof.AfterExplorerRestart && proof.OutsideCaptureAndInput && proof.OwnedChild && proof.ExactSignedSearchHost &&
+                proof.SearchSameSession && proof.ExpectedForeground && proof.NoUserInput && proof.PointerUnchanged;
+        }
+        public static bool CanRecoverSearchHost(PhysicalReview review,ConsoleState state,SearchHostRecoveryState proof) =>
+            SearchRecoveryCommon(review,state,proof) && !state.DesktopUnoccluded && !state.DesktopClearExceptOwnedEdgeBars &&
+            proof.SearchBackground && !proof.OpenedByThisAttempt && proof.Attempt==0 &&
+            proof.SearchProbeMask==0x38 && proof.DesktopProbeMask==0x1c7;
+        public static bool CanCloseRecoveredSearchHost(PhysicalReview review,ConsoleState state,SearchHostRecoveryState proof) =>
+            SearchRecoveryCommon(review,state,proof) && !proof.SearchBackground && proof.OpenedByThisAttempt && proof.Attempt==1;
+
+        public static bool WatchConsoleMembers(int watcherPid, int appPid, int callerPid, int[] members) =>
+            watcherPid > 0 && appPid > 0 && callerPid > 0 && watcherPid != appPid && watcherPid != callerPid && appPid != callerPid &&
+            members != null && members.Length is >= 1 and <= 2 && members.Distinct().Count() == members.Length &&
+            members.Contains(watcherPid) && members.All(pid => pid == watcherPid || pid == appPid);
+    }
+
+    public sealed class ProfileSeedFile
+    {
+        public string Area { get; set; }
+        public string Path { get; set; }
+        public string Content { get; set; }
+    }
+    public sealed class ProfileSeed
+    {
+        public int Schema { get; set; }
+        public string Scenario { get; set; }
+        public ProfileSeedFile[] Files { get; set; }
+    }
+    public static class PhysicalOwnedProfile
+    {
+        private const string Marker = "physical-desktop-owner.json";
+        public static ProfileSeed ReadSeed(PhysicalReview review)
+        {
+            PhysicalDesktopPolicy.Require(review.Scenario is "DesktopTransitions" or "DesktopWatch" or "InstalledRecovery", "physical-owned-profile-scenario");
+            string path = PhysicalDesktopPolicy.Within(review.Workspace, review.SyntheticProfileManifest);
+            var pin = review.Files.SingleOrDefault(f => PhysicalDesktopPolicy.SamePath(PhysicalDesktopPolicy.Within(review.Workspace, f.Path), path));
+            PhysicalDesktopPolicy.Require(pin != null && File.Exists(path) && new FileInfo(path).Length < 65536 &&
+                string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), pin.Sha256, StringComparison.OrdinalIgnoreCase), "physical-profile-seed-pin");
+            var seed = JsonSerializer.Deserialize<ProfileSeed>(File.ReadAllBytes(path), new JsonSerializerOptions {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow });
+            PhysicalDesktopPolicy.Require(seed?.Schema == 1 && seed.Scenario == review.Scenario && seed.Files?.Length is >= 3 and <= 16, "physical-profile-seed-schema");
+            PhysicalDesktopPolicy.Require(seed.Files.All(f => f != null && f.Area is "local" or "roaming" && f.Content != null && f.Content.Length < 32768) &&
+                seed.Files.Select(f => f.Area + "/" + f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() == seed.Files.Length, "physical-profile-seed-files");
+            foreach (var file in seed.Files) FilePath(review, file);
+            return seed;
+        }
+        private static string FilePath(PhysicalReview review, ProfileSeedFile file) => PhysicalDesktopPolicy.Within(
+            file.Area == "local" ? review.ProfileLocalDirectory : review.ProfileRoamingDirectory, file.Path);
+        public static void Create(PhysicalReview review)
+        {
+            PhysicalDesktopPolicy.Require(review.Scenario!="InstalledRecovery" || review.AllowPerUserInstallation,"physical-installation-not-authorized");
+            var seed = ReadSeed(review);
+            foreach (string root in new[] { review.ProfileLocalDirectory, review.ProfileRoamingDirectory })
+            {
+                PhysicalDesktopPolicy.RejectLinks(root);
+                PhysicalDesktopPolicy.Require(!Directory.Exists(root) && !File.Exists(root), "physical-owned-profile-preexists");
+            }
+            // Rollback remembers only entries this invocation created.
+            var createdDirectories=new List<string>();var createdFiles=new List<string>();
+            void EnsureDirectory(string path)
+            {
+                if(createdDirectories.Contains(path,StringComparer.OrdinalIgnoreCase))return;
+                string root=path.StartsWith(review.ProfileLocalDirectory,StringComparison.OrdinalIgnoreCase)?review.ProfileLocalDirectory:review.ProfileRoamingDirectory;
+                if(!PhysicalDesktopPolicy.SamePath(path,root))EnsureDirectory(System.IO.Path.GetDirectoryName(path));
+                PhysicalDesktopPolicy.RejectLinks(path);PhysicalDesktopPolicy.Require(!Directory.Exists(path)&&!File.Exists(path),"physical-owned-profile-raced-entry");
+                Directory.CreateDirectory(path);createdDirectories.Add(path);
+            }
+            try
+            {
+                EnsureDirectory(review.ProfileLocalDirectory);EnsureDirectory(review.ProfileRoamingDirectory);
+                foreach(var file in seed.Files)
+                {
+                    string path=FilePath(review,file);EnsureDirectory(System.IO.Path.GetDirectoryName(path));
+                    using var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);createdFiles.Add(path);stream.Write(System.Text.Encoding.UTF8.GetBytes(file.Content));
+                }
+                Mark(review);
+            }
+            catch
+            {
+                foreach(string path in createdFiles){PhysicalDesktopPolicy.RejectLinks(path);File.Delete(path);}
+                foreach(string directory in createdDirectories.OrderByDescending(x=>x.Length)){PhysicalDesktopPolicy.RejectLinks(directory);Directory.Delete(directory,false);}
+                throw;
+            }
+        }
+
+        public static void Mark(PhysicalReview review)
+        {
+            var seed = ReadSeed(review);
+            foreach (var file in seed.Files)
+                PhysicalDesktopPolicy.Require(File.ReadAllBytes(FilePath(review, file)).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(file.Content)), "physical-profile-seed-content");
+            using var self = Process.GetCurrentProcess();
+            string marker = System.IO.Path.Combine(review.ProfileLocalDirectory, Marker); PhysicalDesktopPolicy.RejectLinks(marker);
+            using var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(stream, new { reviewDigest = review.Digest, review.RunId, pid = self.Id, startTicksUtc = self.StartTime.ToUniversalTime().Ticks });
+        }
+        // Caller first proves every owned writer is stopped. No recursive
+        // deletion: a new or unknown directory/file prevents root removal.
+        public static void DeleteVerified(PhysicalReview review,int ownerPid,long startTicksUtc,bool allowGenerated=false)
+        {
+            var files=new List<string>();var directories=new List<string>();
+            Inspect(review,ownerPid,startTicksUtc,allowGenerated,files,directories);
+            // Delete only the inspected snapshot. A subsequently added entry
+            // makes nonrecursive directory removal fail and remains untouched.
+            foreach(string path in files){PhysicalDesktopPolicy.RejectLinks(path);File.Delete(path);}
+            foreach(string directory in directories.OrderByDescending(x=>x.Length)){PhysicalDesktopPolicy.RejectLinks(directory);Directory.Delete(directory,false);}
+        }
+        public static bool Verify(PhysicalReview review,int ownerPid,long startTicksUtc,bool allowGenerated=false) => Inspect(review,ownerPid,startTicksUtc,allowGenerated,null,null);
+        private static bool Inspect(PhysicalReview review,int ownerPid,long startTicksUtc,bool allowGenerated,List<string> verifiedFiles,List<string> verifiedDirectories)
+        {
+            var seed = ReadSeed(review); string marker = System.IO.Path.Combine(review.ProfileLocalDirectory, Marker); PhysicalDesktopPolicy.RejectLinks(marker);
+            PhysicalDesktopPolicy.Require(File.Exists(marker) && new FileInfo(marker).Length < 2048, "physical-profile-owner-marker");
+            using var document = JsonDocument.Parse(File.ReadAllBytes(marker)); var root = document.RootElement;
+            PhysicalDesktopPolicy.Require(root.GetProperty("reviewDigest").GetString() == review.Digest && root.GetProperty("RunId").GetString() == review.RunId &&
+                root.GetProperty("pid").GetInt32() == ownerPid && root.GetProperty("startTicksUtc").GetInt64() == startTicksUtc, "physical-profile-owner-identity");
+            var expected = seed.Files.ToDictionary(f => FilePath(review, f), f => f, StringComparer.OrdinalIgnoreCase);
+            var allowedDirectories=new HashSet<string>(StringComparer.OrdinalIgnoreCase){review.ProfileLocalDirectory,review.ProfileRoamingDirectory};
+            foreach(string path in expected.Keys)
+                for(string parent=System.IO.Path.GetDirectoryName(path);parent!=null && !allowedDirectories.Contains(parent);parent=System.IO.Path.GetDirectoryName(parent))allowedDirectories.Add(parent);
+            if(review.Scenario=="DesktopTransitions")allowedDirectories.Add(System.IO.Path.Combine(review.ProfileRoamingDirectory,"config"));
+            if(allowGenerated && review.Scenario=="DesktopWatch")allowedDirectories.Add(System.IO.Path.Combine(review.ProfileLocalDirectory,"Logs"));
+            foreach (string directory in new[] { review.ProfileLocalDirectory, review.ProfileRoamingDirectory })
+            {
+                PhysicalDesktopPolicy.RejectLinks(directory);
+                var pending = new Stack<string>(); pending.Push(directory);
+                while(pending.Count>0)
+                {
+                    string current=pending.Pop();verifiedDirectories?.Add(current);
+                    foreach(string path in Directory.EnumerateFileSystemEntries(current))
+                    {
+                    PhysicalDesktopPolicy.RejectLinks(path);
+                    if(Directory.Exists(path)){PhysicalDesktopPolicy.Require(allowedDirectories.Contains(path),"physical-profile-unexpected-directory");pending.Push(path);continue;}
+                    verifiedFiles?.Add(path);
+                    if (PhysicalDesktopPolicy.SamePath(path, marker)) continue;
+                    if (expected.Remove(path, out var file))
+                    {
+                        byte[] bytes=File.ReadAllBytes(path);
+                        bool allowedConfig=allowGenerated && review.Scenario=="DesktopWatch" && file.Area=="roaming" && file.Path=="config/desktop.toml" &&
+                            bytes.SequenceEqual(System.Text.Encoding.UTF8.GetBytes("schema=1\nclock.format='HH:mm:ss'\n"));
+                        PhysicalDesktopPolicy.Require(bytes.SequenceEqual(System.Text.Encoding.UTF8.GetBytes(file.Content)) || allowedConfig, "physical-profile-seed-changed"); continue;
+                    }
+                    bool transitionConfig=review.Scenario=="DesktopTransitions" && PhysicalDesktopPolicy.SamePath(System.IO.Path.GetDirectoryName(path),System.IO.Path.Combine(review.ProfileRoamingDirectory,"config")) &&
+                        (System.IO.Path.GetFileName(path)=="aliases.toml" && File.ReadAllText(path)=="schema=1\n[aliases.aumid]\n'PlanB.Integrated_abc!Draw'='Draw'\n" ||
+                         System.IO.Path.GetFileName(path)=="rules.toml" && File.ReadAllText(path)=="schema=1\n[[rules]]\nmatch.aumid=['PlanB.Integrated_abc!Draw']\ngroup='制作'\npreviews=false\n" ||
+                         System.IO.Path.GetFileName(path)=="desktop.toml" && new[]{"schema=1\n[[bar]]\nid='integrated'\nreplaces=['menubar','taskbar']\nsize=48\nleft=['programs','quicklaunch']\ncenter=['windows']\nright=['clock','task-list']\n","schema=1\n[[bar]]\nsize='invalid'\n"}.Contains(File.ReadAllText(path),StringComparer.Ordinal));
+                    if(transitionConfig)continue;
+                    bool generated = allowGenerated && review.Scenario == "DesktopWatch" && new FileInfo(path).Length <= 4 * 1024 * 1024 &&
+                        (PhysicalDesktopPolicy.SamePath(System.IO.Path.GetDirectoryName(path), System.IO.Path.Combine(review.ProfileLocalDirectory, "Logs")) && System.IO.Path.GetExtension(path) == ".log" ||
+                        PhysicalDesktopPolicy.SamePath(System.IO.Path.GetDirectoryName(path), review.ProfileLocalDirectory) && new[] { "lifecycle.jsonl", "lifecycle.jsonl.previous", "recovery-state.json", "recovery-state.json.tmp" }.Contains(System.IO.Path.GetFileName(path), StringComparer.Ordinal));
+                    PhysicalDesktopPolicy.Require(generated, "physical-profile-unexpected-file");
+                    }
+                }
+            }
+            PhysicalDesktopPolicy.Require(expected.Count == 0, "physical-profile-seed-missing"); return true;
         }
     }
 }

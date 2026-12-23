@@ -882,6 +882,153 @@ between the row selection and proposed-name editor.
 Rerun `-AliasRefresh` on the same candidate to verify existing Settings surfaces.
 The full `./build.ps1 -Target Verify` remains required after all alias checkpoints.
 
+## Real transitions and the source watch loop
+
+Run `DesktopTransitions` and `DesktopWatch` through the independently reviewed
+physical runner at both Low and High, with fresh review IDs and a timeout of at
+most 1200 seconds per run. These exercise the approved console, not a fresh guest.
+Each review pins `syntheticProfileManifest` in `files`; use the corresponding
+`Cairo Desktop/Tests/PhysicalFixtures/{Scenario}.Profile.json`. Watch also pins
+`pwshPath` and `pwshSha256` to the exact PowerShell 7 x64 executable.
+
+`DesktopTransitions` reuses the integrated production service graph in
+ComponentHost. Default, combined, and recovered default layouts each undergo a
+real same-process DPI/text away-and-back change and two real Explorer restarts.
+Recovered means rejecting invalid explicit layout bytes, then removing that
+owned invalid file to restore lower-layer defaults. It does not mean installed
+recovery. Every boundary checks visible Programs/list popups, safe UIA, actual
+owned-pointer grouped hover with zero native thumbnail/Peek calls, observed
+work-area reservations, minimized-target bounds, registration/handler counts,
+and preserved synthetic imported inputs. DPI events, native/WPF DPI values and process/thread/window awareness
+are recorded separately. The dotnet-hosted transition fixture selects its PMv2
+dispatcher context before WPF initialization; the actual desktop executable uses
+its own PMv2 manifest. Required final crops/UIA are
+`desktop-transitions-{Low,High}.{png,uia.json}`; intermediate evidence remains.
+The original desktop-clear observation remains recorded. Ongoing live admission
+may separately account for only an exact child's narrow full-width WPF edge bar
+covering a desktop probe after DPI growth; fresh admission is unchanged.
+
+`DesktopWatch` runs the unmodified `scripts/Watch-Desktop.ps1` in a fresh source
+clone under the reviewed workspace's ignored artifacts directory. Only that
+clone receives a Debug-only startup probe; shipping sources and projects have no
+probe hook. The actual `CairoDesktop.exe` process reports its PID/start time,
+binary digest, native bars, UIA and narrow captures. Visible XAML and C# menu margin edits (12 and 24 DIPs) are verified through
+actual icon and Programs displacement in physical pixels. A failed compiler
+build, repair and automatic config-only
+reload are observed. The failed build retains the last working process and its
+actual rendered evidence. Config-only save must apply without restarting it.
+The probe awaits a real startup coordinator completion before restoring Explorer
+for evidence; config-only saves still wait for automatic publication.
+The scenario uses a new private console, proves its exact watcher/app membership,
+and sends a real scoped Ctrl+C while ignoring only the attached controller.
+
+Both scenarios reject preexisting canonical profile state, use only pinned
+synthetic content, verify ownership and known files/directories before removal,
+and retain mismatched state with a failure receipt. Watch refuses existing
+automatic import sources, stops its owned writers before cleanup and restores
+its temporary source edits. An unrecognized file, even an empty directory or a
+link, prevents profile removal. Physical output contains JSON and PNG only.
+Docking, mixed-DPI monitor changes, RDP, sign-in and installed recovery remain
+separate evidence requirements. Deterministic monitor-removal policy fixtures
+do not replace physical monitor coverage.
+
+## Integrated physical desktop and starting-build comparison
+
+`DesktopIntegrated` uses the independently reviewed physical runner described in
+[physical desktop testing](physical-desktop-testing.md). Run Low and High with
+fresh review IDs, exact source/binary inventories and a 1200-second timeout.
+The tested PID is ComponentHost, which owns production configuration, menu,
+taskbar, layout, widget and native appbar services. Task inventory and one
+registered counting command are synthetic; this does not prove executable
+startup, installed recovery or guest isolation.
+
+The fixture imports a categorized synthetic upstream profile through the actual
+import API, retains its backups, checks the nine executable labels and packaged
+alias, and reloads 50 generations. Each generation records actual HWND/PID,
+geometry claims, native handler counts, views, metadata operations, private and
+managed memory, and dispatcher latency. The optional internal metadata observer
+is accompanied by per-generation ownership snapshots: native registration
+handles, shared name owner, widget root identities, actual task container IDs,
+and unloaded replaced rows. Collection-view refresh may regenerate item
+containers; the production widget roots and registrations must remain stable.
+Cleanup disposes appearance and services before dispatcher shutdown and reports
+each failed owner independently with typed method evidence. The observer
+is unset in normal desktop use. It receives fixed operation IDs only. Native
+reload request completion can be superseded, and file diagnostics reach the UI
+through a separate dispatcher callback. Failure scenarios wait for their located
+diagnostic and known-good resource/native state; repairs independently wait for
+the applied identity and cleared diagnostic. Receipts retain request status,
+requested file digest and observed diagnostic rather than treating an awaited
+reload request as publication evidence. Native
+identity probes and metadata cache misses must execute away from the UI thread.
+Invalid saves, open-popup deferral, failed widget mounting, invalid appearance,
+task-list and grouped caption privacy, keyboard focus, tray and Settings surfaces
+retain assertions and UIA. Inspect `desktop-integrated-{Low,High}.png`, list,
+tray and Settings PNG/UIA pairs, caption UIA and the complete scenario JSON.
+Each capture has an explicit phase and waits for settled geometry, opacity and
+the owned foreground. The shared capture helper retains every provider,
+containment, occlusion and opaque-backdrop guard. A failed image retains its
+public check ID and metrics; after safe popup closure, later surfaces may
+collect independent evidence. Any failed or missing capture still fails the
+scenario. Inspect `captureFailures`, `capturedSurfaces` and source-state fields.
+Layout transactions may reapply Explorer replacement. The fixture explicitly
+restores visible Explorer after final compensation and independently verifies
+its visible, unoccluded, settled state before every image. Settings uses the
+same coordinator/metadata, with menu extras retired before notification controls
+are enabled and the existing lazy tray owner contains only the same synthetic
+icon. Its native tray handle must remain absent. Its capture includes the actual
+WPF content inside the Settings window; native nonclient chrome lies outside
+the crop and the usual containment/backdrop guards still apply.
+After keyboard traversal, the actual pinned row and heading are scrolled into
+the existing viewport. Before and after capture, their bounds must fit both the
+viewport and physical content crop, with retained visible keyboard focus.
+Inspect the recorded viewport bounds and scoped pinned-row UIA alongside PNGs;
+an off-viewport row in an automation tree does not establish visual evidence.
+Each of the 50 reloads positively checks both current packaged task UIA names,
+rejects the prior generation's label, and rejects both synthetic classic window
+titles as well as the shared privacy canaries. The title oracle first detects
+both deliberately exposed classic titles through real UIA.
+The memory guard permits less than 64 MiB growth after ten warmup reloads;
+the 50 raw samples and elapsed input measurements must still be reviewed for a
+trend. This finite test does not prove an asymptotic memory bound.
+
+Run the separate physical `DesktopComparison` scenario on both original and
+current production assemblies before running integrated scenarios, with identical
+display, text, SDK and clean-console conditions (300-second timeout). The shared
+workload invokes the production `ApplicationInfo.Name` getter used by the original
+Programs binding, and `DisplayName` used by the current binding. It constructs 20
+descriptors, reads their labels 1000 times in the cold phase, then reuses exactly
+those descriptors for another 1000 warm reads. It checks expected labels and
+records actual rendering events, dispatcher samples and private/managed memory
+in `desktop-comparison.json`. Cold means the first descriptor batch, not an OS
+cache reset. The original build has no live configuration coordinator or naming
+cache instrumentation; these measurements are not reload or metadata parity.
+Explain measured differences using both raw reports and their production getter
+and binary identities. Do not compare the isolated label workload's memory to
+the integrated service graph's memory.
+
+For the original build, overlay only the baseline host, shared workload,
+physical authorization adapter and physical runner sources onto an isolated
+checkout of the original base. Keep every original production file unchanged.
+Build the original app normally, then build:
+
+```powershell
+dotnet build 'Cairo Desktop/Tests/CairoDesktop.DesktopBaselineHost/CairoDesktop.DesktopBaselineHost.csproj' `
+  -c Release -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true `
+  --artifacts-path artifacts/physical-baseline-host
+```
+
+This reflection-only host runs the same physical admission and comparison code
+without referencing later production APIs. Include its complete output and the
+original production binary directory in the independent review inventory.
+The candidate uses its normal ComponentHost build. Both admit comparison only
+through the physical authorization channel; hosted guards are unchanged.
+
+Focused deterministic evidence includes the two observer regressions in
+`WindowMetadataCacheTests` and the two physical admission cases in
+`PhysicalDesktopTests.IntegratedAndComparisonScenariosRetainAllPhysicalGates`.
+Full Verify remains the separate milestone gate.
+
 ## Historical measured baseline
 
 Local Release measurements on 2026-12-16, SDK 10.0.401, preserve 10 folder
@@ -908,3 +1055,13 @@ physical harness runs `VerticalLauncher` at both named scales, producing
 `vertical-launcher-Low.png`, `vertical-launcher-High.png` and matching UIA.
 See [physical desktop testing](physical-desktop-testing.md) for console and
 review requirements; full Verify and coverage policy remain acceptance gates.
+
+Installed delivery acceptance uses the exact second x64 package-check output
+with the separately authorized `InstalledRecovery` physical scenario at both
+scales. The external controller pre-seeds synthetic existing data, edits one
+real alias row, verifies malformed/missing-widget rejection and usable menus,
+then exercises explicit recovery, exit, uninstall and profile retention.
+Installation is default-off and never authorized by a build or test pass.
+See [the installed recovery contract](physical-desktop-testing.md#exact-installed-package-recovery)
+for exact review fields, package paths, cleanup boundaries and the repeatable
+`New-DesktopAcceptanceIndex.ps1` evidence format.
