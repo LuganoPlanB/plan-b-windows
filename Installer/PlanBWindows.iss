@@ -19,7 +19,6 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 AppMutex=PlanB.Windows
-UninstallAppMutex=PlanB.Windows
 WizardStyle=modern
 SetupIconFile=inst_icon.ico
 LicenseFile=License.txt

@@ -6,7 +6,12 @@ to see your newest files first.
 
 ## Try it on Windows 11
 
-Use an x64 PC, PowerShell 7 and the .NET 10 SDK specified in [global.json](global.json).
+[Download the latest x64 installer](https://github.com/LuganoPlanB/windows/releases/latest).
+Choose the EXE and check it against the attached SHA256SUMS. The installer
+is unsigned, so Windows may show an unknown publisher warning. Install it
+under your own account. Remove any older NSIS preview first.
+
+To build from source, use an x64 PC, PowerShell 7 and the .NET 10 SDK specified in [global.json](global.json).
 From the repository root, build a self-contained copy with
 `./build.ps1 -Target Publish -Profile x64`. See [Build and run](docs/BUILDING.md)
 for the launch command and output folder. This preview is unsigned.
