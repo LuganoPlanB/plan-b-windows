@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#requires -Version 7.0
+param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Compiler)
+$ErrorActionPreference = 'Stop'
+Import-Module "$PSScriptRoot/ReleaseManifest.psm1"
+Import-Module "$PSScriptRoot/Packaging.psm1"
+$root = Split-Path $PSScriptRoot
+$stage = Join-Path $root 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64'
+$out = Join-Path $root 'artifacts/release'
+$Compiler = (Resolve-Path -LiteralPath $Compiler).Path
+Set-Location $root
+if (Test-Path $out) { throw 'A fresh artifacts/release directory is required.' }
+$source = Get-ReleaseSource $root
+if ($source.dirty) { throw 'Clean checkout required.' }
+& pwsh -NoProfile -File ./build.ps1 -Target Publish -Profile x64 -ReleaseVersion $Version
+if ($LASTEXITCODE) { throw 'Versioned publish failed.' }
+
+$inputs = @(Get-PackageInputs $stage)
+foreach ($required in 'CairoDesktop.exe','CairoDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt') {
+    if ($required -notin $inputs.path) { throw "Missing $required" }
+}
+foreach ($file in $inputs.path -match '^(CairoDesktop|PlanB\.Cli).*\.(dll|exe)$') {
+    $pe = (Get-Item -LiteralPath (Join-Path $stage $file)).VersionInfo
+    if ($pe.ProductVersion -cne $Version -or $pe.FileVersion -cne "$Version.0") { throw "Incorrect version on $file" }
+}
+
+New-Item $out -ItemType Directory | Out-Null
+$log = Join-Path $root 'artifacts/inno.log'
+& $Compiler "/O$out" "/DStageDir=$stage" "/DReleaseVersion=$Version" ./Installer/PlanBWindows.iss 2>&1 | Tee-Object -FilePath $log
+if ($LASTEXITCODE -or (Select-String -Path $log -Pattern '^Warning:')) { throw 'Inno Setup compilation failed or emitted warnings.' }
+if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: ([0-9.]+)') { throw 'Missing compiler version.' }
+$tools = @{inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
+$tools.sdk = (& dotnet --version | Out-String).Trim()
+if ($LASTEXITCODE) { throw 'Cannot record SDK.' }
+$tools.packageRoot = (& dotnet nuget locals global-packages --list --force-english-output | Out-String).Trim() -replace '^global-packages:\s*', ''
+if ($LASTEXITCODE -or !(Test-Path $tools.packageRoot)) { throw 'Missing package metadata.' }
+$after = Get-ReleaseSource $root
+if ($after.dirty -or $after.revision -ne $source.revision) { throw 'Source changed during build.' }
+New-ReleaseManifest -PublishDirectory $stage -OutputDirectory $out -Installer "$out/Plan-B-Windows-$Version-x64.exe" `
+    -Inputs $inputs -Source $source -Toolchain $tools -ReleaseVersion $Version
