@@ -35,12 +35,14 @@ namespace CairoDesktop.Infrastructure.Services
             string image = Native.QueryFullProcessImageName(handle, 0, path, ref length) ? path.ToString() : null;
             uint size = 0;
             string id = null;
-            if (Native.GetApplicationUserModelId(handle, ref size, null) == 122 && size > 1 && size <= 131)
+            int status = Native.GetApplicationUserModelId(handle, ref size, null);
+            if (status == 122 && size > 1 && size <= 131)
             {
                 var buffer = new StringBuilder((int)size);
                 if (Native.GetApplicationUserModelId(handle, ref size, buffer) == 0) id = buffer.ToString();
             }
-            return new ProcessIdentity(id, image, started);
+            // APPMODEL_ERROR_NO_PACKAGE / NO_APPLICATION confirm absence.
+            return new ProcessIdentity(id, image, started, string.IsNullOrEmpty(id) && status is not (15700 or 15703));
         }
 
         public bool IsProcessCurrent(uint processId, long started)

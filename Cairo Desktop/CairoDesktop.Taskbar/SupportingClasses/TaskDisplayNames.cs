@@ -59,9 +59,10 @@ namespace CairoDesktop.Taskbar.SupportingClasses
             var state = GetName(window);
             var keys = state?.IdentityKeys;
             var identity = keys == null ? null : new RuleIdentity(keys.ExecutableLeaf, keys.ExactAumid);
-            var result = RuleConfigurationState.Current.Resolve(identity,
-                null, null, true, state?.HasIdentity != true);
-            if (RuleConfigurationState.Pending?.Resolve(identity, null, null, true, state?.HasIdentity != true).Previews.Value == false)
+            bool pending = state?.HasIdentity != true, unavailable = state?.AumidUnavailable == true;
+            var result = RuleConfigurationState.Current.Resolve(identity, null, null, true, pending, unavailable);
+            if (RuleConfigurationState.PreviewOffPending ||
+                RuleConfigurationState.Pending?.Resolve(identity, null, null, true, pending, unavailable).Previews.Value == false)
                 result = result with { Previews = new(false, result.Previews.RuleIndex) };
             return result;
         }

@@ -116,6 +116,100 @@ namespace CairoDesktop.Tests
             }
             finally { RuleConfigurationState.Stage(prior); foreach (var notice in RuleConfigurationState.Notifications()) notice.Run(new Settings()); }
         }
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task DeniedImageWithReadableWindowIdCannotGrantPreviews(bool deniedInitially)
+        {
+            using var rig = new MetadataCacheRig();
+            rig.State.ProcessDenied = deniedInitially;
+            var ui = new QueuedNameContext(); var member = new object();
+            var prior = RuleConfigurationState.Current;
+            Publish("[[rules]]\nmatch.executable=['Editor.exe']\npreviews=false");
+            try
+            {
+                using var names = new TaskDisplayNames(new ObservableCollection<object> { member }, rig.Service, _ => (IntPtr)7, ui);
+                await names.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10)); ui.Drain();
+                if (!deniedInitially)
+                {
+                    Assert.Equal("Editor.exe", names.GetName(member).IdentityKeys.ExecutableLeaf);
+                    Assert.False(names.ResolveRules(member).Previews.Value);
+                    rig.State.ProcessDenied = true;
+                    names.RefreshIdentities(); await names.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10)); ui.Drain();
+                }
+                Assert.True(names.GetName(member).HasIdentity);
+                Assert.Equal("Example_abc!Draw", names.GetName(member).IdentityKeys.ExactAumid);
+                Assert.Null(names.GetName(member).IdentityKeys.ExecutableLeaf);
+                Assert.False(names.ResolveRules(member).Previews.Value);
+                Assert.True(names.Previews.IsSuppressed(member));
+            }
+            finally { RuleConfigurationState.Stage(prior); foreach (var notice in RuleConfigurationState.Notifications()) notice.Run(new Settings()); }
+        }
+
+        [Fact]
+        public async Task DeniedAumidIsDistinctFromVerifiedAbsenceAndFromProcessFallback()
+        {
+            using var rig = new MetadataCacheRig();
+            rig.State.Aumid = null;
+            var ui = new QueuedNameContext(); var member = new object();
+            var prior = RuleConfigurationState.Current;
+            Publish("[[rules]]\nmatch.aumid=['Vendor!Other']\npreviews=true\n[[rules]]\nmatch.aumid=['Vendor!One']\npreviews=false");
+            try
+            {
+                using var names = new TaskDisplayNames(new ObservableCollection<object> { member }, rig.Service, _ => (IntPtr)7, ui);
+                async Task Check(bool allowed)
+                {
+                    await names.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10)); ui.Drain();
+                    Assert.Equal("Editor.exe", names.GetName(member).IdentityKeys.ExecutableLeaf);
+                    Assert.Equal(allowed, names.ResolveRules(member).Previews.Value);
+                    Assert.Equal(!allowed, names.Previews.IsSuppressed(member));
+                }
+                await Check(true);
+                rig.State.ProcessAumidUnavailable = true; names.RefreshIdentities(); await Check(false);
+                rig.State.Aumid = "Vendor!Other"; names.RefreshIdentities(); await Check(true);
+                rig.State.ProcessAumidUnavailable = false; rig.State.ProcessAumid = "Vendor!Other";
+                rig.State.WindowIdDenied = true; names.RefreshIdentities(); await Check(false);
+                rig.State.Aumid = null; rig.State.WindowIdDenied = false; names.RefreshIdentities(); await Check(true);
+            }
+            finally { RuleConfigurationState.Stage(prior); foreach (var notice in RuleConfigurationState.Notifications()) notice.Run(new Settings()); }
+        }
+
+        [Fact]
+        public async Task DeferredGlobalAndPreferenceOffRemainIndependentUntilReleased()
+        {
+            using var rig = new MetadataCacheRig(); var ui = new QueuedNameContext(); var member = new object();
+            var prior = RuleConfigurationState.Current; RuleConfigurationState.Stage(RuleDocument.Default);
+            try
+            {
+                using var names = new TaskDisplayNames(new ObservableCollection<object> { member }, rig.Service, _ => (IntPtr)7, ui);
+                await names.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10)); ui.Drain();
+                var native = new Native(); using var session = new TaskPreviewSession(native);
+                void Configure() => session.Configure(names.ResolveRules(member).Previews.Value, (IntPtr)1, (IntPtr)7, names.GetName(member).IdentityRevision);
+                names.Previews.PropertyChanged += (_, _) => Configure();
+                Configure(); session.SetPeek(true, (IntPtr)1);
+                RuleConfigurationState.Prepare(RuleDocument.Default, globalOff: true);
+                Assert.Equal(new[] { "register", "peek-on", "peek-off", "unregister" }, native.Calls);
+                RuleConfigurationState.DeferPreviewOff(true);
+                RuleConfigurationState.Prepare(null);
+                Configure(); session.SetPeek(true, (IntPtr)1);
+                Assert.False(session.IsRegistered); Assert.Equal(4, native.Calls.Count);
+                RuleConfigurationState.DeferPreviewOff(false);
+                Assert.True(session.IsRegistered);
+                RuleConfigurationState.DeferPreviewOff(true);
+                Assert.False(session.IsRegistered);
+                RuleConfigurationState.Prepare(RuleDocument.Default, globalOff: true);
+                RuleConfigurationState.DeferPreviewOff(false);
+                Assert.False(session.IsRegistered);
+                RuleConfigurationState.Prepare(null);
+                Assert.True(session.IsRegistered);
+            }
+            finally
+            {
+                RuleConfigurationState.DeferPreviewOff(false);
+                RuleConfigurationState.Stage(prior); foreach (var notice in RuleConfigurationState.Notifications()) notice.Run(new Settings());
+            }
+        }
+
         private sealed class Native : ITaskPreviewNative
         {
             internal readonly List<string> Calls = new();

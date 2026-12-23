@@ -30,6 +30,7 @@ namespace CairoDesktop.Tests.Fixtures
             internal ImageRevision Image = new ImageRevision(1, 2, 3, 4);
             internal int PackageCalls, VersionCalls, RevisionReads;
             internal bool MissingPackage, Denied;
+            internal bool ProcessDenied, WindowIdDenied, ProcessAumidUnavailable;
             internal Action BeforeCapture;
             internal Action<ImageRevision> BeforeVersion;
             internal string Product = "Product";
@@ -42,8 +43,9 @@ namespace CairoDesktop.Tests.Fixtures
             private readonly Model state;
             internal Frame(Model state) => this.state = state;
             public uint GetProcessId(IntPtr window) { state.BeforeCapture?.Invoke(); return state.Pid; }
-            public string GetWindowAumid(IntPtr window) => state.Aumid;
-            public ProcessIdentity ReadProcess(uint processId) => new ProcessIdentity(state.ProcessAumid, @"C:\Apps\Editor.exe", state.Started);
+            public string GetWindowAumid(IntPtr window) => state.WindowIdDenied ? throw new UnauthorizedAccessException() : state.Aumid;
+            public ProcessIdentity ReadProcess(uint processId) => state.ProcessDenied ? null :
+                new ProcessIdentity(state.ProcessAumid, @"C:\Apps\Editor.exe", state.Started, state.ProcessAumidUnavailable);
             public bool IsProcessCurrent(uint processId, long started) => state.Pid == processId && state.Started == started;
             public string GetPackageRevision(string exactAumid) =>
                 Interlocked.Increment(ref state.PackageRevisionReads) == state.MissingPackageRevisionAt ? null : state.PackageRevision;

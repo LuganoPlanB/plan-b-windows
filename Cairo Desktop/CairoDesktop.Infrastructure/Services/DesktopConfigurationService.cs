@@ -63,7 +63,14 @@ namespace CairoDesktop.Infrastructure.Services
                 Preflight = Preflight,
                 Enter = windows.BeginConfigurationChange,
                 Report = error => applicationFailure = error,
-                DeferEdit = (key, value) => { pendingEdits[key] = value; status.SetPending(true); editTimer.Start(); },
+                DeferEdit = (key, value) =>
+                {
+                    pendingEdits[key] = value;
+                    if (key == nameof(Settings.EnableTaskbarThumbnails)) RuleConfigurationState.DeferPreviewOff(value is false);
+                    status.SetPending(true); editTimer.Start();
+                },
+                // Cancellation precedes publication. Keep the pixel restriction
+                // until RetryEdits has completed or rolled back the preference.
                 CancelDeferredEdit = key => pendingEdits.Remove(key)
             };
             owner.PreferenceEditCompleted += PreferenceEditCompleted;
@@ -135,7 +142,7 @@ namespace CairoDesktop.Infrastructure.Services
                         var candidate = DesktopConfigurationCompiler.Compile(set.Files, owner);
                         if (!candidate.Success) { RuleConfigurationState.Prepare(null); return candidate.Diagnostic; }
                         if (candidate.BindingDiagnostic != null) { RuleConfigurationState.Prepare(null); return candidate.BindingDiagnostic; }
-                        RuleConfigurationState.Prepare(candidate.Rules);
+                        RuleConfigurationState.Prepare(candidate.Rules, !candidate.Snapshot.Privacy.TaskPreviews);
                         if (!Ready())
                         {
                             waiting = true;
@@ -202,7 +209,16 @@ namespace CairoDesktop.Infrastructure.Services
             editTimer.Stop();
             var edits = pendingEdits.ToArray();
             pendingEdits.Clear();
-            foreach (var edit in edits) typeof(Settings).GetProperty(edit.Key).SetValue(settings, edit.Value);
+            try
+            {
+                foreach (var edit in edits) typeof(Settings).GetProperty(edit.Key).SetValue(settings, edit.Value);
+            }
+            finally
+            {
+                // A new override may reject the queued preference before its
+                // cancellation callback. Retain only a newly deferred edit.
+                RuleConfigurationState.DeferPreviewOff(pendingEdits.GetValueOrDefault(nameof(Settings.EnableTaskbarThumbnails)) is false);
+            }
             status.SetPending(false);
         }
 
@@ -225,6 +241,7 @@ namespace CairoDesktop.Infrastructure.Services
             owner.PreferenceEditCompleted -= PreferenceEditCompleted;
             status.Changed -= StatusChanged;
             owner.Transition = null;
+            RuleConfigurationState.DeferPreviewOff(false);
             RuleConfigurationState.Prepare(null);
             PropertyChanged = null;
         }
