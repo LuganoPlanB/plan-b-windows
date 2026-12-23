@@ -1,5 +1,39 @@
 # Check a Plan-B Windows package
 
+## Public unsigned x64 installer
+
+The Release candidate workflow uses ietf-tools/semver-action to compare
+conventional commits with the highest reachable stable vX.Y.Z tag.
+The initial v0.0.0 baseline precedes the desktop feature commits. It has
+no downloadable release. A feature advances the minor version and a fix
+advances the patch. An unchanged version gets tested without uploading.
+The workflow has read-only repository access. Only publish a successful
+master artifact after Build passes on the same commit.
+
+For a local rehearsal on a **clean disposable Windows x64 account** with
+PowerShell 7, the SDK from global.json and Inno Setup 6.4.3, run
+
+```powershell
+./scripts/Build-Release.ps1 -Version 0.1.0 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+./scripts/Test-ReleaseSetup.ps1 -Version 0.1.0 -Directory artifacts/release
+```
+
+The test installs twice, checks the installed hashes, Start menu shortcut,
+Installed Apps entry and CLI, then uninstalls. Setup uses the current user's
+LocalAppData Programs directory. Exit Plan-B Windows before upgrading.
+Remove NSIS previews through Installed Apps before switching. Restore Explorer
+and turn off custom startup before uninstalling. Setup leaves profiles alone.
+
+Download the setup-vX.Y.Z artifact into an empty directory. Check the source
+revision and version in release-manifest.json, review the dependency licenses
+in sbom.cdx.json, and run `sha256sum -c SHA256SUMS`. Publish the installer,
+manifest, SBOM and checksums together as a GitHub Release targeting that
+exact revision. Identify it as unsigned and include a link to the tagged
+source. Checksums detect corruption and do not authenticate the publisher.
+There is no automatic updater or WinGet submission.
+
+## Development packages
+
 The 1.0 development builds are unsigned. They use a separate user profile
 and have no update channel. `Assert-PublicRelease` rejects publication.
 Keep these builds for testing. Don't tag, publish, submit to WinGet or
@@ -32,7 +66,7 @@ the Git revision, source-file hash inventory (including uncommitted inputs),
 runtime configuration, actual SDK information, NSIS version and compiler hash.
 Dirty sources are labeled explicitly. NSIS output can still vary by machine and build time.
 
-The installer includes [LICENSE](../LICENSE) and both texts in `LICENSES`.
+The installer includes [LICENSE](../LICENSE) and the texts in `LICENSES`.
 Keep them with the application. Check the application license expression and
 each dependency separately.
 
@@ -79,7 +113,7 @@ unknown native origins and updater DLLs. A test-only ephemeral dummy HMAC
 provider exercises signing and tamper rejection on synthetic bytes. It never
 signs a package and grants no public-release authority.
 
-## Before a public release
+## Before enabling signed releases
 
 Review dependency licenses and native binaries. Approve the update channel,
 signing provider and credentials. Authenticode must

@@ -223,8 +223,8 @@ Retain unavailable scenarios explicitly alongside passing results.
 
 ## Separate public release prerequisites
 
-Public distribution remains disabled. Review third-party licenses and the
-source of native binaries. Approve the update channel, signing provider and credentials.
+The NSIS packages above remain development-only. For unsigned Inno Setup releases follow [RELEASING](RELEASING.md). Review third-party licenses and the
+source of native binaries. For signed releases, approve the update channel, signing provider and credentials.
 Apply trusted Authenticode verification and regenerate final hashes after signing,
 then rerun the gates on that exact revision. Preserve rollback evidence and the
 isolated user profiles described in [RECOVERY](RECOVERY.md) and

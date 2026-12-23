@@ -79,6 +79,7 @@ async function action(tag, messages, expected, failure) {
 }
 (async () => {
   await action(null, [], null, true);
+  await action('v0.0.0', ['feat(desktop): modular desktop'], 'v0.1.0');
   await action('v0.4.0', ['feat!: require .NET 10'], 'v1.0.0');
   await action('v0.4.0', ['fix: change runtime\n\nBREAKING CHANGE: remove old runtime'], 'v1.0.0');
   await action('v0.4.0', ['feat: new behavior'], 'v0.5.0');

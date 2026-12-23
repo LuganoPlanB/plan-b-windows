@@ -28,7 +28,7 @@ New-Item $out -ItemType Directory | Out-Null
 $log = Join-Path $root 'artifacts/inno.log'
 & $Compiler "/O$out" "/DStageDir=$stage" "/DReleaseVersion=$Version" ./Installer/PlanBWindows.iss 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -or (Select-String -Path $log -Pattern '^Warning:')) { throw 'Inno Setup compilation failed or emitted warnings.' }
-if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: ([0-9.]+)') { throw 'Missing compiler version.' }
+if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: Inno Setup ([0-9.]+)') { throw 'Missing compiler version.' }
 $tools = @{inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
 $tools.sdk = (& dotnet --version | Out-String).Trim()
 if ($LASTEXITCODE) { throw 'Cannot record SDK.' }
