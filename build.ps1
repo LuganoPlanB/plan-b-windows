@@ -6,12 +6,20 @@ param(
     [ValidateSet('x64')]
     [string]$Profile,
     [string]$ArtifactsDirectory = 'artifacts',
-    [string]$NsisPath
+    [string]$NsisPath,
+    [string]$ReleaseVersion
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = $PSScriptRoot
+if ($PSBoundParameters.ContainsKey('ReleaseVersion')) {
+    if ($Target -notin @('Publish','Verify') -or
+        $ReleaseVersion -cnotmatch '\A(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}\z' -or
+        @($ReleaseVersion.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) {
+        throw 'ReleaseVersion requires Publish or Verify and a stable X.Y.Z with components <= 65534.'
+    }
+}
 $artifacts = [IO.Path]::GetFullPath($ArtifactsDirectory, $root)
 $run = Join-Path $artifacts "runs/$([Guid]::NewGuid().ToString('N'))"
 $summary = [ordered]@{
@@ -45,6 +53,12 @@ if ($Target -in @('Publish', 'Package')) {
 New-Item -ItemType Directory -Path $run -Force | Out-Null
 
 function Invoke-DotNet([string[]]$Arguments) {
+    if ($ReleaseVersion -and $Arguments[0] -in @('restore','build','test','publish')) {
+        $Arguments += @("-p:AssemblyVersion=$ReleaseVersion.0", "-p:AssemblyFileVersion=$ReleaseVersion.0",
+            "-p:AssemblyInformationalVersion=$ReleaseVersion", "-p:FileVersion=$ReleaseVersion.0",
+            "-p:InformationalVersion=$ReleaseVersion", '-p:IncludeSourceRevisionInInformationalVersion=false')
+        $summary.releaseVersion = $ReleaseVersion
+    }
     $log = Join-Path $run "command-$($summary.commands.Count).log"
     & dotnet @Arguments 2>&1 | Tee-Object -LiteralPath $log | Out-Host
     $code = $LASTEXITCODE
