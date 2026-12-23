@@ -15,6 +15,22 @@ if ($source.dirty) { throw 'Clean checkout required.' }
 & pwsh -NoProfile -File ./build.ps1 -Target Publish -Profile x64 -ReleaseVersion $Version
 if ($LASTEXITCODE) { throw 'Versioned publish failed.' }
 
+# Ship dependency notices from the exact restored packages used by the self-contained app.
+$packageRoot = (& dotnet nuget locals global-packages --list --force-english-output | Out-String).Trim() -replace '^global-packages:\s*', ''
+if ($LASTEXITCODE -or !(Test-Path $packageRoot)) { throw 'Missing package metadata.' }
+$deps = Get-Content "$stage/CairoDesktop.deps.json" -Raw | ConvertFrom-Json -AsHashtable
+foreach ($id in $deps.libraries.Keys) {
+    if ($deps.libraries[$id].type -notin 'package','runtimepack') { continue }
+    $package = $id -replace '^runtimepack\.', ''
+    if ($package -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*/[0-9][0-9A-Za-z.+-]*$') { throw "Invalid package $id" }
+    $directory = Join-Path $packageRoot $package
+    $notices = @(Get-ChildItem -LiteralPath $directory -File | Where-Object Name -Match 'license|copying|notice')
+    if ($id -like 'runtimepack.*' -and !$notices.Count) { throw "No license found for $id" }
+    if ($notices.Count) {
+        $dest = New-Item -ItemType Directory -Path "$stage/LICENSES/$package"
+        $notices | Copy-Item -Destination $dest.FullName
+    }
+}
 $inputs = @(Get-PackageInputs $stage)
 foreach ($required in 'CairoDesktop.exe','CairoDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt') {
     if ($required -notin $inputs.path) { throw "Missing $required" }
@@ -29,11 +45,9 @@ $log = Join-Path $root 'artifacts/inno.log'
 & $Compiler "/O$out" "/DStageDir=$stage" "/DReleaseVersion=$Version" ./Installer/PlanBWindows.iss 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -or (Select-String -Path $log -Pattern '^Warning:')) { throw 'Inno Setup compilation failed or emitted warnings.' }
 if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: Inno Setup ([0-9.]+)') { throw 'Missing compiler version.' }
-$tools = @{inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
+$tools = @{packageRoot=$packageRoot;inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
 $tools.sdk = (& dotnet --version | Out-String).Trim()
 if ($LASTEXITCODE) { throw 'Cannot record SDK.' }
-$tools.packageRoot = (& dotnet nuget locals global-packages --list --force-english-output | Out-String).Trim() -replace '^global-packages:\s*', ''
-if ($LASTEXITCODE -or !(Test-Path $tools.packageRoot)) { throw 'Missing package metadata.' }
 $after = Get-ReleaseSource $root
 if ($after.dirty -or $after.revision -ne $source.revision) { throw 'Source changed during build.' }
 New-ReleaseManifest -PublishDirectory $stage -OutputDirectory $out -Installer "$out/Plan-B-Windows-$Version-x64.exe" `
