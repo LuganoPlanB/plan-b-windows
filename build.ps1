@@ -54,8 +54,7 @@ New-Item -ItemType Directory -Path $run -Force | Out-Null
 
 function Invoke-DotNet([string[]]$Arguments) {
     if ($ReleaseVersion -and $Arguments[0] -in @('restore','build','test','publish')) {
-        $Arguments += @("-p:AssemblyVersion=$ReleaseVersion.0", "-p:AssemblyFileVersion=$ReleaseVersion.0",
-            "-p:AssemblyInformationalVersion=$ReleaseVersion", "-p:FileVersion=$ReleaseVersion.0",
+        $Arguments += @('-p:PlanBRelease=true', "-p:AssemblyVersion=$ReleaseVersion.0", "-p:FileVersion=$ReleaseVersion.0",
             "-p:InformationalVersion=$ReleaseVersion", '-p:IncludeSourceRevisionInInformationalVersion=false')
         $summary.releaseVersion = $ReleaseVersion
     }
