@@ -66,7 +66,8 @@ the Git revision, source-file hash inventory (including uncommitted inputs),
 runtime configuration, actual SDK information, NSIS version and compiler hash.
 Dirty sources are labeled explicitly. NSIS output can still vary by machine and build time.
 
-The installer includes [LICENSE](../LICENSE) and the texts in `LICENSES`.
+The release installer includes dependency notices from the restored packages.
+Both installers include [LICENSE](../LICENSE) and the texts in `LICENSES`.
 Keep them with the application. Check the application license expression and
 each dependency separately.
 
