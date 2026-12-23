@@ -40,9 +40,11 @@ namespace CairoDesktop.Testing
             return result;
         }
 
-        internal static bool Protected(CaptureBackdropState state, int process) => state != null && process > 0 &&
+        internal static bool Protected(CaptureBackdropState state, int process) => ProtectedActors(state,process,process);
+        internal static bool ProtectedExternal(CaptureBackdropState state,int app,int controller)=>app>0 && app!=controller && controller==Environment.ProcessId && ProtectedActors(state,app,controller);
+        private static bool ProtectedActors(CaptureBackdropState state,int app,int controller) => state != null && app > 0 && controller > 0 &&
             state.Surface != 0 && state.Backdrop != 0 && state.Surface != state.Backdrop &&
-            state.SurfaceProcess == process && state.BackdropProcess == process &&
+            state.SurfaceProcess == app && state.BackdropProcess == controller &&
             state.Crop.Width > 0 && state.Crop.Height > 0 && state.SurfaceBounds.Contains(state.Crop) && state.Bounds == state.Crop &&
             state.Visible && state.OpaqueOwnedBrush && state.NoActivate && state.ToolWindow && state.DirectlyBehind &&
             state.SquareCorners && state.TransitionsDisabled && state.ForegroundUnchanged && state.SolidFill && state.CompositionSettled;
@@ -52,6 +54,8 @@ namespace CairoDesktop.Testing
     {
         private readonly IntPtr surface, foreground;
         private readonly Rectangle crop;
+        private readonly int expectedSurfaceProcess;
+        private readonly Func<bool> verifyExternalOwner;
         private IntPtr backdrop, brush, instance, procedurePointer;
         private readonly string className = "PlanB.SyntheticCapture." + Guid.NewGuid().ToString("N");
         private readonly WindowProcedure procedure = Paint;
@@ -125,11 +129,18 @@ namespace CairoDesktop.Testing
         [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
 
-        internal SyntheticCaptureBackdrop(IntPtr surface, Rectangle crop)
+        internal SyntheticCaptureBackdrop(IntPtr surface, Rectangle crop) : this(surface,crop,Environment.ProcessId,null) { }
+        internal static SyntheticCaptureBackdrop ForOwnedInstalledProcess(IntPtr surface,Rectangle crop,int process,Func<bool> verifyOwner)
         {
+            if(process<=0 || process==Environment.ProcessId || verifyOwner==null || !verifyOwner())throw new InvalidOperationException("capture-external-owner-proof");
+            return new(surface,crop,process,verifyOwner);
+        }
+        private SyntheticCaptureBackdrop(IntPtr surface,Rectangle crop,int expectedProcess,Func<bool> verifyOwner)
+        {
+            expectedSurfaceProcess=expectedProcess;verifyExternalOwner=verifyOwner;
             this.surface = surface; this.crop = crop; foreground = GetForegroundWindow();
             GetWindowThreadProcessId(surface, out int process);
-            if (process != Environment.ProcessId || !IsWindowVisible(surface) || crop.Width <= 0 || crop.Height <= 0)
+            if (process != expectedSurfaceProcess || (verifyExternalOwner!=null && !verifyExternalOwner()) || !IsWindowVisible(surface) || crop.Width <= 0 || crop.Height <= 0)
                 throw new InvalidOperationException("capture-background-source");
             IntPtr awareness = SetThreadDpiAwarenessContext(new IntPtr(-4));
             if (awareness == IntPtr.Zero) throw new InvalidOperationException("capture-background-awareness");
@@ -171,8 +182,9 @@ namespace CairoDesktop.Testing
             finally { SetThreadDpiAwarenessContext(awareness); }
         }
 
-        internal static PublicCaptureBackdropState PublicObservation(CaptureBackdropState state) => new(
-            state.SurfaceProcess == Environment.ProcessId, state.BackdropProcess == Environment.ProcessId,
+        internal static PublicCaptureBackdropState PublicObservation(CaptureBackdropState state) => PublicObservation(state,Environment.ProcessId);
+        internal static PublicCaptureBackdropState PublicObservation(CaptureBackdropState state,int expectedApp) => new(
+            state.SurfaceProcess == expectedApp, state.BackdropProcess == Environment.ProcessId,
             state.Surface != 0 && state.Backdrop != 0 && state.Surface != state.Backdrop,
             state.Crop, state.SurfaceBounds, state.Bounds, state.Visible, state.OpaqueOwnedBrush, state.NoActivate, state.ToolWindow,
             state.DirectlyBehind, state.SquareCorners, state.TransitionsDisabled, state.ForegroundUnchanged, state.SolidFill, state.CompositionSettled,
@@ -183,6 +195,7 @@ namespace CairoDesktop.Testing
             if (awareness == IntPtr.Zero) throw new InvalidOperationException("capture-background-awareness");
             try
             {
+                if(verifyExternalOwner!=null && !verifyExternalOwner())throw new InvalidOperationException("capture-external-owner-changed");
                 GetWindowThreadProcessId(surface, out int surfaceProcess); GetWindowThreadProcessId(backdrop, out int backdropProcess);
                 if (!GetWindowRect(surface, out var sourceRect)) throw new InvalidOperationException("capture-background-source-bounds");
                 if (!GetWindowRect(backdrop, out var rectangle)) throw new InvalidOperationException("capture-background-bounds");
@@ -194,8 +207,8 @@ namespace CairoDesktop.Testing
                     name.ToString().Equals(className, StringComparison.Ordinal) && GetClassLongPtrW(backdrop, -10) == brush &&
                     GetClassLongPtrW(backdrop, -24) == procedurePointer && (ex & 0x80020) == 0,
                     (ex & 0x08000000) != 0, (ex & 0x80) != 0, GetWindow(surface, 2) == backdrop, square, transitionsDisabled,
-                    GetForegroundWindow() == foreground, surfaceProcess == Environment.ProcessId && backdropProcess == Environment.ProcessId && SolidPixels(), compositionSettled && DwmFlush() == 0);
-                if (!CapturePrivacyPolicy.Protected(state, Environment.ProcessId))
+                    GetForegroundWindow() == foreground, surfaceProcess == expectedSurfaceProcess && backdropProcess == Environment.ProcessId && SolidPixels(), compositionSettled && DwmFlush() == 0);
+                if (!(verifyExternalOwner==null?CapturePrivacyPolicy.Protected(state,Environment.ProcessId):CapturePrivacyPolicy.ProtectedExternal(state,expectedSurfaceProcess,Environment.ProcessId)))
                 {
                     var error = new InvalidOperationException("capture-background-unverified");
                     error.Data[nameof(CaptureBackdropState)] = state; throw error;

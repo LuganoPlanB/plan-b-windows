@@ -10,10 +10,18 @@
     <RootNamespace>CairoDesktop.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../Cairo Desktop/ApplicationAliasesPanel.xaml" Link="layout-inputs/ApplicationAliasesPanel.xaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="../../../samples/Configuration/**/*.toml" Link="configuration-examples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="../../../samples/ScriptingFeasibility/desktop.toml" Link="script-feasibility/desktop.toml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <Compile Include="../CairoDesktop.ComponentHost/SyntheticCaptureBackdrop.cs" Link="SyntheticCaptureBackdrop.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledControllerDispatcher.cs" Link="InstalledControllerDispatcher.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledControllerDpiScope.cs" Link="InstalledControllerDpiScope.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledUiaSelection.cs" Link="InstalledUiaSelection.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledCaptureScope.cs" Link="InstalledCaptureScope.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledDesktopQuiet.cs" Link="InstalledDesktopQuiet.cs" />
+    <Compile Include="../CairoDesktop.ComponentHost/InstalledTooltipProtocol.cs" Link="InstalledTooltipProtocol.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalInstalled.Contract.cs" Link="PhysicalInstalled.Contract.cs" />
     <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
     <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

@@ -321,3 +321,252 @@ separate hosted scenarios; the physical allowlist does not admit those cases.
 The V9 launcher screenshots failed privacy review and are not visual evidence.
 Use fresh protected captures. A vertical capture must show actual keyboard focus
 and the real accessible task-list control name, not only a focused container.
+
+### Transition and Watch review additions
+
+`DesktopTransitions` and `DesktopWatch` require `syntheticProfileManifest`, a
+workspace-relative, SHA-256-pinned entry in `files`. Use the scenario's fixed
+profile JSON under `Cairo Desktop/Tests/PhysicalFixtures`. It is reviewed input,
+not an existing profile snapshot. `DesktopWatch` additionally requires absolute
+`pwshPath` and `pwshSha256`. These scenarios retain fresh-profile admission;
+only ongoing transition scale admission accepts the matching owned profile.
+The live transition wrapper consumes three ordered away/restored pairs for
+default, combined and recovered layouts. All original Settings automation,
+identity, desktop ownership, capture and display-restoration checks remain.
+Watch creates its own isolated source directory and private console; do not
+supply live user data, manually edit that clone, or send Ctrl+C to another console.
+See [the scenario details](TESTING.md#real-transitions-and-the-source-watch-loop)
+for exact process scope, cleanup and deferred coverage.
+
+`allowSearchHostRecovery` is a separate, default-false consent field accepted
+only for `DesktopTransitions`. It permits one Win+S/Esc sequence per verified
+Explorer restart, only in the post-replacement settle phase before capture or
+owned input fixtures. Admission, scale changes and cleanup never dismiss Search.
+Recovery requires the reviewed active console, live pinned child and owned
+synthetic profile, a valid Authenticode signature at the exact Windows
+`SystemApps/MicrosoftWindows.Client.CBS_cw5n1h2txyewy/SearchHost.exe` path, Explorer
+desktop foreground, exactly three center-column Search probe hits and six Explorer
+desktop hits, and no unrelated windows, held keys, user activity or cursor motion.
+After Win+S, Esc is allowed only for that same verified Search process in
+foreground. Its exact foreground HWND is accounted for only during the closing
+check; all other window classification is unchanged. The full live clean-state
+guard must settle after Esc. Bounded outcomes appear in `searchHostRecoveries`;
+a mismatch, input activity, changed foreground or failed dismissal stops the run.
+No title, Search UIA text or foreign pixels are read. This consent changes no
+Search/taskbar preference, process lifetime, registry or policy. Explorer bar
+visibility required by the fixture is independent of the user's Search-item Hide
+preference. Cursor parking is not added: retained obstruction receipts already
+show the pointer outside the Explorer taskbar, so its causal benefit is unproven.
+
+## Exact installed package recovery
+
+`InstalledRecovery` is an external UIA/controller scenario. Its tested windows
+belong to the canonical installed shipping `CairoDesktop.exe`; the controller
+never loads a substitute application, fault extension, or shipping hook. Its
+separate input and opaque capture backdrop windows are not product evidence.
+The per-user installation must first be authorized for the disposable console.
+`allowPerUserInstallation` defaults to false. `PhysicalDesktop.ps1 Run`, profile
+creation and the controller all reject installation without that explicit flag.
+Other scenarios reject the flag and all installed artifact fields.
+
+Use the second retained pass from `.github/scripts/Test-Package.ps1`. Under
+`artifacts/package-checks/<check-id>/pass-2/runs/<run-id>/packages`, supply these
+workspace-relative review paths and their exact SHA-256 values:
+
+| Path field | Hash field | File |
+| --- | --- | --- |
+| `installer` | `installerSha256` | `Plan-B-Windows-<version>-net10.0-win-x64.exe` |
+| `packageManifest` | `packageManifestSha256` | `package.json` |
+| `releaseManifest` | `releaseManifestSha256` | `release-manifest.json` |
+| `sbom` | `sbomSha256` | `sbom.cdx.json` |
+| `packageChecksums` | `packageChecksumsSha256` | `SHA256SUMS` |
+
+All five must share that directory and appear in `files`. Set `binaries` to the
+workspace-relative `publishDirectory` in the parent run's `summary.json`. Pin
+its complete payload, all controller output files, the usual physical scripts,
+`scripts/PhysicalInstalled.Contract.cs`, and
+`Cairo Desktop/Tests/PhysicalFixtures/InstalledRecovery.Profile.json`. The latter
+is `syntheticProfileManifest`. Use `scenario: "InstalledRecovery"`, the usual
+reviewed machine/SID/session/source/toolchain/display/output fields, and a
+per-scale `timeoutSeconds` up to 1200. `allowSearchHostRecovery` stays false.
+The host build command is unchanged; point `CairoComponentBin` at that exact
+retained publish directory. No installation path override is accepted.
+
+Before mutation the controller requires absent canonical install, current-user
+and machine registrations in both registry views, owned shortcut locations,
+profiles, known upstream/preview import sources, application process and mutex,
+and startup entry. It pre-seeds a reviewed synthetic existing profile. The
+installer runs with `/S`, without shell/startup options or elevation. Package,
+release, SBOM, checksums and retained publish hashes must agree with the exact
+clean candidate. Both apphosts, runtime files, CLI and notices are required;
+test/sample/scripting payload names, test types and scripting references are
+rejected. Normal OS application discovery inside the shipping application is
+permitted on the authorized disposable guest. The fixture never inventories,
+exports, edits, logs or captures other discovery results: it queries only the
+unique synthetic `Seed Studio` row and fixed product controls. An ambiguous
+match fails closed.
+
+The scenario records real alias editing to `Installed Studio`, backup bytes,
+live/startup malformed TOML behavior, missing optional widget rejection through
+both offline CLI and the production reload endpoint, usable retained menu,
+explicit `/recovery=true`, repair and normal retry, normal exit, uninstall, and
+byte-for-byte profile retention. CLI rejection requires the expected diagnostic,
+not a transport error. Recovery images include the complete static explanation
+and both real controls. UIA records actual queried IDs, roles, allowed names,
+enabled/offscreen/focus state, bounds and owning PID. Captures contain only
+verified owned crops over an opaque controller backdrop; all existing hit-test,
+DPI, composition, foreground, taskbar and privacy guards remain mandatory.
+Required evidence includes `installed-recovery-{Low,High}.png` and `.uia.json`,
+installed menu images, the synthetic alias row and the component report.
+
+Known UIA queries deduplicate equal runtime identities exposed through both bar
+and popup roots, then require exactly one visible identity. Distinct visible
+controls still fail closed. Only the exact synthetic alias row may be retrieved
+offscreen for scrolling. Bounded query diagnostics publish local ordinals,
+requested safe IDs/names, roles, state and geometry even for unique queries,
+rather than native runtime IDs or unrelated discovery results. A failed wait
+also retains its final filtered query. Keyboard focus uses the live, visible,
+same-session logical native owner; a merged popup peer may extend outside that
+owner. Capture separately requires containment and, for a physical popup,
+the same filtered runtime identity. Bounded owner diagnostics record owned
+window dimensions and center-hit ownership without foreign names or handles.
+All existing pixel/capture guards still apply. Programs waits for expansion
+and category selection, resolves the label within its category control to
+exclude the duplicate Quick Launch entry, and captures the verified logical
+bar after collapse.
+
+Alias discovery may append a custom synthetic alias after the internally
+discovered applications, beyond the realized ListBox viewport. The controller
+queries only its exact initial or edited synthetic caption, then scrolls that
+owned list to the bottom first. If absent it checks the top and at most 64
+further pages, failing closed at exhaustion or a guard failure. It never reads
+unmatched row names or row counts. The same search runs after the owned alias
+file is saved and the editor settles. Confirmation and Apply use the outer
+Settings scroll viewport; the final synthetic row must fit every scroll
+ancestor. Before and after capture, UIA point probes must resolve within that
+row as well as passing the existing native pixel guards. Diagnostics contain
+only the requested synthetic caption, bounded search progress and owned scroll
+geometry/state.
+
+The shipping alias list disables horizontal scrolling and stretches each
+container's content so wrapped captions and previews measure within the visible
+width. `SyntheticAliasRowsFitViewportAtBothAcceptanceScales` measures the actual
+production ListBox XAML and row template offscreen with long synthetic labels,
+two layout/text scales, control bounds and rendered glyph clipping checks.
+It is a layout regression, separate from the installed process and physical DPI
+evidence. The installed scenario continues to require the complete synthetic
+row inside all visible viewports; its crop guards are unchanged.
+
+Installed captures run full desktop admission immediately before creating the
+controller's owned backdrop and after disposing it, including failure paths.
+During that lifetime, the shipping surface, backdrop, identity, native pixel
+probes and synthetic UIA crop are checked directly before and after the bitmap.
+Full desktop enumeration is not called from that protected crop callback: the
+ordinary admission correctly treats an additional controller HWND as unrelated.
+Disposal and post-disposal admission failures are recorded independently from
+the primary capture failure. Capture stages and bounded failed admission flags
+remain in the component report. Hidden UIA bounds serialize as null when empty;
+hidden names/help are omitted, while visible nodes retain exact synthetic-name
+and finite-geometry checks.
+
+Installed exit, prelaunch and startup admission observe four continuously clean
+seconds before proceeding. Exit/prelaunch use the stopped-actor console reader;
+startup uses the pinned live actor and also waits for its visible native window.
+The authorized owned profile remains present during these checks. A narrowly
+verified Explorer taskbar popup may reset the quiet streak and be observed
+without UIA, input or capture: exact class/style/geometry, canonical Explorer
+owner in the reviewed session and same PID as the taskbar, with no other blocker
+except the existing verified closed-settings pair. It never counts as clean or
+becomes an exclusion. Every other blocker fails closed. Observation is bounded
+to 30 seconds, or 45 seconds for healthy startup; onset/disappearance and complete
+clean admission are recorded with safe native state and timestamps. All later
+live, action and capture guards remain unchanged.
+
+The controller snapshots its effective DPI context before overriding it. Cleanup
+restores that verified predefined context and checks the actual resulting mode,
+rather than treating the setter's opaque restoration token as the initial
+measurement. Reports retain safe effective/token mode comparisons; a mismatch
+still fails cleanup. This affects only the test controller's own thread and does
+not change the shipping application or system display preferences.
+
+The controller measures display data separately from its lightweight identity
+read before enforcing the target; an identity-only observation cannot satisfy a
+display guard. Installer launch is marked attempted only after preflight and
+immediately before the native process-start boundary. An earlier failure may
+remove only the exact owned seed and marker, after fresh install/registry/
+shortcut/autoimport absence and stopped-process/mutex checks. A native start
+attempt or ownership/content mismatch requires the existing guarded recovery.
+All awaits and final cleanup run on the controller's owning dispatcher, which
+actually finishes shutdown before DPI restoration. Reports retain the original
+failure separately from dispatcher, DPI and other cleanup failures.
+
+Shipping and harness source revisions must match. Reusing an earlier package
+with a later harness would require a separately designed revision guard and
+review contract; this runner provides no overlay bypass. Repackage each reviewed
+candidate and retain its exact package hashes.
+
+Cleanup verifies marker identity, stopped writers, complete known contents,
+unchanged shipping hashes, registry/shortcut ownership and shell/startup values
+before invoking the owned uninstaller. It hashes retained profile bytes before
+and after uninstall, then removes only verified synthetic files and empty known
+directories. Unknown contents, ownership drift, a partial unverified install or
+a hard-killed controller leave state with a failure receipt for separately
+reviewed recovery. No recursive deletion, arbitrary app termination, general
+window dismissal, default-shell/startup change or personal-data removal is
+permitted. Wrapper timeout requests cooperative abort before stopping its own
+controller; it never blindly removes installed state.
+
+`scripts/New-DesktopAcceptanceIndex.ps1 -EvidenceManifest <private.json>
+-OutputFile <fresh-index.json>` creates the review evidence index without
+running a test or granting permission. Its schema-1 input supplies exact
+`candidate` (`head`, `tree`, `start`, `originalBase`), `checks`, `requirements`
+and `limitations`. Each check has a unique `id`, `head`, exact `command` array,
+`cwd`, original `observedAt`, `exit`, `executed`, `failed`, `skipped`, `total`,
+`unknownReason` (null when known), `limitations`, and `evidence` references
+(`path`, `sha256`, `locator`). Timestamps require an explicit UTC `Z` or offset;
+the index preserves the instant and writes UTC round-trip values independently
+of the current culture, including values materialized as dates by JSON parsing.
+Counts describe the referenced test/assertion
+report; unknown values require a reason. Each requirement maps `id` to check
+IDs and limitations. Required IDs are `verify`, `workflow-contracts`,
+`package-x64-twice`, `package-clean-provenance`, `package-notices-sbom-cli`,
+`package-no-test-hooks-scripting`, `installed-Low`, `installed-High`,
+`recovery-Low`, `recovery-High`, `alias-edit`, `damaged-config`, `missing-widget`,
+and `exit-uninstall-retention`. Include explicit visual inspection and actual
+physical restoration receipts in the corresponding checks. Evidence hashes are
+verified and historical candidate checks stay supporting evidence. Missing,
+unknown-count, zero-execution or skipped checks remain `needs-evidence`. A nonzero
+exit or known positive failure count independently records `failed`, even when
+the other value or remaining counts are unknown. Preserve all earlier failed
+runs and unresolved limitations in the input; the index is navigation rather
+than an acceptance decision. Sign-in/default-shell, natural crash-triggered
+recovery and real docking remain outside this installed scenario.
+
+Malformed live reload retains the already applied alias. A malformed file at
+new-process startup rejects the whole candidate atomically, so the synthetic
+menu entry uses its safe executable stem while the alias file remains intact;
+repair restores the saved alias on the next normal launch. These are separate
+expectations, not a claim that rejected aliases remain applied across restarts.
+
+The installed scenario has a separate, opt-in tooltip hover route during
+stopped-actor exit and prelaunch waits only. It requires both
+`allowTaskbarTooltipHoverRecovery` and `allowPerUserInstallation`, a reverified
+complete owned synthetic profile, unchanged registrations, and no live product
+process. The existing profile-absence recovery route retains its original guard.
+The installed route pins the same exact Explorer popup/taskbar geometry and
+foreground, requires idle keys and an empty native taskbar pane proven by UIA
+without reading names or text, and allows at most three pointer-only attempts.
+It restores the original cursor in `finally`, records bounded outcomes and
+restoration failures, and requires a fresh complete four-second clean streak.
+It cannot run during startup, product UI actions/capture, or final profile-absent
+cleanup; unexpected windows still fail closed. No taskbar preference is changed.
+
+After the bounded hover dwell, the installed controller checks only the reviewed
+console, pinned Explorer taskbar ownership/geometry and foreground, cursor target,
+and empty UIA pane. Popup departure is expected. It returns the cursor immediately
+in `finally` on success or the first failed held proof; it performs no popup replan,
+profile content reads, full desktop enumeration or additional wait while held. Safe held
+proofs and return timing are recorded after the return attempt. Only afterward does
+it reverify the owned profile and classify a fresh full desktop. An exact transient
+remains blocked, unrelated windows stop the run, and another attempt requires the
+full original pre-move plan again. Four fresh clean seconds are still required.

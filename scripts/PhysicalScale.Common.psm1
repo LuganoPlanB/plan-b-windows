@@ -66,8 +66,11 @@ function Set-ReviewedPhysicalScale {
         do {
             $liveState=if($LiveProcess){[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadLiveThemeObservation($Review,$LiveProcess.Id,$LiveProcess.StartTime.ToUniversalTime().Ticks)}else{[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadContext()}
             $clean=$true
-            try { [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,$liveState,$true,$false) }
-            catch { if((Get-PhysicalFailureCode $_.Exception) -ne 'physical-clean-state'){throw};$clean=$false }
+            try {
+                if($LiveProcess){[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateLiveConsole($Review,$liveState)}
+                else{[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,$liveState,$true,$false)}
+            }
+            catch { if((Get-PhysicalFailureCode $_.Exception) -notin @('physical-clean-state','physical-owned-live-clean-state')){throw};$clean=$false }
             if($null -ne $AdmissionObservations -and $AdmissionObservations.Count -lt 32) {
                 $AdmissionObservations.Add(@{at=[DateTime]::UtcNow.ToString('o');clean=$clean;state=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PublicObservation($liveState)})
             }

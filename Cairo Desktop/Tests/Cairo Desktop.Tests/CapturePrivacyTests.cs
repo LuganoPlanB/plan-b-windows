@@ -12,6 +12,23 @@ namespace CairoDesktop.Tests
             NoActivate: true, ToolWindow: true, DirectlyBehind: true, SquareCorners: true, TransitionsDisabled: true,
             ForegroundUnchanged: true, SolidFill: true, CompositionSettled: true);
         [Fact]
+        public void InstalledCaptureKeepsDistinctVerifiedAppAndControllerActors()
+        {
+            int controller=System.Environment.ProcessId,app=controller+1;var state=ProtectedState() with{SurfaceProcess=app,BackdropProcess=controller};
+            Assert.True(CapturePrivacyPolicy.ProtectedExternal(state,app,controller));Assert.False(CapturePrivacyPolicy.Protected(state,controller));
+            Assert.False(CapturePrivacyPolicy.ProtectedExternal(state,controller,controller));Assert.False(CapturePrivacyPolicy.ProtectedExternal(state,app,controller+2));
+            Assert.False(CapturePrivacyPolicy.ProtectedExternal(state with{SurfaceProcess=app+1},app,controller));Assert.False(CapturePrivacyPolicy.ProtectedExternal(state with{BackdropProcess=app},app,controller));
+        }
+        [Fact]
+        public void InstalledCaptureRetainsEveryPixelPrivacyGate()
+        {
+            int controller=System.Environment.ProcessId,app=controller+1;var state=ProtectedState() with{SurfaceProcess=app,BackdropProcess=controller};
+            foreach(string property in new[]{"Visible","OpaqueOwnedBrush","NoActivate","ToolWindow","DirectlyBehind","SquareCorners","TransitionsDisabled","ForegroundUnchanged","SolidFill","CompositionSettled"})
+            {var broken=state with{};typeof(CaptureBackdropState).GetProperty(property).SetValue(broken,false);Assert.False(CapturePrivacyPolicy.ProtectedExternal(broken,app,controller));}
+            Assert.False(CapturePrivacyPolicy.ProtectedExternal(state with{Bounds=new Rectangle(0,0,63,700)},app,controller));
+            Assert.False(CapturePrivacyPolicy.ProtectedExternal(state with{SurfaceBounds=new Rectangle(0,0,63,700)},app,controller));
+        }
+        [Fact]
         public void AHitTestedWindowAloneCannotAuthorizeAPixelCapture()
         {
             Assert.False(CapturePrivacyPolicy.Protected(null, 123));
