@@ -30,6 +30,10 @@ foreach ($case in @(
     } elseif (!$caught -or $caught.Exception.Message -notlike 'Expected NSIS 3.10 or newer*') {
         throw "Expected NSIS $($case.output) with exit $([int]$case.code) to fail version validation: $caught"
     }
+    if ($LASTEXITCODE -ne [int]$case.code) { throw "Unexpected NSIS probe exit $LASTEXITCODE for $($case.output)" }
+    # GitHub's pwsh wrapper propagates LASTEXITCODE even after a caught rejection.
+    # Consume only the nonzero exit that this fixture just verified.
+    if ($case.code) { $global:LASTEXITCODE = 0 }
     $checks += @{ scenario="nsis-$($case.output)-exit-$([int]$case.code)"; passed=$true; expectedRejection=!$case.accept; observedAt=[DateTime]::UtcNow.ToString('o') }
 }
 foreach ($scenario in @('anycpu', 'amd64', 'arm64', 'managed32', 'malformed', 'empty')) {
