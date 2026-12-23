@@ -17,7 +17,9 @@ function Invoke-Setup($Path) {
 }
 function Assert-Version($Path) {
     $info = (Get-Item -LiteralPath $Path).VersionInfo
-    if ($info.ProductVersion -cne $Version -or $info.FileVersion -notin $Version,"$Version.0" -or
+    # Inno pads the text fields in the setup loader with spaces. Check fixed fields as well.
+    if ($info.ProductVersion.TrimEnd() -cne $Version -or $info.FileVersion.TrimEnd() -notin $Version,"$Version.0" -or
+        "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)" -cne "$Version.0" -or
         "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)" -cne "$Version.0") {
         throw "$Path has incorrect metadata $($info.ProductVersion) / $($info.FileVersion)"
     }
