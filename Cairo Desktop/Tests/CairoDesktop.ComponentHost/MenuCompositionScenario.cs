@@ -256,7 +256,7 @@ namespace CairoDesktop.Testing
                 var profileTree = ProfileTree();
                 var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableSysTray = false, EnableDesktop = false,
                     EnableTaskbar = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableDynamicDesktop = false,
-                    ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, EnableCairoMenuHotKey = false, EnableWinKey = false, DesktopDirectory = scratch };
+                    ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, EnableCairoMenuHotKey = false, DesktopDirectory = scratch };
                 SyntheticSettings.Publish(settings);
                 stored = new AppGrabberService(profile.AppGrabberFile);
                 var catalog = DispatchProxy.Create<IAppGrabber, Catalog>(); var proxy = (Catalog)(object)catalog; proxy.Stored = stored;

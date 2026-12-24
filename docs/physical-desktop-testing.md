@@ -324,19 +324,16 @@ and the real accessible task-list control name, not only a focused container.
 
 ### Transition and Watch review additions
 
-`DesktopTransitions` and `DesktopWatch` require `syntheticProfileManifest`, a
+`DesktopTransitions` requires `syntheticProfileManifest`, a
 workspace-relative, SHA-256-pinned entry in `files`. Use the scenario's fixed
 profile JSON under `Cairo Desktop/Tests/PhysicalFixtures`. It is reviewed input,
-not an existing profile snapshot. `DesktopWatch` additionally requires absolute
-`pwshPath` and `pwshSha256`. These scenarios retain fresh-profile admission;
+not an existing profile snapshot. The scenario retains fresh-profile admission;
 only ongoing transition scale admission accepts the matching owned profile.
 The live transition wrapper consumes three ordered away/restored pairs for
 default, combined and recovered layouts. All original Settings automation,
 identity, desktop ownership, capture and display-restoration checks remain.
-Watch creates its own isolated source directory and private console; do not
-supply live user data, manually edit that clone, or send Ctrl+C to another console.
-See [the scenario details](TESTING.md#real-transitions-and-the-source-watch-loop)
-for exact process scope, cleanup and deferred coverage.
+See [the scenario details](TESTING.md#real-desktop-transitions) for exact process
+scope, cleanup and deferred coverage.
 
 `allowSearchHostRecovery` is a separate, default-false consent field accepted
 only for `DesktopTransitions`. It permits one Win+S/Esc sequence per verified

@@ -48,7 +48,7 @@ unknown fields and path/URI defaults are rejected. A sidecar cannot grant trust.
 
 To activate reviewed code, manually copy only `PlanB.SampleWidget.dll` into
 `%LOCALAPPDATA%/PlanB.Windows/Extensions/TrustedWidgets`, then explicitly launch
-`CairoDesktop.exe /noshell=true /trustedwidgets=true`. The host also recognizes
+`CairoDesktop.exe /trustedwidgets=true`. The host also recognizes
 the local `Extensions/TrustedWidgets` directory beside its executable. It never
 recurses from the legacy extension directory into this directory. The old
 top-level extension discovery and registration contract remains unchanged.

@@ -77,7 +77,7 @@ namespace CairoDesktop.MenuBar
 
             InitializeComponent();
             ApplyAppearanceMetrics();
-            
+
             AutoHideShowDelayMs = _settings.AutoHideShowDelayMs;
             RequiresScreenEdge = true;
 
@@ -148,7 +148,7 @@ namespace CairoDesktop.MenuBar
         protected override void OnSourceInitialized(object sender, EventArgs e)
         {
             base.OnSourceInitialized(sender, e);
-            
+
             SetupMenuBarExtensions();
 
             SetBlur(_settings.EnableMenuBarBlur);
@@ -338,7 +338,7 @@ namespace CairoDesktop.MenuBar
                         PeekDuringAutoHide();
                         AppBarEdge = _settings.MenuBarEdge;
                         UpdatePosition();
-                        if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
+
                         break;
                     case nameof(_settings.EnableMenuExtraActionCenter):
                     case nameof(_settings.EnableMenuExtraClock):
@@ -358,7 +358,7 @@ namespace CairoDesktop.MenuBar
         }
 
         #endregion
-        
+
         #region IMenuExtraHost
         public IntPtr GetHandle()
         {

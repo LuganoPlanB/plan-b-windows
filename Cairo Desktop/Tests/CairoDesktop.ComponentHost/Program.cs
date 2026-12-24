@@ -115,7 +115,6 @@ namespace CairoDesktop.Testing
         {
             if (File.Exists(ProfileSettingsPath())) throw new InvalidOperationException("Existing application profile");
             return options["component"] == "InstalledRecovery" ? InstalledRecoveryScenario.Run(options) :
-                options["component"] == "DesktopWatch" ? DesktopWatchScenario.Run(options) :
                 options["component"] == "DesktopTransitions" ? DesktopIntegratedScenario.Run(options) :
                 options["component"] == "DesktopComparison" ? DesktopComparisonWorkload.RunPhysical(options) :
                 options["component"] == "DesktopIntegrated" ? DesktopIntegratedScenario.Run(options) :

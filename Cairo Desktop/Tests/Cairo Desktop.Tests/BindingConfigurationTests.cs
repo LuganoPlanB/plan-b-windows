@@ -76,48 +76,40 @@ namespace CairoDesktop.Tests
         [InlineData("[taskbar.mouse]\n'task.left'='catalog.launch'", "invalid-action-context")]
         public void ContextValidationUsesOnlyRegisteredDescriptors(string body, string expected)
         {
-            var error = BindingActionValidation.Validate(Parse(body), new Actions(), new HashSet<BindingChord>(), false, true);
+            var error = BindingActionValidation.Validate(Parse(body), new Actions(), new HashSet<BindingChord>());
             Assert.Equal(expected, error?.Code);
         }
         [Theory]
         [InlineData("Win+LWin")][InlineData("Win+RWin")][InlineData("Ctrl+Escape")]
-        public void ProgramsKeysRequireShellModeAndFeature(string chord)
+        public void ExplorerProgramsKeysRemainReserved(string chord)
         {
             var document = Parse($"[keybindings]\n'{chord}'='shell.about'");
-            var reserved = new HashSet<BindingChord>();
-            Assert.Equal("shell-only-binding", BindingActionValidation.Validate(document, new Actions(), reserved, false, true).Code);
-            Assert.Equal("shell-only-binding", BindingActionValidation.Validate(document, new Actions(), reserved, true, false).Code);
-            Assert.Null(BindingActionValidation.Validate(document, new Actions(), reserved, true, true));
+            Assert.Equal("explorer-owned-binding", BindingActionValidation.Validate(document, new Actions(), new HashSet<BindingChord>()).Code);
         }
         [Theory]
-        [InlineData("Ctrl+Escape", true)]
-        [InlineData("Win+OemComma", true)]
-        [InlineData("Ctrl+Alt+F10", false)]
-        public void ExistingFeatureBindingsWinOverNewConflicts(string chord, bool shell)
+        [InlineData("Ctrl+Alt+F10")]
+        [InlineData("Win+Alt+D")]
+        [InlineData("Win+S")]
+        public void ExistingFeatureBindingsWinOverNewConflicts(string chord)
         {
-            var settings = new Settings(); settings.CairoMenuHotKey = new[] { "Ctrl", "Alt", "F10" };
-            settings.EnableWinKey = true; settings.EnableProgramsMenu = true;
+            var settings = new Settings { CairoMenuHotKey = new[] { "Ctrl", "Alt", "F10" }, EnableMenuExtraClock = true, EnableMenuExtraSearch = true };
             var document = Parse($"[keybindings]\n'{chord}'='shell.about'");
-            var error = BindingActionValidation.Validate(document, new Actions(), BindingConfigurationCompiler.LegacyChords(settings, shell), shell, true);
+            var error = BindingActionValidation.Validate(document, new Actions(), BindingConfigurationCompiler.LegacyChords(settings));
             Assert.Equal("legacy-binding-conflict", error.Code); Assert.Equal("keybindings." + chord, error.Key);
             Assert.Equal(3, error.Line);
         }
         [Fact]
-        public void AbsentDocumentPreservesLegacyModesAndFeatureGuards()
+        public void AbsentDocumentPreservesCompanionFeatureGuards()
         {
             Assert.Same(BindingDocument.Default, BindingConfigurationCompiler.Compile(null, out _));
             Assert.Same(BindingDocument.Default, BindingConfigurationCompiler.Compile(new(Missing: true), out _));
-            var settings = new Settings();
-            settings.TaskbarMiddleClick = 17;
-            settings.EnableWinKey = false;
+            var settings = new Settings { TaskbarMiddleClick = 17, EnableDesktop = true };
             settings.EnableCairoMenuHotKey = settings.EnableDesktopOverlayHotKey = settings.EnableMenuExtraClock = settings.EnableMenuExtraSearch = false;
-            Assert.Empty(BindingConfigurationCompiler.LegacyChords(settings, false));
+            Assert.Empty(BindingConfigurationCompiler.LegacyChords(settings));
             Assert.Equal(17, settings.TaskbarMiddleClick);
-            Assert.Equal(6, BindingConfigurationCompiler.LegacyChords(settings, true).Count);
-            settings.EnableProgramsMenu = settings.EnableWinKey = true;
-            Assert.Equal(9, BindingConfigurationCompiler.LegacyChords(settings, true).Count);
-            settings.EnableProgramsMenu = false;
-            Assert.Equal(6, BindingConfigurationCompiler.LegacyChords(settings, true).Count);
+            settings.EnableDesktopOverlayHotKey = true;
+            Assert.Empty(BindingConfigurationCompiler.LegacyChords(settings, desktopAllowed: false));
+            Assert.Single(BindingConfigurationCompiler.LegacyChords(settings));
         }
         [Theory]
         [InlineData("[keybindings]\n'Ctrl+A'='shell.about'\n'Ctrl+A'='shell.about'", "keybindings.Ctrl+A")]
@@ -138,8 +130,8 @@ namespace CairoDesktop.Tests
             var descriptor = new ActionDescriptor("shell.about", ActionScope.Shell, false, Array.Empty<ActionParameterSchema>());
             var actions = new Actions { Descriptors = new[] { descriptor, descriptor } };
             Assert.Equal("unknown-action", BindingActionValidation.Validate(Parse("[keybindings]\n'Ctrl+A'='shell.about'"),
-                actions, new HashSet<BindingChord>(), false, false).Code);
-            Assert.Null(BindingActionValidation.Validate(BindingDocument.Default, actions, new HashSet<BindingChord>(), false, false));
+                actions, new HashSet<BindingChord>()).Code);
+            Assert.Null(BindingActionValidation.Validate(BindingDocument.Default, actions, new HashSet<BindingChord>()));
             Assert.Equal("taskbar.mouse.task.leftshift+left", BindingConfigurationCompiler.KnownKey(new[] { "taskbar", "mouse", "task.leftshift+left" }));
             Assert.Equal("schema", BindingConfigurationCompiler.KnownKey(new[] { "schema" }));
             Assert.Equal("$", BindingConfigurationCompiler.KnownKey(new[] { "taskbar", "mouse", "private" }));

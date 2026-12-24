@@ -61,11 +61,6 @@ namespace CairoDesktop.DynamicDesktop
             _fileWorker = new FileOperationWorker();
             _settings = settings;
 
-            if (_desktopManager.ShellWindow != null)
-            {
-                AllowsTransparency = false;
-            }
-
             setBackground();
 
             _settings.PropertyChanged += Settings_PropertyChanged;
@@ -95,7 +90,7 @@ namespace CairoDesktop.DynamicDesktop
         {
             if (msg == (int)NativeMethods.WM.WINDOWPOSCHANGING)
             {
-                if (_desktopManager.ShellWindow == null && !_desktopManager.AllowProgmanChild)
+                if (!_desktopManager.AllowProgmanChild)
                 {
                     // Extract the WINDOWPOS structure corresponding to this message
                     NativeMethods.WINDOWPOS wndPos = NativeMethods.WINDOWPOS.FromMessage(lParam);
@@ -268,7 +263,7 @@ namespace CairoDesktop.DynamicDesktop
         #region Size and positioning
         public void SendToBottom()
         {
-            if (_desktopManager.ShellWindow == null && !_desktopManager.AllowProgmanChild)
+            if (!_desktopManager.AllowProgmanChild)
             {
                 WindowHelper.ShowWindowDesktop(Handle);
             }
@@ -283,12 +278,12 @@ namespace CairoDesktop.DynamicDesktop
         private void setSize()
         {
             int width = SystemInformation.VirtualScreen.Width;
-            int height = SystemInformation.VirtualScreen.Height - (EnvironmentHelper.IsAppRunningAsShell ? 0 : 1); // making size of screen causes explorer to send ABN_FULLSCREENAPP
+            int height = SystemInformation.VirtualScreen.Height - 1; // making size of screen causes explorer to send ABN_FULLSCREENAPP
 
             int top = SystemInformation.VirtualScreen.Y;
             int left = SystemInformation.VirtualScreen.X;
 
-            if (_desktopManager.ShellWindow != null || _desktopManager.AllowProgmanChild)
+            if (_desktopManager.AllowProgmanChild)
             {
                 // We are positioned relative to our owner, which is already in the right place
                 top = 0;
@@ -323,26 +318,7 @@ namespace CairoDesktop.DynamicDesktop
         #region Background
         private void setBackground()
         {
-            if (_desktopManager.ShellWindow != null)
-            {
-                try
-                {
-                    if (BackgroundBrush == null)
-                    {
-                        BackgroundBrush = GetCairoBackgroundBrush();
-                    }
-
-                    Background = BackgroundBrush;
-                }
-                catch
-                {
-                    ShellLogger.Error("Failed setting desktop background.");
-                }
-            }
-            else
-            {
-                Background = new SolidColorBrush(Color.FromArgb(0x01, 0, 0, 0));
-            }
+            Background = new SolidColorBrush(Color.FromArgb(0x01, 0, 0, 0));
         }
 
         private Brush GetCairoBackgroundBrush()

@@ -418,10 +418,10 @@ namespace CairoDesktop.AppGrabber
         public bool LaunchProgramWithOutcome(ApplicationInfo app) => LaunchProgramWithOutcome(app,
             (path, arguments, working) => ShellHelper.StartProcess(path, arguments, workingDirectory: working),
             id => ShellHelper.ActivateApplication(id), () => CairoMessage.Show(DisplayString.sError_FileNotFoundInfo,
-                DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error), EnvironmentHelper.IsAppRunningAsShell);
+                DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error));
 
         internal bool LaunchProgramWithOutcome(ApplicationInfo app, Func<string, string, string, bool> start,
-            Func<string, bool> activate, Action unavailable, bool runningAsShell)
+            Func<string, bool> activate, Action unavailable)
         {
             if (app == null)
             {
@@ -439,13 +439,6 @@ namespace CairoDesktop.AppGrabber
             {
                 LaunchProgramVerb(app, "runas");
                 return false;
-            }
-            else if (runningAsShell && app.Target.ToLower().EndsWith("explorer.exe"))
-            {
-                // special case: if we are shell and launching explorer, give it a parameter so that it doesn't do shell things.
-                bool launched = start(app.Path, ShellFolderPath.ComputerFolder.Value, null);
-                if (!launched) unavailable();
-                return launched;
             }
             else
             {

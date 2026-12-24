@@ -203,8 +203,7 @@ namespace CairoDesktop.DynamicDesktop
 
         public void SendToBottom()
         {
-            if (_desktopManager.ShellWindow != null) NativeMethods.SetWindowPos(helper.Handle, NativeMethods.GetWindow(_desktopManager.ShellWindow.Handle, NativeMethods.GetWindow_Cmd.GW_HWNDPREV), 0, 0, 0, 0, (int)NativeMethods.SetWindowPosFlags.SWP_NOMOVE | (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE | (int)NativeMethods.SetWindowPosFlags.SWP_NOSIZE);
-            else if (_desktopManager.DesktopWindow != null) NativeMethods.SetWindowPos(helper.Handle, NativeMethods.GetWindow(_desktopManager.DesktopWindow.Handle, NativeMethods.GetWindow_Cmd.GW_HWNDPREV), 0, 0, 0, 0, (int)NativeMethods.SetWindowPosFlags.SWP_NOMOVE | (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE | (int)NativeMethods.SetWindowPosFlags.SWP_NOSIZE);
+            if (_desktopManager.DesktopWindow != null) NativeMethods.SetWindowPos(helper.Handle, NativeMethods.GetWindow(_desktopManager.DesktopWindow.Handle, NativeMethods.GetWindow_Cmd.GW_HWNDPREV), 0, 0, 0, 0, (int)NativeMethods.SetWindowPosFlags.SWP_NOMOVE | (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE | (int)NativeMethods.SetWindowPosFlags.SWP_NOSIZE);
         }
 
         private void ResetPositionMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -410,11 +409,7 @@ namespace CairoDesktop.DynamicDesktop
                     {
                         // if the overlay is not open, we want to be right above the desktop. otherwise, we want to be right above the overlay.
                         IntPtr ownerWnd = IntPtr.Zero;
-                        if (_desktopManager.ShellWindow != null)
-                        {
-                            ownerWnd = _desktopManager.ShellWindow.Handle;
-                        }
-                        else if (_desktopManager.DesktopWindow != null)
+                        if (_desktopManager.DesktopWindow != null)
                         {
                             ownerWnd = _desktopManager.AllowProgmanChild ? WindowHelper.GetLowestDesktopParentHwnd() : _desktopManager.DesktopWindow.Handle;
                         }

@@ -140,7 +140,6 @@ namespace CairoDesktop.Testing
                     ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, FullWidthTaskBar = true, DesktopDirectory = scratch };
                 settings.CairoMenuHotKey = new[] { "Ctrl", "Alt", "J" };
                 settings.EnableCairoMenuHotKey = false;
-                settings.EnableWinKey = false;
                 SyntheticSettings.Publish(settings);
                 string path = Path.Combine(scratch, "catalog.xml");
                 File.WriteAllText(path, "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'/><Category Name='Uncategorized' Type='2' ShowInMenu='False'/></CategoryList>");

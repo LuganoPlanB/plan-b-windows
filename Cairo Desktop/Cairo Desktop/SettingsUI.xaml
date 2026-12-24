@@ -4,7 +4,6 @@
         xmlns:Settings="clr-namespace:CairoDesktop.Common;assembly=CairoDesktop.Common"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common"
-        xmlns:helpers="clr-namespace:ManagedShell.Common.Helpers;assembly=ManagedShell.Common"
         xmlns:supportingClasses="clr-namespace:CairoDesktop.SupportingClasses"
         xmlns:tray="clr-namespace:CairoDesktop.MenuBarExtensions;assembly=CairoDesktop.MenuBarExtensions"
         xmlns:self="clr-namespace:CairoDesktop"
@@ -379,11 +378,7 @@
                                   SelectionChanged="cboCairoMenuHotKey_OnSelectionChanged"
                                   SelectedValue="{Binding Mode=OneWay, Path=CairoMenuHotKey[2], UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-                    <CheckBox IsChecked="{Binding Path=EnableWinKey, UpdateSourceTrigger=PropertyChanged}"
-                              Name="chkEnableWinKey"
-                              Visibility="Collapsed">
-                        <Label Content="{Binding Path=(l10n:DisplayString.sSettings_MenuBar_EnableWinKey)}" />
-                    </CheckBox>
+
                     <CheckBox IsChecked="{Binding Path=ShowHibernate, UpdateSourceTrigger=PropertyChanged}"
                               Name="chkShowHibernate">
                         <Label Content="{Binding Path=(l10n:DisplayString.sSettings_MenuBar_ShowHibernate)}" />
@@ -960,51 +955,9 @@
                             </TextBox.Text>
                         </TextBox>
                     </StackPanel>
-                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Advanced_Shell)}"
-                               Style="{StaticResource SettingGroupHeader}" />
-                    <StackPanel Orientation="Vertical">
-                        <TextBlock>
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground"
-                                            Value="#ffe9ecf4" />
-                                    <Setter Property="Margin"
-                                            Value="5,4" />
-                                    <Setter Property="VerticalAlignment"
-                                            Value="Center" />
-                                    <Setter Property="Text"
-                                            Value="{Binding Path=(l10n:DisplayString.sSettings_Advanced_ExplorerIsShell)}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Path=(helpers:EnvironmentHelper.IsAppConfiguredAsShell)}"
-                                                     Value="True">
-                                            <Setter Property="Text"
-                                                    Value="{Binding Path=(l10n:DisplayString.sSettings_Advanced_CairoIsShell)}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <Button Height="24"
-                                Padding="10,0"
-                                Margin="5,4"
-                                HorizontalAlignment="Left"
-                                Name="btnChangeShell"
-                                Click="btnChangeShell_Click">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Content"
-                                            Value="{Binding Path=(l10n:DisplayString.sSettings_Advanced_SetCairoAsShell)}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Path=(helpers:EnvironmentHelper.IsAppConfiguredAsShell)}"
-                                                     Value="True">
-                                            <Setter Property="Content"
-                                                    Value="{Binding Path=(l10n:DisplayString.sSettings_Advanced_SetExplorerAsShell)}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
+                    <TextBlock Text="Explorer manages the Windows desktop. Plan-B Windows runs alongside it."
+                               TextWrapping="Wrap" Margin="5,12"
+                               AutomationProperties.AutomationId="CompanionInformation" />
                 </StackPanel>
             </TabItem>
 

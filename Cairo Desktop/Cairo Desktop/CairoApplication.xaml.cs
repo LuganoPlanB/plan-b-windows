@@ -19,17 +19,13 @@ using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using CairoDesktop.Infrastructure.Options;
 using CairoDesktop.Infrastructure.Services;
-using ManagedShell.Common.SupportingClasses; // Required for StartupRunner; excluded from debug builds
-using Microsoft.Extensions.Options; // Required for StartupRunner; excluded from debug builds
 
 namespace CairoDesktop
 {
     public partial class CairoApplication : System.Windows.Application, ICairoApplication
     {
         private readonly ILogger<CairoApplication> _logger;
-        private readonly IOptionsMonitor<CommandLineOptions> _options;
         private readonly IInitializationService _initializationService;
         private readonly Settings _settings;
         private LifecycleShutdown _shutdown;
@@ -59,12 +55,10 @@ namespace CairoDesktop
         }
 
         public CairoApplication(IHost host, ILogger<CairoApplication> logger,
-            IOptionsMonitor<CommandLineOptions> options,
             IInitializationService initializationService, Settings settings)
         {
             Host = host;
             _logger = logger;
-            _options = options;
             _initializationService = initializationService;
             _settings = settings;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -81,39 +75,11 @@ namespace CairoDesktop
             _settings = settings;
         }
 
-#if DEBUG
-        // Watch-Desktop.ps1 owns this process. Closing its private stdin pipe
-        // also requests a clean shutdown if the terminal goes away.
-        private bool _watched;
-        private bool _restartUnderWatcher;
-
-        private void AttachDesktopWatcher()
-        {
-            if (Environment.GetEnvironmentVariable("PLANB_DESKTOP_WATCH") != "1") return;
-            Environment.SetEnvironmentVariable("PLANB_DESKTOP_WATCH", null);
-            if (!_options.CurrentValue.NoShell || EnvironmentHelper.IsAppRunningAsShell || !Console.IsInputRedirected)
-                throw new InvalidOperationException("The desktop watcher requires redirected input and Explorer mode.");
-
-            _watched = true;
-            _ = Task.Run(() =>
-            {
-                try { Console.OpenStandardInput().ReadByte(); }
-                catch (IOException) { /* The watcher disconnected. */ }
-                ExitCairo();
-            });
-        }
-#endif
-
         protected override void OnStartup(StartupEventArgs e)
         {
             LifecycleRecovery.Current?.Record("host startup", "begin");
             if (LifecycleRecovery.Current?.IsRecovery == true)
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-            // Initialize current shell information here, since it won't be accurate if we wait until after we create our own windows
-            _initializationService.SetIsCairoRunningAsShell();
-#if DEBUG
-            AttachDesktopWatcher();
-#endif
 
             Host.Start();
 
@@ -143,49 +109,17 @@ namespace CairoDesktop
                 healthy.Start();
             }
 
-            ShellHelper.SetShellReadyEvent();
-
-#if !DEBUG
-            // login items only necessary if Explorer didn't start them
-            bool isRestart = false;
-
-            try
-            {
-                isRestart = _options.CurrentValue.Restart;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Unable to read restart command line option: {ex.Message}");
-            }
-
-            if (EnvironmentHelper.IsAppRunningAsShell && !isRestart)
-            {
-                StartupRunner runner = new StartupRunner();
-                runner.Run();
-            }
-#endif
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
             IsShuttingDown = true;
-            if (EnvironmentHelper.IsAppRunningAsShell)
-            {
-                // WinLogon will automatically launch the local machine shell if AutoRestartShell is enabled and the shell window process exits with code 0.
-                // Setting the exit code to 1 indicates that we are shutting down intentionally and do not want the local machine shell to restart
-                e.ApplicationExitCode = 1;
-            }
-
             GracefullyExit(e);
-#if DEBUG
-            if (_restartUnderWatcher) e.ApplicationExitCode = 75;
-#endif
         }
 
         private void GracefullyExit(ExitEventArgs e)
         {
-            bool shellMode = EnvironmentHelper.IsAppRunningAsShell;
-            _terminateForShutdown ??= () => TerminateCurrentProcess(shellMode ? 1u : 2u);
+            _terminateForShutdown ??= () => TerminateCurrentProcess(2u);
             _shutdown ??= new LifecycleShutdown(
                 expired => new Timer(_ => expired(), null, TimeSpan.FromSeconds(8), Timeout.InfiniteTimeSpan),
                 message => Trace.TraceWarning(message), _terminateForShutdown);
@@ -259,22 +193,15 @@ namespace CairoDesktop
             Host?.Services.GetService<IThemeService>()?.SetTheme("Default");
             var panel = new StackPanel { Margin = new Thickness(20) };
             panel.Children.Add(new TextBlock { Text = "Plan-B Windows recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
-            panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Open diagnostics or return to Explorer.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
+            panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Explorer remains in control of Windows. Open diagnostics or close Plan-B Windows.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
             var diagnostics = new Button { Content = "Open diagnostics", Margin = new Thickness(0,0,0,10), MinHeight = 36 };
             AutomationProperties.SetAutomationId(diagnostics, "RecoveryDiagnostics");
             diagnostics.Click += (_, _) => Process.Start(new ProcessStartInfo(CairoApplicationDataFolder) { UseShellExecute = true });
             panel.Children.Add(diagnostics);
-            var explorer = new Button { Content = "Restore Explorer and exit Plan-B Windows", MinHeight = 36 };
-            AutomationProperties.SetAutomationId(explorer, "RecoveryExplorer");
-            explorer.Click += (_, _) => {
-                if (!Program.RestoreExplorer())
-                {
-                    MessageBox.Show("Explorer could not be restored. Use Task Manager to run explorer.exe. Plan-B Windows remains open.", "Plan-B Windows recovery");
-                    return;
-                }
-                ExitCairo();
-            };
-            panel.Children.Add(explorer);
+            var close = new Button { Content = "Close Plan-B Windows", MinHeight = 36 };
+            AutomationProperties.SetAutomationId(close, "RecoveryExit");
+            close.Click += (_, _) => ExitCairo();
+            panel.Children.Add(close);
             _recoveryWindow = new Window { Title = "Plan-B Windows recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize };
             AutomationProperties.SetAutomationId(_recoveryWindow, "RecoveryWindow");
@@ -324,17 +251,9 @@ namespace CairoDesktop
             _restarting = true;
             bool launched = LifecycleRecovery.Current?.TryRestart(recovery =>
             {
-#if DEBUG
-                if (_watched)
-                {
-                    // LifecycleRecovery has already saved the restart budget and
-                    // recovery mode. Let the watcher own the next process too.
-                    _restartUnderWatcher = true;
-                    return true;
-                }
-#endif
+
                 using var process = Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CairoDesktop.exe")) {
-                    Arguments = "/restart=true" + (recovery ? " /recovery=true" : "") + (_options?.CurrentValue.NoShell == true ? " /noshell=true" : ""),
+                    Arguments = recovery ? "/recovery=true" : "",
                     UseShellExecute = false
                 });
                 return process != null;

@@ -135,8 +135,7 @@ apps before capture. Safe names do not redact images.
 ## Source edits and checks
 
 TOML edits reload configuration; palette/clock edits swap validated resources and
-retain the last palette on failure. `Watch-Desktop.ps1` rebuilds and restarts the
-process for C#/XAML changes, closing menus and unsaved dialogs. See
+retain the last palette on failure. C#/XAML changes require exiting, rebuilding and starting the app again. See
 [the development loop](desktop-development.md). Run `./build.ps1 -Target Verify`
 from a clean checkout for tests, analyzers and coverage. The configuration examples
 and recovery tests run there. `.github/scripts/Test-ConfigurationGuide.ps1` checks

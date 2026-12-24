@@ -191,10 +191,10 @@ namespace CairoDesktop.Testing
         internal void DeleteBeforeInstallerLaunchVerified(bool attempted)
         {
             PhysicalDesktopPolicy.ValidateConsole(review,PhysicalDesktopNative.ReadIdentity(),false,false);
-            PhysicalOwnedProfile.Verify(review,controller,controllerStart,false);
+            PhysicalOwnedProfile.Verify(review,controller,controllerStart);
             var absence=InitialState();var proof=new InstalledCleanupState{OwnedReceipt=ProfileCreated,WritersStopped=absence.NoAppOrMutex,KnownContents=true,RegistrationsUnchanged=RegistrationsUnchanged()};
             PhysicalDesktopPolicy.Require(PhysicalInstalledPolicy.CanRemoveBeforeInstallerLaunch(review,attempted,absence,proof),"installed-prelaunch-profile-removal-not-authorized");
-            PhysicalOwnedProfile.DeleteVerified(review,controller,controllerStart,false);ProfileCreated=false;
+            PhysicalOwnedProfile.DeleteVerified(review,controller,controllerStart);ProfileCreated=false;
         }
         internal void DeleteProfileVerified(bool stopped)
         {

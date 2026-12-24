@@ -116,26 +116,26 @@ function Invoke-HostedInstaller {
             $startup = if ($scenario -eq 'absent') { @{exists=$false;value=$null;kind=$null} } else { @{exists=$true;value='previous-startup.exe';kind='String'} }
             WriteValue $shellKey 'Shell' $prior
             WriteValue $runKey 'PlanB.Windows' $startup
-            Check "$scenario install" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
+            Check "$scenario install" ((RunInstaller '/S /STARTUP') -eq 0)
             Set-Content (Join-Path $install 'unrelated-sentinel.txt') 'retain-unrelated-file'
             if ($scenario -eq 'custom') {
                 WriteValue 'Software\PlanB.Windows' 'UserSentinel' @{exists=$true;value='retain-unrelated-registry';kind='String'}
                 WriteValue 'Software\PlanB.Windows\Ownership' 'UserSentinel' @{exists=$true;value='retain-unrelated-ownership-value';kind='String'}
             }
-            $owned = ReadValue $shellKey 'Shell'
-            Check "$scenario shell is quoted fork path" ($owned.value -eq ('"' + (Join-Path $install 'CairoDesktop.exe') + '"'))
-            Check "$scenario no duplicate fork startup" ((ReadValue $runKey 'PlanB.Windows').value -ceq $startup.value)
+            $ownedStartup = '"' + (Join-Path $install 'CairoDesktop.exe') + '"'
+            $currentShell = ReadValue $shellKey 'Shell'
+            Check "$scenario shell unchanged" ($currentShell.exists -eq $prior.exists -and $currentShell.value -ceq $prior.value -and $currentShell.kind -eq $prior.kind)
+            Check "$scenario startup opt-in" ((ReadValue $runKey 'PlanB.Windows').value -ceq $ownedStartup)
             if ($scenario -in @('later-change','case-change')) {
-                $changedShell = if ($scenario -eq 'case-change') { $owned.value.ToUpperInvariant() } else { 'user-changed-shell.exe' }
+                $changedShell = if ($scenario -eq 'case-change') { $prior.value.ToUpperInvariant() } else { 'user-changed-shell.exe' }
                 $prior = @{exists=$true;value=$changedShell;kind='String'}
                 $startup = @{exists=$true;value='user-changed-startup.exe';kind='String'}
                 WriteValue $shellKey 'Shell' $prior
                 WriteValue $runKey 'PlanB.Windows' $startup
             }
             foreach ($upgrade in 1..2) {
-                Check "$scenario upgrade $upgrade" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
-                $expected = if ($scenario -in @('later-change','case-change')) { $prior.value } else { $owned.value }
-                Check "$scenario upgrade $upgrade respects current ownership" ((ReadValue $shellKey 'Shell').value -ceq $expected)
+                Check "$scenario upgrade $upgrade" ((RunInstaller '/S /STARTUP') -eq 0)
+                Check "$scenario upgrade $upgrade preserves shell" ((ReadValue $shellKey 'Shell').value -ceq $prior.value)
             }
             Uninstall
             if ($scenario -eq 'custom') {
@@ -153,39 +153,42 @@ function Invoke-HostedInstaller {
             Remove-Item -LiteralPath (Join-Path $install 'unrelated-sentinel.txt')
             Remove-Item -LiteralPath $install
         }
-        foreach ($invalidSwitch in @('/SHELL=0','/SHELLish','/STARTUP=0','/STARTUPish')) {
+        foreach ($invalidSwitch in @('/SHELL','/SHELL=0','/SHELLish','/STARTUP=0','/STARTUPish')) {
             $phase = "invalid-switch:$invalidSwitch"
             WriteValue $shellKey 'Shell' @{exists=$true;value='explorer.exe';kind='String'}
             WriteValue $runKey 'PlanB.Windows' @{exists=$false}
             Check "$phase install" ((RunInstaller "/S $invalidSwitch") -eq 0)
-            Check "$phase no shell opt-in" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
+            Check "$phase shell unchanged" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
             Check "$phase no startup opt-in" (!(ReadValue $runKey 'PlanB.Windows').exists)
             Uninstall
         }
         foreach ($corruption in @('type','missing-previous','owned-kind','missing-owned')) {
             $phase = "metadata-$corruption"
             WriteValue $shellKey 'Shell' @{exists=$true;value='before-corruption.exe';kind='String'}
-            Check "$phase install" ((RunInstaller '/S /SHELL') -eq 0)
-            $ownedState = ReadValue 'Software\PlanB.Windows\Ownership' 'ShellOwned'
+            WriteValue $runKey 'PlanB.Windows' @{exists=$true;value='before-corruption.exe';kind='String'}
+            Check "$phase install" ((RunInstaller '/S /STARTUP') -eq 0)
+            $ownedState = ReadValue 'Software\PlanB.Windows\Ownership' 'StartupOwned'
             switch ($corruption) {
-                type { WriteValue 'Software\PlanB.Windows\Ownership' 'ShellType' @{exists=$true;value=3;kind='DWord'} }
-                missing-previous { WriteValue 'Software\PlanB.Windows\Ownership' 'ShellPrevious' @{exists=$false} }
-                owned-kind { WriteValue 'Software\PlanB.Windows\Ownership' 'ShellOwned' @{exists=$true;value=42;kind='DWord'} }
-                missing-owned { WriteValue 'Software\PlanB.Windows\Ownership' 'ShellOwned' @{exists=$false} }
+                type { WriteValue 'Software\PlanB.Windows\Ownership' 'StartupType' @{exists=$true;value=3;kind='DWord'} }
+                missing-previous { WriteValue 'Software\PlanB.Windows\Ownership' 'StartupPrevious' @{exists=$false} }
+                owned-kind { WriteValue 'Software\PlanB.Windows\Ownership' 'StartupOwned' @{exists=$true;value=42;kind='DWord'} }
+                missing-owned { WriteValue 'Software\PlanB.Windows\Ownership' 'StartupOwned' @{exists=$false} }
             }
             Check "$phase refuses uninstall" ((RunUninstallerInPlace) -eq 5)
             Check "$phase retains app and recovery key" ((Test-Path (Join-Path $install 'CairoDesktop.exe')) -and (ReadValue 'Software\PlanB.Windows' 'Install_Dir').exists)
-            WriteValue 'Software\PlanB.Windows\Ownership' 'ShellOwned' $ownedState
-            WriteValue 'Software\PlanB.Windows\Ownership' 'ShellType' @{exists=$true;value=1;kind='DWord'}
-            WriteValue 'Software\PlanB.Windows\Ownership' 'ShellPrevious' @{exists=$true;value='before-corruption.exe';kind='String'}
+            WriteValue 'Software\PlanB.Windows\Ownership' 'StartupOwned' $ownedState
+            WriteValue 'Software\PlanB.Windows\Ownership' 'StartupType' @{exists=$true;value=1;kind='DWord'}
+            WriteValue 'Software\PlanB.Windows\Ownership' 'StartupPrevious' @{exists=$true;value='before-corruption.exe';kind='String'}
             Uninstall
-            Check "$phase retry restores original" ((ReadValue $shellKey 'Shell').value -ceq 'before-corruption.exe')
+            Check "$phase retry restores startup" ((ReadValue $runKey 'PlanB.Windows').value -ceq 'before-corruption.exe')
+            Check "$phase shell unchanged" ((ReadValue $shellKey 'Shell').value -ceq 'before-corruption.exe')
         }
         foreach ($denial in @('current-read','saved-read','restore-write')) {
             $phase = "registry-$denial"
             WriteValue $shellKey 'Shell' @{exists=$true;value='before-denial.exe';kind='String'}
-            Check "$phase install" ((RunInstaller '/S /SHELL') -eq 0)
-            $target = if ($denial -eq 'saved-read') { 'Software\PlanB.Windows\Ownership' } else { $shellKey }
+            WriteValue $runKey 'PlanB.Windows' @{exists=$true;value='before-denial.exe';kind='String'}
+            Check "$phase install" ((RunInstaller '/S /STARTUP') -eq 0)
+            $target = if ($denial -eq 'saved-read') { 'Software\PlanB.Windows\Ownership' } else { $runKey }
             # Keep WRITE_DAC/READ_CONTROL on a pre-opened handle: reopening a
             # provider key after denying QueryValues can itself be denied.
             $aclHandle = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($target,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,([Security.AccessControl.RegistryRights]::ChangePermissions -bor [Security.AccessControl.RegistryRights]::ReadPermissions))
@@ -205,9 +208,10 @@ function Invoke-HostedInstaller {
                     $aclHandle.SetAccessControl($restoreAcl)
                 } finally { $aclHandle.Dispose() }
             }
-            Check "$phase retains recovery after ACL restored" ((ReadValue 'Software\PlanB.Windows\Ownership' 'ShellType').value -eq 1)
+            Check "$phase retains recovery after ACL restored" ((ReadValue 'Software\PlanB.Windows\Ownership' 'StartupType').value -eq 1)
             Uninstall
-            Check "$phase retry restores original" ((ReadValue $shellKey 'Shell').value -ceq 'before-denial.exe')
+            Check "$phase retry restores startup" ((ReadValue $runKey 'PlanB.Windows').value -ceq 'before-denial.exe')
+            Check "$phase shell unchanged" ((ReadValue $shellKey 'Shell').value -ceq 'before-denial.exe')
         }
         $phase = 'running-refusal'
         $mutex = [Threading.Mutex]::new($false,'PlanB.Windows')
@@ -218,13 +222,13 @@ function Invoke-HostedInstaller {
         Uninstall
         foreach ($unsupported in @(@{name='unsupported-kind';exists=$true;value=42;kind='DWord'},@{name='overlong';exists=$true;value=('x' * 2048);kind='String'})) {
             $phase = $unsupported.name
-            WriteValue $shellKey 'Shell' $unsupported
+            WriteValue $shellKey 'Shell' @{exists=$true;value='explorer.exe';kind='String'}
             WriteValue $runKey 'PlanB.Windows' $unsupported
-            Check "$phase install" ((RunInstaller '/S /SHELL /STARTUP') -eq 0)
-            Check "$phase shell preserved" ((ReadValue $shellKey 'Shell').value -ceq $unsupported.value)
+            Check "$phase install" ((RunInstaller '/S /STARTUP') -eq 0)
+            Check "$phase shell preserved" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
             Check "$phase startup preserved" ((ReadValue $runKey 'PlanB.Windows').value -ceq $unsupported.value)
             Uninstall
-            Check "$phase uninstall preserves original" ((ReadValue $shellKey 'Shell').value -ceq $unsupported.value -and (ReadValue $shellKey 'Shell').kind -eq $unsupported.kind)
+            Check "$phase uninstall preserves startup" ((ReadValue $runKey 'PlanB.Windows').value -ceq $unsupported.value -and (ReadValue $runKey 'PlanB.Windows').kind -eq $unsupported.kind)
         }
         foreach ($startupScenario in @('absent','existing','changed')) {
             $phase = "startup-$startupScenario"
@@ -316,8 +320,8 @@ function Invoke-HostedInstaller {
     } finally {
         foreach ($cleanup in @(
             @{name='process';action={if ($active -and !$active.HasExited) { $active.Kill(); $active.WaitForExit() }}},
-            @{name='uninstall';action={if (Test-Path (Join-Path $install 'RemovePlanBWindows.exe')) { Uninstall }}},
             @{name='shell';action={WriteValue $shellKey 'Shell' $originalShell}},
+            @{name='uninstall';action={if (Test-Path (Join-Path $install 'RemovePlanBWindows.exe')) { Uninstall }}},
             @{name='startup';action={WriteValue $runKey 'PlanB.Windows' $originalStartup}},
             @{name='registry-sentinels';action={
                 foreach ($entry in @(@('Software\PlanB.Windows\Ownership','retain-unrelated-ownership-value'),@('Software\PlanB.Windows','retain-unrelated-registry'))) {

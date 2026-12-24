@@ -10,10 +10,9 @@ namespace CairoDesktop.Infrastructure.Services
 {
     internal static class BindingActionValidation
     {
-        // Shell target scope does not mean shell replacement mode. Bare Win
-        // and Ctrl+Escape remain gated by the legacy shell-only feature owner.
+        // Application action scope never grants ownership of Explorer's keys.
         internal static ConfigurationDiagnostic Validate(BindingDocument document, IConfigurableActionService actions,
-            IReadOnlySet<BindingChord> reserved, bool shell, bool programsEnabled)
+            IReadOnlySet<BindingChord> reserved)
         {
             foreach (var entry in document.Entries)
             {
@@ -21,8 +20,8 @@ namespace CairoDesktop.Infrastructure.Services
                 {
                     if (reserved.Contains(chord)) return entry.Error("legacy-binding-conflict");
                     if ((chord.Key is System.Windows.Input.Key.LWin or System.Windows.Input.Key.RWin ||
-                        chord == new BindingChord(System.Windows.Input.Key.Escape, HotKeyModifier.Ctrl)) && (!shell || !programsEnabled))
-                        return entry.Error("shell-only-binding");
+                        chord == new BindingChord(System.Windows.Input.Key.Escape, HotKeyModifier.Ctrl)))
+                        return entry.Error("explorer-owned-binding");
                 }
                 var descriptors = actions.Descriptors.Where(item => item.Id == entry.Action).ToArray();
                 if (descriptors.Length != 1) return entry.Error("unknown-action");

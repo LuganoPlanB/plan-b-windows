@@ -141,7 +141,7 @@ namespace CairoDesktop.Testing
                     EnablePlacesMenu = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false,
                     EnableTaskbarThumbnails = false, ShowTaskbarLabels = true, FullWidthTaskBar = true,
                     EnableMenuBarMultiMon = false, EnableTaskbarMultiMon = false, TaskbarGroupingStyle = 1,
-                    EnableCairoMenuHotKey = false, EnableWinKey = false, EnableDesktopOverlayHotKey = false };
+                    EnableCairoMenuHotKey = false, EnableDesktopOverlayHotKey = false };
                 SyntheticSettings.Publish(settings);
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });

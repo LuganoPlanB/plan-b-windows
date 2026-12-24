@@ -49,11 +49,7 @@ namespace CairoDesktop.Commands
 
         public string Label => DisplayString.sCairoMenu_ExitCairo;
 
-#if DEBUG
         public bool IsAvailable => true;
-#else
-        public bool IsAvailable => !EnvironmentHelper.IsAppRunningAsShell;
-#endif
 
         public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }

@@ -88,9 +88,9 @@ namespace CairoDesktop.Taskbar
         }
         #endregion
 
-        public Taskbar(ICairoApplication cairoApplication, 
-            ShellManager shellManager, 
-            IWindowManager windowManager, 
+        public Taskbar(ICairoApplication cairoApplication,
+            ShellManager shellManager,
+            IWindowManager windowManager,
             IDesktopManager desktopManager,
             IAppGrabber appGrabber,
             ICommandService commandService,
@@ -205,7 +205,7 @@ namespace CairoDesktop.Taskbar
             }
 
             // show task view on windows >= 10, adjust margin if not shown
-            if (EnvironmentHelper.IsWindows10OrBetter && !EnvironmentHelper.IsAppRunningAsShell)
+            if (EnvironmentHelper.IsWindows10OrBetter)
                 bdrTaskView.Visibility = Visibility.Visible;
             else
                 TasksList2.Margin = new Thickness(0, -3, 0, -3);
@@ -325,7 +325,7 @@ namespace CairoDesktop.Taskbar
                 case nameof(Settings.TaskbarIconSize):
                     PeekDuringAutoHide();
                     setTaskbarSize();
-                    if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
+
                     break;
                 case nameof(Settings.TaskbarMode):
                     AppBarMode = SettingToAppBarMode(_settings.TaskbarMode);
@@ -342,7 +342,7 @@ namespace CairoDesktop.Taskbar
                     PeekDuringAutoHide();
                     setupTaskbarAppearance();
                     SetDesktopPosition();
-                    if (EnvironmentHelper.IsAppRunningAsShell) _appBarManager.SetWorkArea(Screen);
+
                     break;
                 case nameof(Settings.FullWidthTaskBar):
                     PeekDuringAutoHide();
@@ -389,7 +389,7 @@ namespace CairoDesktop.Taskbar
         }
 
         private bool ShouldReorderTaskbar(bool menuEdgeChanged) =>
-            BarPlacement.ShouldReorderTaskbar(EnvironmentHelper.IsAppRunningAsShell, AppBarMode,
+            BarPlacement.ShouldReorderTaskbar(AppBarMode,
                 menuEdgeChanged, AppBarEdge == _settings.MenuBarEdge);
 
         private void ReorderTaskbar()

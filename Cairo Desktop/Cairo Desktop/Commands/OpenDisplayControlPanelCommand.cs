@@ -26,7 +26,7 @@ namespace CairoDesktop.Commands
 
         public string Label => DisplayString.sDesktop_DisplaySettings;
 
-        public bool IsAvailable => !EnvironmentHelper.IsWindows10OrBetter || !EnvironmentHelper.IsAppRunningAsShell;
+        public bool IsAvailable => true;
 
         public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }

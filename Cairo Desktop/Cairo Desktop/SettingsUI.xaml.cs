@@ -87,7 +87,6 @@ namespace CairoDesktop
             loadHotKeys();
             loadLoggingLevels();
             loadNotificationSettings();
-            loadShellDependentSettings();
             loadVersionDependentSettings();
 
             checkUpdateConfig();
@@ -472,24 +471,7 @@ namespace CairoDesktop
                 chkEnableMenuExtraActionCenter.Visibility = Visibility.Collapsed;
                 chkEnableMenuExtraVolume.Visibility = Visibility.Collapsed;
             }
-            else if (EnvironmentHelper.IsWindows10OrBetter && !EnvironmentHelper.IsAppRunningAsShell)
-            {
-                chkEnableMenuExtraVolume.Visibility = Visibility.Collapsed;
-            }
-            else if (EnvironmentHelper.IsWindows10OrBetter && EnvironmentHelper.IsAppRunningAsShell)
-            {
-                chkEnableMenuExtraActionCenter.Visibility = Visibility.Collapsed;
-            }
         }
-
-        private void loadShellDependentSettings()
-        {
-            if (EnvironmentHelper.IsAppRunningAsShell)
-            {
-                chkEnableWinKey.Visibility = Visibility.Visible;
-            }
-        }
-
 
         #region Notification area icon drag and drop
 
@@ -664,11 +646,6 @@ namespace CairoDesktop
 
         private void checkRunAtLogOn()
         {
-            if (EnvironmentHelper.IsAppConfiguredAsShell.Equals(true))
-            {
-                chkRunAtLogOn.Visibility = Visibility.Collapsed;
-            }
-
             try
             {
                 RegistryKey rKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false);
@@ -969,22 +946,6 @@ namespace CairoDesktop
             _settings.DesktopOverlayHotKey = hotkey;
         }
 
-        private void btnChangeShell_Click(object sender, RoutedEventArgs e)
-        {
-            btnChangeShell.IsEnabled = false;
-
-            EnvironmentHelper.IsAppConfiguredAsShell = !EnvironmentHelper.IsAppConfiguredAsShell;
-
-            CairoMessage.ShowOkCancel(Common.Localization.DisplayString.sSettings_Advanced_ShellChangedText,
-                Common.Localization.DisplayString.sSettings_Advanced_ShellChanged, CairoMessageImage.LogOff,
-                Common.Localization.DisplayString.sSettings_Advanced_LogOffNow, Common.Localization.DisplayString.sSettings_Advanced_LogOffLater,
-                result =>
-                {
-                    if (result == true)
-                        ShellHelper.Logoff();
-                });
-        }
-
         private void btnOpenLogsFolder_OnClick(object sender, RoutedEventArgs e)
         {
             _commandService.InvokeCommand("OpenLocationInWindow", ("Path", CairoApplication.LogsFolder));
@@ -1107,74 +1068,9 @@ namespace CairoDesktop
 
                 if (backgroundStyleItem == style) cboWindowsItem.IsSelected = true;
 
-                if (EnvironmentHelper.IsAppRunningAsShell)
-                {
-                    // image
-                    ComboBoxItem cboImageItem = new ComboBoxItem()
-                    {
-                        Tag = backgroundStyleItem,
-                        Content = display
-                    };
-                    cboCairoBackgroundStyle.Items.Add(cboImageItem);
-
-                    if (backgroundStyleItem == (CairoWallpaperStyle)_settings.CairoBackgroundImageStyle) cboImageItem.IsSelected = true;
-
-                    // bing
-                    ComboBoxItem cboBingItem = new ComboBoxItem()
-                    {
-                        Tag = backgroundStyleItem,
-                        Content = display
-                    };
-                    cboBingBackgroundStyle.Items.Add(cboBingItem);
-
-                    if (backgroundStyleItem == (CairoWallpaperStyle)_settings.BingWallpaperStyle) cboBingItem.IsSelected = true;
-                }
             }
-
-            if (EnvironmentHelper.IsAppRunningAsShell)
-            {
-                #region  cairoImageWallpaper
-                ComboBoxItem cairoImageWallpaperItem = new ComboBoxItem()
-                {
-                    Name = "cairoImageWallpaper",
-                    Content = Common.Localization.DisplayString.sSettings_Desktop_BackgroundType_cairoImageWallpaper,
-                    Tag = cairoImageBackgroundStackPanel
-                };
-                cboDesktopBackgroundType.Items.Add(cairoImageWallpaperItem);
-                txtCairoBackgroundPath.Text = _settings.CairoBackgroundImagePath;
-                #endregion
-
-                #region  cairoVideoWallpaper
-                ComboBoxItem cairoVideoWallpaperItem = new ComboBoxItem()
-                {
-                    Name = "cairoVideoWallpaper",
-                    Content = Common.Localization.DisplayString.sSettings_Desktop_BackgroundType_cairoVideoWallpaper,
-                    Tag = cairoVideoBackgroundStackPanel
-                };
-                cboDesktopBackgroundType.Items.Add(cairoVideoWallpaperItem);
-                txtCairoVideoBackgroundPath.Text = _settings.CairoBackgroundVideoPath;
-                #endregion
-
-                #region  bingWallpaper
-                ComboBoxItem bingWallpaperItem = new ComboBoxItem()
-                {
-                    Name = "bingWallpaper",
-                    Content = Common.Localization.DisplayString.sSettings_Desktop_BackgroundType_bingWallpaper,
-                    Tag = bingImageBackgroundStackPanel
-                };
-                cboDesktopBackgroundType.Items.Add(bingWallpaperItem);
-                #endregion
-
-                var listBoxItems = cboDesktopBackgroundType.Items.Cast<ComboBoxItem>().ToList();
-                var listBoxItem = listBoxItems.FirstOrDefault(l => l.Name == _settings.DesktopBackgroundType);
-
-                cboDesktopBackgroundType.SelectedItem = listBoxItem;
-            }
-            else
-            {
-                cboDesktopBackgroundType.SelectedItem = windowsDefaultBackgroundItem;
-                desktopBackgroundTypeStackPanel.Visibility = Visibility.Collapsed;
-            }
+            cboDesktopBackgroundType.SelectedItem = windowsDefaultBackgroundItem;
+            desktopBackgroundTypeStackPanel.Visibility = Visibility.Collapsed;
         }
 
         private void btnWindowsBackgroundFileBrowse_Click(object sender, RoutedEventArgs e)

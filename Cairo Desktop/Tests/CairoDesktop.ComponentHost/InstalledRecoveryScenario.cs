@@ -194,9 +194,9 @@ namespace CairoDesktop.Testing
             {
                 Phase(recovery?"recovery-launch":"normal-launch");
                 Identity();owner.VerifyInstalled();owner.VerifyProfile(true);await QuietDesktop("installed-quiet-before-launch",false,InstalledTooltipPhase.Prelaunch);
-                var start=new ProcessStartInfo(owner.App){UseShellExecute=false,WorkingDirectory=owner.Install};start.ArgumentList.Add("/noshell=true");if(recovery)start.ArgumentList.Add("/recovery=true");
+                var start=new ProcessStartInfo(owner.App){UseShellExecute=false,WorkingDirectory=owner.Install};if(recovery)start.ArgumentList.Add("/recovery=true");
                 actor=Process.Start(start);_=actor.Handle;owner.AppPids.Add(actor.Id);
-                observations.Add(new{phase=recovery?"recovery-launch":"normal-launch",at=DateTime.UtcNow,pid=actor.Id,startTicksUtc=actor.StartTime.ToUniversalTime().Ticks,packageExeSha256=package.Payload["CairoDesktop.exe"],noShell=true,debugHooks=false});
+                observations.Add(new{phase=recovery?"recovery-launch":"normal-launch",at=DateTime.UtcNow,pid=actor.Id,startTicksUtc=actor.StartTime.ToUniversalTime().Ticks,packageExeSha256=package.Payload["CairoDesktop.exe"],arguments=start.ArgumentList.ToArray(),debugHooks=false});
                 await QuietDesktop("installed-quiet-startup",true);
                 if(recovery)await ui.Ready(id:"RecoveryWindow",type:ControlType.Window);else await ui.Ready(id:"ProgramsMenu",type:ControlType.MenuItem);
                 Check(!actor.HasExited,"installed-live-shipping-process");owner.VerifyProfile(false);
@@ -204,7 +204,7 @@ namespace CairoDesktop.Testing
             async Task Exit(bool recovery)
             {
                 Phase(recovery?"recovery-exit":"normal-exit");
-                if(recovery)await ui.Invoke(await ui.Ready(id:"RecoveryExplorer",type:ControlType.Button));else await ui.ExitNormal();
+                if(recovery)await ui.Invoke(await ui.Ready(id:"RecoveryExit",type:ControlType.Button));else await ui.ExitNormal();
                 await Wait(()=>actor.HasExited,"installed-product-exit");observations.Add(new{phase="product-exited",at=DateTime.UtcNow,pid=actor.Id,exit=actor.ExitCode,recovery});Check(actor.ExitCode==0,"installed-product-clean-exit-code");actor.Dispose();actor=null;
                 owner.VerifyProfile(true);await DesktopAvailable("installed-explorer-restored-after-exit",InstalledTooltipPhase.Exit);
             }
@@ -261,15 +261,15 @@ namespace CairoDesktop.Testing
                     Phase("missing-widget-offline-and-live-rejection");owner.WriteConfig(InstalledRecoveryOwnership.MissingWidget);
                     Check(await Execute(owner.Cli,new[]{"config","validate","--config",Path.Combine(review.ProfileRoamingDirectory,"config"),"--json"},20,true)==3 && OfflineRejected("unknown-widget-or-replacement"),"installed-absent-optional-widget-rejected");
                     Check(await Execute(owner.Cli,new[]{"config","reload","--json"},20,true)==3 && ReloadRejected("unknown-widget-or-replacement"),"installed-missing-widget-live-reload-rejected");await Menu("planb.installed.synthetic","installed-menu-missing-widget");await Exit(false);
-                    await Launch(true);var recovery=await ui.Ready(id:"RecoveryWindow",type:ControlType.Window);var diagnostics=await ui.Ready(id:"RecoveryDiagnostics",type:ControlType.Button,scope:recovery);var restore=await ui.Ready(id:"RecoveryExplorer",type:ControlType.Button,scope:recovery);
+                    await Launch(true);var recovery=await ui.Ready(id:"RecoveryWindow",type:ControlType.Window);var diagnostics=await ui.Ready(id:"RecoveryDiagnostics",type:ControlType.Button,scope:recovery);var restore=await ui.Ready(id:"RecoveryExit",type:ControlType.Button,scope:recovery);
                     Check(diagnostics.Current.IsEnabled&&!diagnostics.Current.IsOffscreen&&restore.Current.IsEnabled&&!restore.Current.IsOffscreen,"installed-real-recovery-controls-visible");
-                    const string heading="Plan-B Windows recovery",message="Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Open diagnostics or return to Explorer.";
+                    const string heading="Plan-B Windows recovery",message="Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Explorer remains in control of Windows. Open diagnostics or close Plan-B Windows.";
                     var title=await ui.Ready(name:heading,type:ControlType.Text,scope:recovery);var explanation=await ui.Ready(name:message,type:ControlType.Text,scope:recovery);
                     var content=new[]{title,explanation,diagnostics,restore};Check(content.All(x=>!x.Current.IsOffscreen&&x.Current.BoundingRectangle.Height>0),"installed-complete-recovery-message-visible");
                     // Union includes every recovery message/button and excludes rounded window chrome.
                     var rects=content.Select(x=>x.Current.BoundingRectangle).ToArray();var crop=System.Drawing.Rectangle.FromLTRB((int)Math.Floor(rects.Min(x=>x.Left)),(int)Math.Floor(rects.Min(x=>x.Top)),(int)Math.Ceiling(rects.Max(x=>x.Right)),(int)Math.Ceiling(rects.Max(x=>x.Bottom)));
                     report["installed-recovery"]=ui.Capture(recovery,"installed-recovery-"+review.Scale,approvedCrop:crop);
-                    File.WriteAllText(Path.Combine(output,"installed-recovery-"+review.Scale+".uia.json"),JsonSerializer.Serialize(new[]{ui.Observe(recovery,new[]{heading}),ui.Observe(title,new[]{heading}),ui.Observe(explanation,new[]{message}),ui.Observe(diagnostics,new[]{"Open diagnostics"}),ui.Observe(restore,new[]{"Restore Explorer and exit Plan-B Windows"})}));
+                    File.WriteAllText(Path.Combine(output,"installed-recovery-"+review.Scale+".uia.json"),JsonSerializer.Serialize(new[]{ui.Observe(recovery,new[]{heading}),ui.Observe(title,new[]{heading}),ui.Observe(explanation,new[]{message}),ui.Observe(diagnostics,new[]{"Open diagnostics"}),ui.Observe(restore,new[]{"Close Plan-B Windows"})}));
                     await Exit(true);Phase("repair-owned-configuration");owner.RepairConfiguration();await Launch(false);await Menu(PhysicalInstalledPolicy.EditedAlias,"installed-menu-repaired");await Exit(false);
                     await Uninstall();owner.DeleteProfileVerified(true);await DesktopAvailable("installed-original-desktop-and-owned-data-cleanup");report["status"]="passed";
                 }

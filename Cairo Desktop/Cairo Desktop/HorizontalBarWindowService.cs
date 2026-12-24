@@ -56,7 +56,7 @@ namespace CairoDesktop
             {
                 double dpi = Windows.Concat(menus.Windows).Concat(tasks.Windows).FirstOrDefault(w => w.Screen.DeviceName == screen.DeviceName && w.Handle != IntPtr.Zero)?.DpiScale ?? 1;
                 return new BarScreen(screen.DeviceName, screen.Primary, screen.Bounds.Width / dpi, screen.Bounds.Height / dpi);
-            }).ToArray(), IsRightToLeft(effective.Appearance.Language), !effective.Bars.TaskbarEnabled && !EnvironmentHelper.IsAppRunningAsShell);
+            }).ToArray(), IsRightToLeft(effective.Appearance.Language), !effective.Bars.TaskbarEnabled);
         }
         internal static bool IsRightToLeft(string language)
         {
@@ -246,7 +246,7 @@ namespace CairoDesktop
                         window.AppBarMode = placement.AutoHide ? AppBarMode.AutoHide : placement.Reserve ? AppBarMode.Normal : AppBarMode.None;
                         window.UpdatePosition(); owner.Checkpoint("registered-" + placement.Id);
                     }
-                    owner.shell.ExplorerHelper.HideExplorerTaskbar = owner.settings.EnableTaskbar && plan.Bars.Any(p => p.Monitor == primary && p.Start.Concat(p.Center).Concat(p.End).Any(id => id is "windows" or "task-list"));
+                    owner.shell.ExplorerHelper.HideExplorerTaskbar = BarPlacement.ShouldHideExplorerTaskbar(owner.settings.EnableTaskbar && plan.Bars.Any(p => p.Monitor == primary && p.Start.Concat(p.Center).Concat(p.End).Any(id => id is "windows" or "task-list")), LifecycleRecovery.Current?.IsRecovery == true);
                     applied = true;
                 }
                 catch (Exception error)
@@ -276,7 +276,7 @@ namespace CairoDesktop
                             if (suspended.Contains(window) && !window.IsVisible) window.Show();
                         }
                     }
-                    owner.shell.ExplorerHelper.HideExplorerTaskbar = desired.Any(w => owner.tasks.Windows.Contains(w));
+                    owner.shell.ExplorerHelper.HideExplorerTaskbar = BarPlacement.ShouldHideExplorerTaskbar(desired.Any(w => owner.tasks.Windows.Contains(w)), LifecycleRecovery.Current?.IsRecovery == true);
                 }
                 committed = true;
             }
@@ -304,7 +304,7 @@ namespace CairoDesktop
                     state.Window.AppBarEdge = state.Edge; state.Window.AppBarMode = state.Mode;
                     if (state.Visible && !state.Window.IsVisible) state.Window.Show(); else if (!state.Visible && state.Window.IsVisible) state.Window.Hide(); state.Window.UpdatePosition();
                 }
-                owner.shell.ExplorerHelper.HideExplorerTaskbar = explorerHidden && old.Any(s => s.Visible && (owner.tasks.Windows.Contains(s.Window) || s.Window is HorizontalBarWindow));
+                owner.shell.ExplorerHelper.HideExplorerTaskbar = BarPlacement.ShouldHideExplorerTaskbar(explorerHidden && old.Any(s => s.Visible && (owner.tasks.Windows.Contains(s.Window) || s.Window is HorizontalBarWindow)), LifecycleRecovery.Current?.IsRecovery == true);
             }
             public void Dispose()
             {

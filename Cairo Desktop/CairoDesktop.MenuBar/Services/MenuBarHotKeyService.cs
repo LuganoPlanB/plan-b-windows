@@ -12,7 +12,6 @@ namespace CairoDesktop.MenuBar.Services
     public sealed class MenuBarHotKeyService : CairoBackgroundService
     {
         private HotKey cairoMenuHotKey;
-        private List<HotKey> programsMenuHotKeys = new List<HotKey>();
         private bool disposed;
         private readonly Dispatcher dispatcher;
 
@@ -41,17 +40,6 @@ namespace CairoDesktop.MenuBar.Services
                 case nameof(_settings.EnableCairoMenuHotKey):
                     registerCairoMenuHotKey();
                     break;
-                case nameof(_settings.EnableProgramsMenu):
-                case nameof(_settings.EnableWinKey):
-                    if (_settings.EnableWinKey && _settings.EnableProgramsMenu)
-                    {
-                        registerWinKey();
-                    }
-                    else
-                    {
-                        unregisterWinKey();
-                    }
-                    break;
             }
         }
 
@@ -59,8 +47,6 @@ namespace CairoDesktop.MenuBar.Services
         {
             try { registerCairoMenuHotKey(); }
             catch { System.Diagnostics.Trace.TraceWarning("Menu hotkey unavailable at startup."); }
-            try { registerWinKey(); }
-            catch { System.Diagnostics.Trace.TraceWarning("Programs hotkeys unavailable at startup."); }
         }
 
         private void registerCairoMenuHotKey()
@@ -71,56 +57,11 @@ namespace CairoDesktop.MenuBar.Services
             });
         }
 
-        private void registerWinKey()
-        {
-            OnDispatcher(() =>
-            {
-                if (disposed || !EnvironmentHelper.IsAppRunningAsShell || !_settings.EnableWinKey || !_settings.EnableProgramsMenu) return;
-                /*if (keyboardListener == null)
-                    keyboardListener = new LowLevelKeyboardListener();
-
-                keyboardListener.OnKeyPressed += keyboardListener_OnKeyPressed;
-                keyboardListener.HookKeyboard();*/
-
-                var additions = new List<HotKey>();
-                try
-                {
-                    Add(Key.LWin, HotKeyModifier.Win | HotKeyModifier.NoRepeat);
-                    Add(Key.RWin, HotKeyModifier.Win | HotKeyModifier.NoRepeat);
-                    Add(Key.Escape, HotKeyModifier.Ctrl | HotKeyModifier.NoRepeat);
-                    programsMenuHotKeys.AddRange(additions);
-                }
-                catch
-                {
-                    foreach (var hotkey in additions)
-                        try { hotkey.Unregister(); hotkey.Dispose(); }
-                        catch { programsMenuHotKeys.Add(hotkey); } // retain ownership for compensation/retry
-                    throw;
-                }
-                void Add(Key key, HotKeyModifier modifiers)
-                {
-                    if (programsMenuHotKeys.Exists(h => h.IsRegistered && h.Key == key && h.KeyModifiers == modifiers)) return;
-                    additions.Add(HotKeyManager.Replace(null, new HotKey(key, modifiers, OnToggleProgramsMenu, false), true));
-                }
-            });
-        }
-
         private void unregisterCairoMenuHotKey()
         {
             cairoMenuHotKey?.Unregister();
             cairoMenuHotKey?.Dispose();
             cairoMenuHotKey = null;
-        }
-
-        private void unregisterWinKey()
-        {
-            bool failed = false;
-            for (int i = programsMenuHotKeys.Count - 1; i >= 0; i--)
-            {
-                try { programsMenuHotKeys[i].Unregister(); programsMenuHotKeys[i].Dispose(); programsMenuHotKeys.RemoveAt(i); }
-                catch { failed = true; }
-            }
-            if (failed) throw new System.InvalidOperationException("Programs hotkey cleanup failed.");
         }
 
         public override void Dispose()
@@ -131,8 +72,7 @@ namespace CairoDesktop.MenuBar.Services
             {
                 OnDispatcher(() =>
                 {
-                    try { unregisterCairoMenuHotKey(); }
-                    finally { unregisterWinKey(); }
+                    unregisterCairoMenuHotKey();
                 });
             }
             finally { base.Dispose(); }
@@ -149,9 +89,5 @@ namespace CairoDesktop.MenuBar.Services
             _commandService.InvokeCommand("ToggleCairoMenu");
         }
 
-        private void OnToggleProgramsMenu(HotKey obj)
-        {
-            _commandService.InvokeCommand("ToggleProgramsMenu");
-        }
     }
 }

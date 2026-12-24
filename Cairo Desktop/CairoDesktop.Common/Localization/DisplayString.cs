@@ -562,7 +562,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSettings_MenuBar_EnableCairoMenuHotKey => getString();
 
-        public static string sSettings_MenuBar_EnableWinKey => getString();
 
         public static string sSettings_MenuBar_EnableMenuBarBlur => getString();
 
@@ -691,23 +690,14 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSettings_Advanced_LoggingLevel => getString();
 
-        public static string sSettings_Advanced_Shell => getString();
 
-        public static string sSettings_Advanced_CairoIsShell => getString();
 
-        public static string sSettings_Advanced_ExplorerIsShell => getString();
 
-        public static string sSettings_Advanced_SetCairoAsShell => getString();
 
-        public static string sSettings_Advanced_SetExplorerAsShell => getString();
 
-        public static string sSettings_Advanced_ShellChanged => getString();
 
-        public static string sSettings_Advanced_ShellChangedText => getString();
 
-        public static string sSettings_Advanced_LogOffNow => getString();
 
-        public static string sSettings_Advanced_LogOffLater => getString();
 
         public static string sSettings_Advanced_OpenLogsFolder => getString();
 

@@ -21,17 +21,19 @@ schema = 1
 Bindings contain registered action IDs only. They cannot contain scripts,
 process paths, command lines or confirmation bypass arguments. Validation uses
 the accepted action descriptors without executing actions or consulting live
-targets. Global keys require a shell target context. A shell context does not
-require running as the replacement shell. Bare Windows keys and Ctrl+Escape
-separately require replacement-shell mode and the Programs/Windows-key feature.
+targets. Global keys require the application-wide action context called
+`ActionScope.Shell` in the existing API. This does not select Windows desktop
+ownership. Bare Windows keys and Ctrl+Escape are reserved for Explorer and
+are rejected.
 
 Chord names use WPF key names, including `D1`, `OemComma`, `OemPlus` and function
 keys. Characters such as `é` and `,` are rejected because their native mapping
 depends on the keyboard layout. Modifier order and case are immaterial;
 Control/Ctrl, Windows/Win and LeftShift/RightShift/Shift normalize identically.
 Side-specific Shift registration is unavailable in RegisterHotKey. A duplicate
-normalized chord is rejected at the second source key. Standalone Win keys use
-`Win+LWin` or `Win+RWin`. Modifier-only chords are rejected.
+normalized chord is rejected at the second source key. `Win+LWin` and
+`Win+RWin` are recognized chord spellings but remain reserved for Explorer.
+Modifier-only chords are rejected.
 
 Mouse keys are quoted `<surface>.<gesture>` names. Surfaces are `task`, `group`,
 `thumbnail` and `shortcut`; gestures are `left`, `middle`, `shift+left` and
@@ -42,26 +44,23 @@ A group cannot be treated as one window. Unspecified mouse entries retain the
 legacy task input policy. Right-click native menus remain owned by their controls.
 
 Existing enabled hotkeys take precedence: a conflicting explicit chord fails
-at its source key. Disabled feature bindings reserve no chord. Shell-only
-defaults reserve nothing while running alongside Explorer. Saved menu and
+at its source key. Disabled feature bindings reserve no chord. Removed
+replacement-shell defaults are never registered or reserved. Saved menu and
 desktop overlay hotkeys remain independent of declarative settings; configuration
 validation does not rewrite either saved array.
 
-Native owner inventory for registration integration:
+Native owner inventory:
 
 | Owner | Current behavior |
 | --- | --- |
-| ShellHotKeyService | Shell-only Win+R/D/OemComma/E/I/Pause |
-| MenuBarHotKeyService | Saved menu chord; shell-only LWin/RWin/Ctrl+Escape when Programs and Windows-key support are enabled |
-| MenuExtraHotKeyService | Win+Alt+D for enabled clock and Win+S for enabled search |
-| DesktopManager | Saved overlay chord while desktop and overlay hotkey are enabled and policy allows the desktop |
+| DesktopBindingService | Enabled saved menu and overlay chords, Win+Alt+D for enabled clock, Win+S for enabled search, and accepted declarative global bindings |
 | DesktopNavigationToolbar | Feature-local low-level keyboard listener; retains toolbar behavior |
 | TaskInputSession and controls | Local mouse/keyboard intents; no global mouse hook |
 
-Conflict projection mirrors these guards. The session `DesktopBindingService`
-owns native registrations and feature lifetimes. Production registers this owner
-instead of the three older hotkey services. DesktopManager's injected owner
-prevents an earlier overlay registration.
+Conflict projection mirrors the enabled feature guards. `DesktopBindingService`
+owns production global registrations and feature lifetimes. DesktopManager's
+injected owner prevents an earlier overlay registration. Explorer's bare Windows
+keys and Ctrl+Escape are never registered by this owner.
 
 Live changes acquire additions before removing retired chords. Retained chords
 reuse their handles, including action swaps. Callbacks switch as one map after

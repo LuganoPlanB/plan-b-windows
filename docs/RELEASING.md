@@ -21,8 +21,10 @@ PowerShell 7, the SDK from global.json and Inno Setup 6.4.3, run
 The test installs twice, checks the installed hashes, Start menu shortcut,
 Installed Apps entry and CLI, then uninstalls. Setup uses the current user's
 LocalAppData Programs directory. Exit Plan-B Windows before upgrading.
-Remove NSIS previews through Installed Apps before switching. Restore Explorer
-and turn off custom startup before uninstalling. Setup leaves profiles alone.
+Remove NSIS previews through Installed Apps before switching. Complete the
+[preview login recovery](RECOVERY.md#remove-a-preview-shell-registration-before-upgrading)
+before replacing their files. Starting Explorer alone does not repair sign-in.
+Setup leaves profiles alone and refuses unsafe legacy shell registrations.
 
 Download the setup-vX.Y.Z artifact into an empty directory. Check the source
 revision and version in release-manifest.json, review the dependency licenses

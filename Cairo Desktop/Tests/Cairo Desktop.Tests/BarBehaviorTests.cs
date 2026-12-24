@@ -67,15 +67,23 @@ namespace CairoDesktop.Tests
             Assert.Equal(expected, BarPlacement.AutoHideConflict(menu, mode, menuEdge, taskbarEdge));
 
         [Theory]
-        [InlineData(false, AppBarMode.Normal, true, false, true)]
-        [InlineData(false, AppBarMode.Normal, false, true, true)]
-        [InlineData(false, AppBarMode.Normal, false, false, false)]
-        [InlineData(true, AppBarMode.Normal, true, true, false)]
-        [InlineData(false, AppBarMode.None, true, true, false)]
-        [InlineData(false, AppBarMode.AutoHide, false, true, false)]
-        public void OnlyRegisteredExplorerBarsNeedReordering(bool shell, AppBarMode mode,
+        [InlineData(AppBarMode.Normal, true, false, true)]
+        [InlineData(AppBarMode.Normal, false, true, true)]
+        [InlineData(AppBarMode.Normal, false, false, false)]
+        [InlineData(AppBarMode.None, true, true, false)]
+        [InlineData(AppBarMode.AutoHide, false, true, false)]
+        public void OnlyRegisteredExplorerBarsNeedReordering(AppBarMode mode,
             bool menuMoved, bool sameEdge, bool expected) =>
-            Assert.Equal(expected, BarPlacement.ShouldReorderTaskbar(shell, mode, menuMoved, sameEdge));
+            Assert.Equal(expected, BarPlacement.ShouldReorderTaskbar(mode, menuMoved, sameEdge));
+
+        [Theory]
+        [InlineData(true, false, true)]
+        [InlineData(false, false, false)]
+        [InlineData(true, true, false)]
+        [InlineData(false, true, false)]
+        public void RecoveryPreservesNativeTaskAccessAcrossBarUpdates(bool replacementEnabled,
+            bool recovery, bool hidden) =>
+            Assert.Equal(hidden, BarPlacement.ShouldHideExplorerTaskbar(replacementEnabled, recovery));
 
         [Theory]
         [InlineData(false, 1, true, true)]
