@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/netfx/2009/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-   
+
     <!-- Menu resources -->
     <LinearGradientBrush StartPoint="0,0"
                          EndPoint="0,1"
@@ -25,13 +25,8 @@
     <SolidColorBrush Color="#ff0164a2" x:Key="SearchViewAllResultsPressedBackground" />
 
     <!-- Folder view resources -->
-    <SolidColorBrush Color="#44282828" x:Key="DesktopHoverBackground" />
 
-    <!-- Desktop toolbar resources -->
-    <SolidColorBrush Color="#C0595959"
-                     x:Key="DesktopNavToolbarBorder" />
-    <SolidColorBrush Color="#CF101010"
-                     x:Key="DesktopNavToolbarBackground" />
+
 
     <!-- Taskbar resources -->
     <LinearGradientBrush StartPoint="0,0"

@@ -135,9 +135,7 @@ namespace CairoDesktop.Testing
                 File.WriteAllText(profile.StacksFile, "<ArrayOfString />");
                 File.WriteAllText(profile.SettingsFile, "{\"ShowTaskbarLabels\":true}");
                 var profileHashes = new[] { profile.SettingsFile, profile.StacksFile }.Select(p => SHA256.HashData(File.ReadAllBytes(p))).ToArray();
-                var settings = new Settings { Language = "en_US", EnableSysTray = false, EnableDesktop = false,
-                    EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableDynamicDesktop = false,
-                    ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, FullWidthTaskBar = true, DesktopDirectory = scratch };
+                var settings = new Settings { Language = "en_US", EnableSysTray = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false, ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, FullWidthTaskBar = true };
                 settings.CairoMenuHotKey = new[] { "Ctrl", "Alt", "J" };
                 settings.EnableCairoMenuHotKey = false;
                 SyntheticSettings.Publish(settings);
@@ -154,7 +152,7 @@ namespace CairoDesktop.Testing
                     new SettingsUpdateScenario.Theme(), new ScenarioCommands(), settings, configuration: coordinator);
                 menuService = new MenuBarWindowService(facade, null, new AppBarEventService(), shell, manager, catalog,
                     new SettingsUpdateScenario.CountingUpdater(), ui, new ScenarioCommands(), settings);
-                taskService = new TaskbarWindowService(facade, new AppBarEventService(), shell, manager, new Desktop(),
+                taskService = new TaskbarWindowService(facade, new AppBarEventService(), shell, manager,
                     catalog, new ScenarioCommands(), settings, null, initializeTaskInventory: false);
                 menuService.Register(); taskService.Register(); manager.InitialSetup();
                 Require(!shell.ShellManager.Tasks.GroupedWindows.Cast<object>().Any(), "no-task-inventory-ingestion");
@@ -644,15 +642,6 @@ namespace CairoDesktop.Testing
             public void ExitCairo() => throw new InvalidOperationException("Disabled system command");
             public void RestartCairo() => throw new InvalidOperationException("Disabled system command");
             public int Run() => throw new InvalidOperationException("Disabled application startup");
-        }
-        private sealed class Desktop : IDesktopManager
-        {
-            public bool IsOverlayOpen { get; set; }
-            public bool IsEnabled => false;
-            public void Initialize() { }
-            public void SetPath(string path) => throw new InvalidOperationException("Disabled desktop navigation");
-            public void ResetPosition(bool displayChanged) { }
-            public void ToggleOverlay() => throw new InvalidOperationException("Disabled desktop action");
         }
         private sealed class ScenarioCommands : ICommandService
         {

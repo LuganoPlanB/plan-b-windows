@@ -4,6 +4,5 @@
     {
         void Show();
 
-        void Show(string tabIdentifier);
     }
 }

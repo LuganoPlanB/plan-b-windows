@@ -15,6 +15,6 @@ labels = true
 icon_size = 24
 grouping = "category"
 thumbnails = true
-left = ["show-desktop", "quicklaunch"]
+left = ["quicklaunch"]
 center = ["windows"]
 right = ["task-list"]

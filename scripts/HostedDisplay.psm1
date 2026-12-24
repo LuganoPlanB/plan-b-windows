@@ -77,7 +77,7 @@ function Invoke-HostedDisplayTransitions {
         if ((Test-Path -LiteralPath $local) -or (Test-Path -LiteralPath $roaming)) { throw 'Fresh candidate profile required.' }
         New-Item -ItemType Directory -Path $local | Out-Null; $ownedLocal = $true
         New-Item -ItemType Directory -Path $roaming | Out-Null; $ownedRoaming = $true
-        @{ IsFirstRun=$false; EnableDesktop=$false; EnableMenuBar=$true; EnableTaskbar=$true; EnableSysTray=$false; EnableMenuBarMultiMon=$false; EnableTaskbarMultiMon=$false; EnableMenuBarAutoHide=$false; EnableMenuBarShadow=$false; TaskbarMode=0 } |
+        @{ IsFirstRun=$false;  EnableMenuBar=$true; EnableTaskbar=$true; EnableSysTray=$false; EnableMenuBarMultiMon=$false; EnableTaskbarMultiMon=$false; EnableMenuBarAutoHide=$false; EnableMenuBarShadow=$false; TaskbarMode=0 } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $local 'settings.json')
         $capacity = [HostedDesktopNative]::DisplayCapacity()
         $report.capacity = @{source='GetDisplayConfigBufferSizes estimates, not enumerated connector inventory';activePaths=$capacity[0]; allPathBufferCapacity=$capacity[1]; monitors=[HostedDesktopNative]::GetSystemMetrics(80)}

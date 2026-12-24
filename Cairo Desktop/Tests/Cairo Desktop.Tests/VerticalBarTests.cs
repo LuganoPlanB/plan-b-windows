@@ -12,7 +12,7 @@ namespace CairoDesktop.Tests
     [Collection("Bar layout runtime")]
     public class VerticalBarTests
     {
-        private const string Launcher = "taskbar.left=['show-desktop']\ntaskbar.right=[]\n[[bar]]\nid='launcher'\nposition='left'\nsize=64\nleft=['quicklaunch']\nright=['task-list']\n";
+        private const string Launcher = "taskbar.left=[]\ntaskbar.right=[]\n[[bar]]\nid='launcher'\nposition='left'\nsize=64\nleft=['quicklaunch']\nright=['task-list']\n";
         private static DesktopConfigurationCandidate Compile(string text)
         {
             using var owner = new SettingsConfiguration(new Settings(), null, _ => throw new Exception("Unexpected save"));
@@ -93,8 +93,8 @@ namespace CairoDesktop.Tests
             Assert.True(plan.Success, plan.Diagnostic?.ToString());
             // Horizontal defaults consume 60 DIP vertically; side width uses a separate budget.
             Assert.False(plan.Bars.Single(p => p.Id == "launcher").Overflow);
-            var side = candidate.Bars with { Bars = candidate.Bars.Bars.Where(b => b.Id == "launcher").Select(b => b with { Left = new[] { "quicklaunch", "show-desktop", "task-list" }, Right = Array.Empty<string>() }).ToArray() };
-            var tiny = BarLayoutPolicy.Plan(side, new[] { new BarScreen("display-a", true, 1920, 64) });
+            var side = candidate.Bars with { Bars = candidate.Bars.Bars.Where(b => b.Id == "launcher").Select(b => b with { Left = new[] { "quicklaunch", "task-list" }, Right = Array.Empty<string>() }).ToArray() };
+            var tiny = BarLayoutPolicy.Plan(side, new[] { new BarScreen("display-a", true, 1920, 63) });
             Assert.True(tiny.Success); Assert.True(Assert.Single(tiny.Bars).Overflow);
             Assert.Equal("no-usable-work-area", BarLayoutPolicy.Plan(side, new[] { new BarScreen("display-a", true, 80, 768) }).Diagnostic.Code);
         }

@@ -187,11 +187,6 @@ namespace CairoDesktop.MenuBar
                 ShellFolderPath.ComputerFolder.Value
             };
 
-            var openInWindowItems = new string[]
-            {
-                ShellFolderPath.RecycleBinFolder.Value
-            };
-
             foreach (var path in placesMenuItems)
             {
                 if (string.IsNullOrEmpty(path))
@@ -215,7 +210,7 @@ namespace CairoDesktop.MenuBar
                 {
                     if (!ReferenceEquals(_e.Source, menuItem)) return;
                     _e.Handled = true;
-                    _commandService.InvokeCommand(!_settings.FoldersOpenDesktopOverlay || openInWindowItems.Contains(path) ? "OpenLocationInWindow" : "OpenLocation", ("Path", path));
+                    _commandService.InvokeCommand("OpenLocationInWindow", ("Path", path));
                 };
                 menuItem.Click += click; releases.Add(() => menuItem.Click -= click);
                 root.Items.Add(menuItem);

@@ -20,7 +20,6 @@ namespace CairoDesktop.Tests
         {
             public int Size { get; set; } = 42;
             public string Theme { get; set; } = "Default";
-            public string[] DesktopOverlayHotKey { get; set; } = new[] { "Win", "Shift", "D" };
             public string[] CairoMenuHotKey { get; set; } = new[] { "Win", "Shift", "Z" };
         }
 
@@ -121,14 +120,12 @@ namespace CairoDesktop.Tests
 
         [Theory]
         [InlineData("{\"Theme\":null}")]
-        [InlineData("{\"DesktopOverlayHotKey\":null}")]
-        [InlineData("{\"DesktopOverlayHotKey\":[\"Win\"]}")]
         [InlineData("{\"CairoMenuHotKey\":[]}")]
         public void SettingsLoadRejectsMissingRequiredFields(string json)
         {
             File.WriteAllText(PathName, json);
             var store = new SettingsStore<Preferences>(PathName, new Preferences(), p =>
-                SettingsValidation.RequiredFields(p.Theme, p.DesktopOverlayHotKey, p.CairoMenuHotKey));
+                SettingsValidation.RequiredFields(p.Theme, p.CairoMenuHotKey));
             Assert.False(store.CanSave);
             Assert.Equal("Default", store.Value.Theme);
             Assert.Equal(json, File.ReadAllText(PathName));

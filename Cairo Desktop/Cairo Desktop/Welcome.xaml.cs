@@ -91,12 +91,6 @@ namespace CairoDesktop
         private void btnGoPage3_Click(object sender, RoutedEventArgs e)
         {
             bdrMenuBar.Visibility = Visibility.Collapsed;
-            bdrDesktop.Visibility = Visibility.Visible;
-        }
-
-        private void btnGoPage4_Click(object sender, RoutedEventArgs e)
-        {
-            bdrDesktop.Visibility = Visibility.Collapsed;
             bdrTaskbar.Visibility = Visibility.Visible;
         }
 

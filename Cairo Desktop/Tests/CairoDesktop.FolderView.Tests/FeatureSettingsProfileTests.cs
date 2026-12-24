@@ -15,8 +15,7 @@ namespace CairoDesktop.Tests
         public FeatureSettingsProfileTests() => Directory.CreateDirectory(directory);
         public void Dispose() => Directory.Delete(directory, true);
 
-        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme,
-            value.DesktopOverlayHotKey, value.CairoMenuHotKey);
+        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme, value.CairoMenuHotKey);
 
         [Theory]
         [InlineData(true)]
@@ -50,8 +49,6 @@ namespace CairoDesktop.Tests
             Assert.Equal(file.Settings.DefaultProgramsCategory, snapshot.Tasks.DefaultCategory);
             Assert.Equal(file.Settings.EnableTaskbarThumbnails, snapshot.Privacy.TaskPreviews);
             Assert.Equal(file.Settings.TaskbarMiddleClick, snapshot.Input.MiddleClick.Raw);
-            Assert.Equal(file.Settings.EnableDesktopOverlayHotKey, snapshot.Input.OverlayHotKeyEnabled);
-            Assert.Equal<string>(file.Settings.DesktopOverlayHotKey, snapshot.Input.OverlayHotKey);
             Assert.Equal(file.Settings.EnableCairoMenuHotKey, snapshot.Input.MenuHotKeyEnabled);
             Assert.Equal<string>(file.Settings.CairoMenuHotKey, snapshot.Input.MenuHotKey);
             Assert.Equal(before, JsonSerializer.Serialize(file.Settings));
@@ -68,8 +65,6 @@ namespace CairoDesktop.Tests
             Assert.Equal(snapshot.Appearance, reloaded.Appearance);
             Assert.Equal(snapshot.Privacy, reloaded.Privacy);
             Assert.Equal(snapshot.Input.MiddleClick, reloaded.Input.MiddleClick);
-            Assert.Equal(snapshot.Input.OverlayHotKeyEnabled, reloaded.Input.OverlayHotKeyEnabled);
-            Assert.Equal<string>(snapshot.Input.OverlayHotKey, reloaded.Input.OverlayHotKey);
             Assert.Equal(snapshot.Input.MenuHotKeyEnabled, reloaded.Input.MenuHotKeyEnabled);
             Assert.Equal<string>(snapshot.Input.MenuHotKey, reloaded.Input.MenuHotKey);
             Assert.Equal(original, File.ReadAllBytes(Profile + ".bak"));

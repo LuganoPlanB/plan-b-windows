@@ -25,14 +25,30 @@ namespace CairoDesktop.Tests
         private void Write(string file, string text) => File.WriteAllText(Path.Combine(root, file), text, new UTF8Encoding(false));
 
         [Theory]
-        [InlineData("commands", "list", 12)]
-        [InlineData("widgets", "list", 15)]
+        [InlineData("commands", "list", 11)]
+        [InlineData("widgets", "list", 14)]
         public void ListsProductionDefinitionsWithoutApplicationOrProfile(string noun, string verb, int count)
         {
             var result = Run(noun, verb, "--json");
             Assert.Equal(0, result.Code); Assert.Empty(result.Error);
             using var json = JsonDocument.Parse(result.Out);
             Assert.Equal(count, json.RootElement.GetArrayLength());
+            var ids = json.RootElement.EnumerateArray().Select(item =>
+                noun == "commands" ? item.GetProperty("Id").GetString() : item.GetString()).ToArray();
+            if (noun == "commands")
+            {
+                Assert.Contains("shell.open-settings", ids);
+                Assert.Contains("catalog.launch", ids);
+                Assert.Contains("window.activate", ids);
+                Assert.DoesNotContain("shell.toggle-desktop-overlay", ids);
+            }
+            else
+            {
+                Assert.Contains("stacks", ids);
+                Assert.Contains("quicklaunch", ids);
+                Assert.Contains("windows", ids);
+                Assert.DoesNotContain("show-desktop", ids);
+            }
             Assert.Null(System.Windows.Application.Current);
             Assert.Empty(Directory.GetFiles(root));
         }

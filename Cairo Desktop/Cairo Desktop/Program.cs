@@ -16,8 +16,6 @@ using ApplicationIdentity = CairoDesktop.Common.ApplicationIdentity;
 using System.IO;
 using CairoDesktop.Commands;
 using CairoDesktop.Infrastructure.ObjectModel;
-using CairoDesktop.DynamicDesktop.Commands;
-using CairoDesktop.DynamicDesktop.Services;
 using CairoDesktop.MenuBar.Services;
 using CairoDesktop.Taskbar.Services;
 using CairoDesktop.AppGrabber.Commands;
@@ -170,7 +168,6 @@ namespace CairoDesktop
 
                     services.AddSingleton<IThemeService, CairoApplicationThemeService>();
 
-                    services.AddSingleton<IDesktopManager, DesktopManager>();
                     services.AddSingleton<MenuBarWindowService>();
                     services.AddSingleton<IWindowService>(s => s.GetRequiredService<MenuBarWindowService>());
                     services.AddSingleton<CairoDesktop.Infrastructure.Services.MenuBarWidgetService>();
@@ -228,7 +225,6 @@ namespace CairoDesktop
                     services.AddSingleton<ICairoCommand, ShutDownCommand>();
                     services.AddSingleton<ICairoCommand, SleepCommand>();
                     services.AddSingleton<ICairoCommand, StartTaskManagerCommand>();
-                    services.AddSingleton<ICairoCommand, ToggleDesktopOverlayCommand>();
                     services.AddSingleton<ICairoCommand, OpenLocationCommand>();
                     services.AddSingleton<ICairoCommand, OpenLocationInWindowCommand>();
                     services.AddSingleton<ICairoCommand, AddStackCommand>();

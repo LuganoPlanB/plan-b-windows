@@ -24,6 +24,28 @@ namespace CairoDesktop.Tests
         private static readonly BarScreen[] Primary = { new("display-a", true, 1366, 768) };
 
         [Fact]
+        public void RetainedFaultFixtureReachesNativePreparationInsteadOfDuplicateWidgetRejection()
+        {
+            var candidate = Compile("[[bar]]\nid='integrated'\nreplaces=['menubar','taskbar']\nsize=48\nleft=['programs','quicklaunch']\ncenter=['windows']\nright=['clock','task-list']\n[[bar]]\nid='failing'\nleft=['places']\n");
+            Assert.True(candidate.Success, candidate.Diagnostic?.ToString());
+            var plan = BarLayoutPolicy.Plan(candidate.Bars, Primary);
+            Assert.True(plan.Success, plan.Diagnostic?.ToString());
+            Assert.Equal(2, plan.Bars.Count);
+            Assert.Equal(new[] { "places" }, plan.Bars.Single(bar => bar.Id == "failing").Start);
+        }
+
+        [Fact]
+        public void RetiredOverlayWidgetIsRejectedAtItsSourceKey()
+        {
+            var candidate = Compile("taskbar.left=['show-desktop']");
+            Assert.False(candidate.Success);
+            Assert.Equal("unknown-widget-or-replacement", candidate.Diagnostic.Code);
+            Assert.Equal("desktop.toml", candidate.Diagnostic.File);
+            Assert.Equal(2, candidate.Diagnostic.Line);
+            Assert.Equal("taskbar.left", candidate.Diagnostic.Key);
+        }
+
+        [Fact]
         public void ShippedDefaultGoldenKeepsTwoOriginalBarsAndOrder()
         {
             var candidate = Compile("");
@@ -37,7 +59,7 @@ namespace CairoDesktop.Tests
             Assert.Equal(new[] { "stacks" }, menu.Center);
             Assert.Equal(new[] { "tray", "volume", "action-center", "clock", "search", "compatibility" }, menu.Right);
             Assert.Equal(AppBarEdge.Bottom, tasks.Position);
-            Assert.Equal(new[] { "show-desktop", "quicklaunch" }, tasks.Left);
+            Assert.Equal(new[] { "quicklaunch" }, tasks.Left);
             Assert.Equal(new[] { "windows" }, tasks.Center);
             Assert.Equal(new[] { "task-list" }, tasks.Right);
             Assert.Null(candidate.BindingDiagnostic);

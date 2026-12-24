@@ -21,13 +21,8 @@
     <SolidColorBrush Color="{StaticResource MiniMeowColor}" x:Key="SearchViewAllResultsPressedBackground" />
 
     <!-- Folder view resources -->
-    <SolidColorBrush Color="{StaticResource MiniMeowColor}" x:Key="DesktopHoverBackground" />
 
-    <!-- Desktop toolbar resources -->
-    <SolidColorBrush Color="{StaticResource MiniMeowColor}"
-                     x:Key="DesktopNavToolbarBorder" />
-    <SolidColorBrush Color="{StaticResource MiniMeowColor}"
-                     x:Key="DesktopNavToolbarBackground" />
+
 
     <!-- Taskbar resources -->
     <SolidColorBrush Color="{StaticResource MiniMeowColor}" x:Key="TaskbarBottomBackground" />

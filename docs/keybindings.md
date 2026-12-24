@@ -45,21 +45,18 @@ legacy task input policy. Right-click native menus remain owned by their control
 
 Existing enabled hotkeys take precedence: a conflicting explicit chord fails
 at its source key. Disabled feature bindings reserve no chord. Removed
-replacement-shell defaults are never registered or reserved. Saved menu and
-desktop overlay hotkeys remain independent of declarative settings; configuration
-validation does not rewrite either saved array.
+replacement-shell defaults are never registered or reserved. Saved menu hotkeys remain independent of declarative settings; configuration
+validation does not rewrite the saved array. Explorer retains native Win+D.
 
 Native owner inventory:
 
 | Owner | Current behavior |
 | --- | --- |
-| DesktopBindingService | Enabled saved menu and overlay chords, Win+Alt+D for enabled clock, Win+S for enabled search, and accepted declarative global bindings |
-| DesktopNavigationToolbar | Feature-local low-level keyboard listener; retains toolbar behavior |
+| DesktopBindingService | Enabled saved menu chords, Win+Alt+D for enabled clock, Win+S for enabled search, and accepted declarative global bindings |
 | TaskInputSession and controls | Local mouse/keyboard intents; no global mouse hook |
 
 Conflict projection mirrors the enabled feature guards. `DesktopBindingService`
-owns production global registrations and feature lifetimes. DesktopManager's
-injected owner prevents an earlier overlay registration. Explorer's bare Windows
+owns production global registrations and feature lifetimes. Explorer's bare Windows
 keys and Ctrl+Escape are never registered by this owner.
 
 Live changes acquire additions before removing retired chords. Retained chords

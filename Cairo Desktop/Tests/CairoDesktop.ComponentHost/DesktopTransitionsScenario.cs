@@ -226,7 +226,7 @@ namespace CairoDesktop.Testing
                 // replacement visibility after the hover audit has returned.
                 int restoredCount=manager.ConfigurationWindows.Count,restoredStable=0;
                 await Until(()=>{bool ready=settings.TaskbarGroupingStyle==grouping && Owners(restoredCount);restoredStable=ready?restoredStable+1:0;return restoredStable>=3;},phase+"-grouping-restore-native-owners-settled");
-                Require(!settings.EnableTaskbarThumbnails && !settings.EnableDesktop,phase+"-preview-and-desktop-preferences-retained");Observe(phase+"-surfaces-verified");
+                Require(!settings.EnableTaskbarThumbnails,phase+"-preview-preference-retained");Observe(phase+"-surfaces-verified");
             }
             async Task Capture(string name,int dpi,string suffix)
             {

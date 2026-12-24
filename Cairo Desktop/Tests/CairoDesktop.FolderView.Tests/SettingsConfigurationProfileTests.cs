@@ -21,8 +21,7 @@ namespace CairoDesktop.Tests
             profile.EnsureDirectories();
         }
         public void Dispose() => Directory.Delete(directory, true);
-        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme,
-            value.DesktopOverlayHotKey, value.CairoMenuHotKey);
+        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme, value.CairoMenuHotKey);
         private SettingsFile<Settings> Open() => new(profile.SettingsFile, new Settings(), Valid);
         private Settings Read() => JsonSerializer.Deserialize<Settings>(File.ReadAllText(profile.SettingsFile));
         private Dictionary<string, string> Tree() => Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
@@ -216,29 +215,5 @@ namespace CairoDesktop.Tests
             Assert.Equal(FeatureSettings.Capture(reloaded).Bars, configuration.Snapshot.Bars);
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void UnsavableRuntimePointIsRejectedOnlyBySafeWriterAndCanBeRepaired(bool overridden)
-        {
-            File.WriteAllText(profile.SettingsFile, "{}");
-            var before = Tree();
-            var file = Open();
-            using var configuration = new SettingsConfiguration(file.Settings, file.LoadedProperties, value => file.Settings = value);
-            if (overridden) configuration.Apply(new(Labels: new(false)));
-            var ui = configuration.Effective;
-            ui.DesktopNavigationToolbarLocation = new System.Windows.Point(double.NaN, 0);
-            Assert.False(file.Flush(TimeSpan.FromSeconds(5)));
-            Assert.NotEmpty(file.LastSaveError);
-            AssertTree(before);
-            Assert.True(configuration.Apply(new(Labels: new(false))).Applied);
-            ui.Theme = "RepairableTheme";
-            Assert.False(file.Flush(TimeSpan.FromSeconds(5)));
-            AssertTree(before);
-            ui.DesktopNavigationToolbarLocation = new System.Windows.Point(0.5, 0.8);
-            Assert.True(file.Flush(TimeSpan.FromSeconds(5)));
-            Assert.True(Read().ShowTaskbarLabels);
-            Assert.Equal("RepairableTheme", Read().Theme);
-        }
     }
 }

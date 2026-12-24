@@ -66,16 +66,5 @@ namespace CairoDesktop.Services
             SettingsUi.Activate();
         }
 
-        public void Show(string tabIdentifier)
-        {
-            // Eventually extensions should be able to add their own tab to the settings window. To show their tab, they pass their extension GUID here.
-            Show();
-            switch (tabIdentifier)
-            {
-                case "desktop":
-                    SettingsUi.TabDesktop.IsSelected = true;
-                    break;
-            }
-        }
     }
 }

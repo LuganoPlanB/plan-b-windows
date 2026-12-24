@@ -25,8 +25,7 @@ namespace CairoDesktop.Common
 
         private static string _settingsPath = ApplicationIdentity.Profile.SettingsFile;
         private static readonly Lazy<SettingsFile<Settings>> _settingsFileOwner = new(() => new SettingsFile<Settings>(_settingsPath, new Settings(),
-            value => value != null && SettingsValidation.RequiredFields(value.Theme,
-                value.DesktopOverlayHotKey, value.CairoMenuHotKey)));
+            value => value != null && SettingsValidation.RequiredFields(value.Theme, value.CairoMenuHotKey)));
         private static SettingsFile<Settings> _settingsFile => _settingsFileOwner.Value;
         private static readonly SettingsStartup _startup = new(() => new SettingsConfiguration(
             _settingsFile.Settings, _settingsFile.LoadedProperties, preferences => _settingsFile.Settings = preferences),
@@ -134,7 +133,6 @@ namespace CairoDesktop.Common
             copy._configurationNotifications = null;
             copy.PropertyChanged = null;
             copy.PropertyChanged += copy.Settings_PropertyChanged;
-            copy._desktopOverlayHotKey = (string[])_desktopOverlayHotKey?.Clone();
             copy._cairoMenuHotKey = (string[])_cairoMenuHotKey?.Clone();
             copy._pinnedNotifyIcons = (string[])_pinnedNotifyIcons?.Clone();
             return copy;
@@ -192,105 +190,6 @@ namespace CairoDesktop.Common
             }
         }
 
-        private bool _foldersOpenDesktopOverlay = true;
-        public bool FoldersOpenDesktopOverlay
-        {
-            get => _foldersOpenDesktopOverlay;
-            set => Set(ref _foldersOpenDesktopOverlay, value);
-        }
-        #endregion
-
-        #region Desktop
-        private bool _enableDesktop = true;
-        public bool EnableDesktop
-        {
-            get => _enableDesktop;
-            set => Set(ref _enableDesktop, value);
-        }
-
-        private bool _enableDynamicDesktop = true;
-        public bool EnableDynamicDesktop
-        {
-            get => _enableDynamicDesktop;
-            set => Set(ref _enableDynamicDesktop, value);
-        }
-
-        private System.Windows.Point _desktopNavigationToolbarLocation = new System.Windows.Point(0.5, 0.8);
-        public System.Windows.Point DesktopNavigationToolbarLocation
-        {
-            get => _desktopNavigationToolbarLocation;
-            set => Set(ref _desktopNavigationToolbarLocation, value);
-        }
-
-        private string _desktopDirectory;
-        public string DesktopDirectory
-        {
-            get => _desktopDirectory;
-            set => Set(ref _desktopDirectory, value);
-        }
-
-        private int _desktopLabelPosition;
-        public int DesktopLabelPosition
-        {
-            get => _desktopLabelPosition;
-            set => Set(ref _desktopLabelPosition, value);
-        }
-
-        private IconSize _desktopIconSize = IconSize.ExtraLarge;
-        public IconSize DesktopIconSize
-        {
-            get => _desktopIconSize;
-            set => SetEnum(ref _desktopIconSize, value);
-        }
-
-        private bool _enableDesktopOverlayHotKey = true;
-        public bool EnableDesktopOverlayHotKey
-        {
-            get => _enableDesktopOverlayHotKey;
-            set => Set(ref _enableDesktopOverlayHotKey, value);
-        }
-
-        private string[] _desktopOverlayHotKey = { "Win", "Shift", "D" };
-        public string[] DesktopOverlayHotKey
-        {
-            get => _desktopOverlayHotKey;
-            set => Set(ref _desktopOverlayHotKey, value);
-        }
-
-        private string _desktopBackgroundType = "windowsDefaultBackground";
-        public string DesktopBackgroundType
-        {
-            get => _desktopBackgroundType;
-            set => Set(ref _desktopBackgroundType, value);
-        }
-
-        private int _bingWallpaperStyle = 4;
-        public int BingWallpaperStyle
-        {
-            get => _bingWallpaperStyle;
-            set => Set(ref _bingWallpaperStyle, value);
-        }
-
-        private string _cairoBackgroundImagePath;
-        public string CairoBackgroundImagePath
-        {
-            get => _cairoBackgroundImagePath;
-            set => Set(ref _cairoBackgroundImagePath, value);
-        }
-
-        private int _cairoBackgroundImageStyle = 4;
-        public int CairoBackgroundImageStyle
-        {
-            get => _cairoBackgroundImageStyle;
-            set => Set(ref _cairoBackgroundImageStyle, value);
-        }
-
-        private string _cairoBackgroundVideoPath;
-        public string CairoBackgroundVideoPath
-        {
-            get => _cairoBackgroundVideoPath;
-            set => Set(ref _cairoBackgroundVideoPath, value);
-        }
         #endregion
 
         #region Taskbar

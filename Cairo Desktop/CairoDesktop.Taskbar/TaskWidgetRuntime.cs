@@ -11,7 +11,7 @@ namespace CairoDesktop.Taskbar
     /// <summary>Session owner shared by all native taskbars, with one geometry registry.</summary>
     public sealed class TaskWidgetRuntime : IDisposable
     {
-        internal static readonly string[] Ids = { "show-desktop", "quicklaunch", "task-list", "windows" };
+        internal static readonly string[] Ids = { "quicklaunch", "task-list", "windows" };
         public TaskGeometryOwners Geometry { get; } = new();
         private readonly WidgetHostService widgets = new(Ids.Select(id => new WidgetRegistration(
             new WidgetDescriptor(id, new[] { WidgetLocation.Taskbar }, WidgetMultiplicity.PerMonitor,

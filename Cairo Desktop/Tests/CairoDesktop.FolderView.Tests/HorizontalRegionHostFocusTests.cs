@@ -68,11 +68,11 @@ namespace CairoDesktop.Tests
         {
             using var surface = new HorizontalRegionHost { Width = 64, Height = 220 };
             surface.SetEdge(edge);
-            surface.Configure(new[] { "quicklaunch" }, new[] { "show-desktop" }, new[] { "task-list" });
+            surface.Configure(new[] { "quicklaunch" }, new[] { "windows" }, new[] { "task-list" });
             var pins = new Button { Content = "Pinned", Height = 40 };
-            var desktop = new Button { Content = "Desktop", Height = 40, IsEnabled = false };
+            var windows = new Button { Content = "Windows", Height = 40, IsEnabled = false };
             var tasks = new Button { Content = "Tasks", Height = 40 };
-            surface.Attach("pins", "quicklaunch", pins); surface.Attach("desktop", "show-desktop", desktop); surface.Attach("tasks", "task-list", tasks);
+            surface.Attach("pins", "quicklaunch", pins); surface.Attach("windows", "windows", windows); surface.Attach("tasks", "task-list", tasks);
             var window = new Window { Width = 200, Height = 300, Content = surface, ShowInTaskbar = false };
             try
             {
@@ -85,9 +85,9 @@ namespace CairoDesktop.Tests
                 }
                 surface.UpdateLayout();
                 Assert.True(surface.IsVertical); Assert.Equal(64, pins.ActualWidth); Assert.Equal(40, pins.ActualHeight);
-                Assert.True(pins.TranslatePoint(new Point(), surface).Y < desktop.TranslatePoint(new Point(), surface).Y);
-                Assert.True(desktop.TranslatePoint(new Point(), surface).Y < tasks.TranslatePoint(new Point(), surface).Y);
-                Assert.False(desktop.IsEnabled);
+                Assert.True(pins.TranslatePoint(new Point(), surface).Y < windows.TranslatePoint(new Point(), surface).Y);
+                Assert.True(windows.TranslatePoint(new Point(), surface).Y < tasks.TranslatePoint(new Point(), surface).Y);
+                Assert.False(windows.IsEnabled);
                 Assert.Equal(edge == ManagedShell.AppBar.AppBarEdge.Left ? System.Windows.Controls.Primitives.PlacementMode.Right : System.Windows.Controls.Primitives.PlacementMode.Left, surface.PopupPlacement);
                 surface.Height = 64; surface.UpdateLayout(); surface.Refresh(); surface.UpdateLayout();
                 var parent = System.Windows.Media.VisualTreeHelper.GetParent(tasks);
@@ -97,7 +97,7 @@ namespace CairoDesktop.Tests
                 surface.Height = 220; surface.SetEdge(edge == ManagedShell.AppBar.AppBarEdge.Left ? ManagedShell.AppBar.AppBarEdge.Right : ManagedShell.AppBar.AppBarEdge.Left);
                 surface.UpdateLayout(); surface.Refresh(); surface.UpdateLayout();
                 Assert.True(tasks.IsDescendantOf(surface)); Assert.Equal(40, tasks.ActualHeight); Assert.Equal(64, tasks.ActualWidth);
-                Assert.False(desktop.IsEnabled);
+                Assert.False(windows.IsEnabled);
                 surface.SetEdge(ManagedShell.AppBar.AppBarEdge.Top); surface.Width = 220; surface.Height = 40;
                 surface.UpdateLayout(); surface.Refresh(); surface.UpdateLayout(); Assert.False(surface.IsVertical);
                 Assert.Equal(System.Windows.Controls.Primitives.PlacementMode.Bottom, surface.PopupPlacement);

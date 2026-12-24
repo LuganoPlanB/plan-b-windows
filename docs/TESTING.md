@@ -15,6 +15,13 @@ for tools and output paths.
 
 ## New deterministic logic
 
+`FolderCommandTests` checks that location commands and Stacks open folders in
+the configured file manager, with Explorer as the default. It covers legacy
+overlay preferences, one dispatch per action, revoked navigation, missing
+arguments, spaces, UNC paths and trailing separators. Native verification also
+exercises the Stacks popup, keyboard, Shift clicks, context actions and pins
+alongside the destination window at every display/text target.
+
 `ConfigurationExampleTests` validates all five checked-in profile inventories
 through the production CLI, checks expected descriptor/topology graphs and
 portable export/reimport with synthetic imported data. `ConfigurationRecoveryGuideTests`
@@ -356,16 +363,15 @@ interrupted. A slow or unavailable network path can still block that dispatcher
 until the query returns. Local benchmark gains do not establish network-path
 latency or replace the component input-response checks.
 
-An internally created asynchronous desktop folder preserves its first visible
-item immediately and forwards subsequent initial additions in 33 ms batches.
-The shell library's initial empty Reset is preserved. A 250 ms quiet interval
-followed by a dispatcher idle barrier ends this policy. Other resets, explicit
-refreshes and structural interruptions rebuild the current source and end it.
-Ordinary public folder bindings and stacks keep synchronous collection updates.
-An initially empty owned desktop holds no timer before its first file arrives.
-Its first later addition starts the same one-time policy, so a second rapid
-addition can wait for the next batch. Slow enumeration can still start this
-policy after a long initial delay.
+The shared folder collection retains an internal initial-add batching path for
+regression tests. No production binding currently enables it: public folder
+bindings and Stacks use synchronous collection updates. Tests explicitly enable
+the path and check that the first item is visible immediately, subsequent initial
+additions use 33 ms batches, and the shell library's initial empty Reset is
+preserved. A 250 ms quiet interval followed by a dispatcher idle barrier ends the
+policy. Other resets, explicit refreshes and structural interruptions rebuild the
+source and end it. An initially empty test source starts no timer until its first
+addition. These cases do not establish production cold-load behavior.
 
 Run focused regressions and collect their coverage with the following command.
 Choose fresh results and build directories for each verification.
@@ -444,8 +450,7 @@ If the run ID or reviewed source changes, repeat Low/Create and High/Verify as a
 new pair. An isolated numeric result or an earlier screenshot cannot replace a
 missing scenario.
 
-Each scale runs before and after processes for real `DesktopIcons` and
-`StacksScroller`, using the embedded `Cairo.xaml` from the supplied application.
+Each scale runs before and after processes for real `StacksScroller`, using the embedded `Cairo.xaml` from the supplied application.
 Synthetic files live in fresh `RUNNER_TEMP` directories. The host uses ordinary
 component constructors, controlled collaborators and disabled commands. It does
 not launch Plan-B Windows, register a shell, initialize an updater or use
@@ -454,16 +459,15 @@ production credentials. Do not execute this visible host locally.
 `-ComponentLoadMode cold` attaches the controls during loading and retains the
 full 90-second ready gate. Stable mode pumps the same owning STA until all
 1,000 files are present off-tree, then attaches the real controls and applies
-the same visible ready predicate with its own 90-second gate. Desktop already
-owns its view during this preparation. Stack enumeration starts through the
+the same visible ready predicate with its own 90-second gate. Stack enumeration starts through the
 actual folder getter, and the normal Loaded handler creates its view after
 attachment. No Loaded event is synthesized. Record cold and stable outcomes
 separately. A stable rendering pass does not convert a failed cold watchdog
 into a pass.
 
-`-IncludeCandidateCold` requires stable component mode and runs both candidate
-controls visibly from their first additions after the four stable comparisons.
-This produces six component receipts per scale in distinct mode directories.
+`-IncludeCandidateCold` requires stable component mode and runs the candidate
+StacksScroller visibly from its first addition after the stable comparisons.
+This produces three component receipts per scale in distinct mode directories.
 Every receipt records its load mode and retains the same readiness deadline.
 The marker identity uses the numeric GitHub run ID and remains unchanged across
 attempts of that run. A retried High job checks absence of the exact Low marker.
@@ -477,7 +481,7 @@ Each capture waits for distinct composition frames, WPF idle and a successful
 DWM flush. Ordered and scrolled images must have different hashes of the actual
 control pixels. A stale image fails even when measured element coordinates moved.
 They require the intended host window and taskbar to be unoccluded. Inspect both
-scales for order, horizontal rows, wrapped desktop layout, labels, clipping and
+scales for order, horizontal rows, labels, clipping and
 taskbar access. Check the measured wheel displacement, input turns, refresh gaps
 and reload results against the paired reference. Early failures report bounded
 stage and exception information without account fields or raw desktop contents.
@@ -719,12 +723,12 @@ actions on operator desktops and non-hosted jobs. No shell registration, updater
 installation, production profile or RDP test is performed.
 
 Each job starts the actual `CairoDesktop.exe` with a fresh disposable
-development profile: first-run tour, desktop, notification tray and menu shadow
+development profile: first-run tour, notification tray and menu shadow
 off; normal primary MenuBar and Taskbar enabled. A single process remains alive
 through 1366x768 at 96 DPI / 100% text and 1920x1080 at 144 DPI / 125% text, then
 returns to the job's initial pair. Scale is lowered before shrinking resolution.
 The next scenario stops only the verified Windows Explorer process in the current
-disposable session and checks replacement shell recovery with the same Plan-B Windows process ID.
+disposable session and checks bar recovery with the same Plan-B Windows process ID.
 Cleanup stops only the process started by the test, restores Explorer visibility, display and
 text scale, and removes only the two profile directories created by this run.
 Preexisting profile directories cause rejection. Failures retain bounded stage,

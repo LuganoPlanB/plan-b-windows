@@ -104,7 +104,7 @@ namespace CairoDesktop.Testing
                 Require(PhysicalDesktopAuthorization.IsPhysical, "physical-only-binding-scenario");
                 Require(!Directory.Exists(profile.LocalDirectory) && !Directory.Exists(profile.RoamingDirectory), "fresh-profile");
                 profile.EnsureDirectories(); profileOwned = true;
-                var settings = new Settings { Language = "en_US", EnableDesktop = false, EnableTaskbar = false, EnableMenuBar = false,
+                var settings = new Settings { Language = "en_US", EnableTaskbar = false, EnableMenuBar = false,
                     EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false, EnableSysTray = false };
                 SyntheticSettings.Publish(settings);
                 Require(settings.Configuration != null && ReferenceEquals(settings, Settings.Instance), "synthetic-production-configuration-owner");

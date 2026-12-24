@@ -96,7 +96,7 @@ namespace CairoDesktop
                     var catalog = host.Services.GetRequiredService<IAppGrabber>();
                     var commands = host.Services.GetRequiredService<ICommandService>();
                     var context = new NavigationContext(catalog, commands, settings, StacksManager.Instance,
-                        () => ActualWidth, () => host.Services.GetRequiredService<IDesktopManager>().IsEnabled,
+                        () => ActualWidth,
                         () => ToggleNavigation(true), (source, app) => host.Services.GetRequiredService<MenuConfigurationIntegration>().LaunchProgram(source, app), Screen.DeviceName);
                     navigation = new NavigationBarPresentation(Surface, context, _cairoApplication,
                         host.Services.GetService<IConfigurableActionService>(), host.Services.GetService<IConfigurableActionTargets>(),

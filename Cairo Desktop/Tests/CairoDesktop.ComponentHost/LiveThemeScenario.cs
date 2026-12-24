@@ -106,8 +106,7 @@ namespace CairoDesktop.Testing
                 beforeArea = HostedDesktopNative.WorkArea();
                 Require(!Directory.Exists(ApplicationIdentity.Profile.LocalDirectory) && !Directory.Exists(ApplicationIdentity.Profile.RoamingDirectory), "canonical-profile-absent");
                 Directory.CreateDirectory(Path.Combine(config, "themes"));
-                var settings = new Settings { Language = "en_US", EnableDesktop = false, EnableSysTray = false, EnablePlacesMenu = false, EnableDynamicDesktop = false,
-                    EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableTaskbarThumbnails = false, TimeFormat = "HH:mm", DateFormat = "ddd dd MMM" };
+                var settings = new Settings { Language = "en_US", EnableSysTray = false, EnablePlacesMenu = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableTaskbarThumbnails = false, TimeFormat = "HH:mm", DateFormat = "ddd dd MMM" };
                 SyntheticSettings.Publish(settings);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
                 string catalogPath = Path.Combine(input, "catalog.xml");
@@ -151,7 +150,7 @@ namespace CairoDesktop.Testing
                 window.DpiChanged += (_, _) => { dpiEvents++; app.Dispatcher.BeginInvoke(new Action(() => { if (!surfacesCleaned) PositionBetweenProbeRows(); })); };
                 navigationHost = new HorizontalRegionHost(); navigationHost.SetResourceReference(FrameworkElement.HeightProperty, "AppearanceMenuHeight");
                 navigationHost.Configure(new[] { "plan-b", "programs" }, Array.Empty<string>(), new[] { "clock" });
-                var context = new NavigationContext(catalog, commands, settings, null, () => 400, () => false, () => navigation.Open(true), (_, _) => throw new InvalidOperationException("Launch refused"));
+                var context = new NavigationContext(catalog, commands, settings, null, () => 400, () => navigation.Open(true), (_, _) => throw new InvalidOperationException("Launch refused"));
                 navigation = new NavigationBarPresentation(navigationHost, context, facade, null, null, null);
                 clock = new Clock(new ClockHost(window), commands, settings); navigationHost.Attach("clock", "clock", clock); body.Children.Add(navigationHost);
                 taskHost = new HorizontalRegionHost { Height = 44 }; taskHost.Configure(Array.Empty<string>(), new[] { "windows" }, new[] { "task-list" });

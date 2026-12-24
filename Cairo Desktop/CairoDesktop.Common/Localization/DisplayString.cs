@@ -400,7 +400,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sStacks_OpenInNewWindow => getString();
 
-        public static string sStacks_OpenOnDesktop => getString();
 
         public static string sStacks_Remove => getString();
 
@@ -426,39 +425,22 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSearch_Error => getString();
 
-        public static string sDesktop_DisplaySettings => getString();
 
-        public static string sDesktop_Personalize => getString();
 
-        public static string sDesktop_DeleteTitle => getString();
 
-        public static string sDesktop_DeleteInfo => getString();
 
-        public static string sDesktop_BrowseTitle => getString();
 
-        public static string sDesktop_CurrentFolder => getString();
 
-        public static string sDesktop_Back => getString();
 
-        public static string sDesktop_Forward => getString();
 
-        public static string sDesktop_Browse => getString();
 
-        public static string sDesktop_Home => getString();
 
-        public static string sDesktop_Up => getString();
 
-        public static string sDesktop_SetHome => getString();
 
-        public static string sDesktop_ClearHistory => getString();
 
-        public static string sDesktop_ResetPosition => getString();
 
-        public static string sDesktop_GoToFolderMenu => getString();
 
-        public static string sDesktop_GoToFolderTitle => getString();
 
-        public static string sDesktop_GoToFolderMessage => getString();
 
         public static string sTaskbar_Empty => getString();
 
@@ -480,7 +462,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sTaskbar_TaskListToolTip => getString();
 
-        public static string sTaskbar_DesktopOverlayToolTip => getString();
 
         public static string sError_OhNo => getString();
 
@@ -492,7 +473,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSettings_MenuBar => getString();
 
-        public static string sSettings_Desktop => getString();
 
         public static string sSettings_Taskbar => getString();
 
@@ -534,7 +514,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSettings_General_FileManager => getString();
 
-        public static string sSettings_General_FoldersOpenDesktopOverlay => getString();
 
         public static string sSettings_MenuBar_DefaultProgramsCategory => getString();
 
@@ -587,50 +566,28 @@ namespace CairoDesktop.Common.Localization
 
         public static string sSettings_MenuBar_EnableMenuExtraSearch => getString();
 
-        public static string sSettings_Desktop_EnableDesktop => getString();
-
-        public static string sSettings_Desktop_DesktopHome => getString();
-
-        public static string sSettings_Desktop_LabelPosition => getString();
-
-        public static string sSettings_Desktop_LabelPositionRight => getString();
-
-        public static string sSettings_Desktop_LabelPositionBottom => getString();
-
-        public static string sSettings_Desktop_DynamicDesktop => getString();
-
-        public static string sSettings_Desktop_EnableDynamicDesktop => getString();
-
-        public static string sSettings_Desktop_EnableDesktopOverlayHotKey => getString();
 
 
-        public static string sSettings_Desktop_DesktopBackgroundSettings => getString();
 
-        public static string sSettings_Desktop_BackgroundType => getString();
 
-        public static string sSettings_Desktop_BackgroundType_windowsDefaultBackground => getString();
 
-        public static string sSettings_Desktop_BackgroundType_cairoImageWallpaper => getString();
 
-        public static string sSettings_Desktop_BackgroundType_cairoVideoWallpaper => getString();
 
-        public static string sSettings_Desktop_BackgroundType_bingWallpaper => getString();
 
-        public static string sSettings_Desktop_Background_Path => getString();
 
-        public static string sSettings_Desktop_Background_Style => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Tile => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Center => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Fit => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Fill => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Stretch => getString();
 
-        public static string sSettings_Desktop_BackgroundStyle_Span => getString();
+
+
+
+
+
+
+
 
         public static string sSettings_IconSize => getString();
 
@@ -717,7 +674,6 @@ namespace CairoDesktop.Common.Localization
 
         public static string sWelcome_MenuBar => getString();
 
-        public static string sWelcome_DynamicDesktop => getString();
 
         public static string sWelcome_Taskbar => getString();
 
@@ -747,15 +703,10 @@ namespace CairoDesktop.Common.Localization
 
         public static string sWelcome_MenuBarSec6Text => getString();
 
-        public static string sWelcome_DesktopText => getString();
 
-        public static string sWelcome_DesktopSec1Heading => getString();
 
-        public static string sWelcome_DesktopSec1Text => getString();
 
-        public static string sWelcome_DesktopSec2Heading => getString();
 
-        public static string sWelcome_DesktopSec2Text => getString();
 
         public static string sWelcome_TaskbarText => getString();
 
@@ -775,9 +726,7 @@ namespace CairoDesktop.Common.Localization
 
         public static string sCommand_OpenLocation => getString();
 
-        public static string sCommand_OpenDesktopOverlay => getString();
 
-        public static string sCommand_CloseDesktopOverlay => getString();
 
         public static string sCommand_AddToPrograms => getString();
 
@@ -812,5 +761,9 @@ namespace CairoDesktop.Common.Localization
         public static string sMenus_Bookmarks => getString();
         public static string sMenus_Folder => getString();
         public static string sMenus_Limited => getString();
+        public static string sDesktop_DisplaySettings => getString();
+        public static string sDesktop_Personalize => getString();
+        public static string sDesktop_DeleteTitle => getString();
+        public static string sDesktop_DeleteInfo => getString();
     }
 }

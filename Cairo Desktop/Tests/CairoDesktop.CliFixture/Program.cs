@@ -43,7 +43,7 @@ internal static class Program
             {
                 try
                 {
-                    var settings = new Settings { EnableMenuBar = false, EnableTaskbar = false, EnableDesktop = false, EnableSysTray = false, EnableDynamicDesktop = false };
+                    var settings = new Settings { EnableMenuBar = false, EnableTaskbar = false, EnableSysTray = false, };
                     using var owner = new SettingsConfiguration(settings, Array.Empty<string>(), _ => throw new InvalidOperationException());
                     using var shell = new ShellManagerService(settings); // Lazy tasks/tray; never started.
                     using var manager = new WindowManager(null, NullLogger<WindowManager>.Instance, shell);

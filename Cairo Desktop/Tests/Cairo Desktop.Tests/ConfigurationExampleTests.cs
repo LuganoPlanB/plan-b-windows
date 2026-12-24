@@ -62,7 +62,7 @@ namespace CairoDesktop.Tests
             return plan.Bars.Select(b => $"{b.Id}@{b.Monitor}:{b.Position}:{b.Size}:{string.Join(',', b.Start)}|{string.Join(',', b.Center)}|{string.Join(',', b.End)}").ToArray();
         }
         private const string Menu = "menubar@synthetic-primary:Top:23:plan-b,programs,places|stacks|tray,volume,action-center,clock,search,compatibility";
-        private const string Tasks = "taskbar@synthetic-primary:Bottom:37:show-desktop,quicklaunch|windows|task-list";
+        private const string Tasks = "taskbar@synthetic-primary:Bottom:37:quicklaunch|windows|task-list";
 
         [Fact]
         public void InventoryIsExactlyFiveCompleteProfiles()
@@ -87,7 +87,7 @@ namespace CairoDesktop.Tests
             {
                 "combined" => new[] { "unified@synthetic-primary:Top:40:menu,programs,quicklaunch|windows,stacks|tray,clock,task-list" },
                 "multi-monitor" => new[] { Menu, Menu.Replace("synthetic-primary", "synthetic-secondary"), Tasks, Tasks.Replace("synthetic-primary", "synthetic-secondary") },
-                "vertical-launcher" => new[] { Menu, "launcher@synthetic-primary:Left:64:quicklaunch||task-list", "taskbar@synthetic-primary:Bottom:37:show-desktop|windows|" },
+                "vertical-launcher" => new[] { Menu, "launcher@synthetic-primary:Left:64:quicklaunch||task-list", "taskbar@synthetic-primary:Bottom:37:|windows|" },
                 _ => new[] { Menu, Tasks }
             };
             Assert.Equal(expected, BarGraph(candidate, Screens));

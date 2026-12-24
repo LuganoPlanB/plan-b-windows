@@ -23,17 +23,7 @@
             <converters:TaskGroupNameConverter x:Key="groupNameConverter" />
         </ResourceDictionary>
     </Window.Resources>
-    <Border Name="bdrBackground">
-        <Border.Style>
-            <Style TargetType="{x:Type Border}">
-                <Setter Property="Background" Value="Transparent" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding Path=IsOverlayOpen}" Value="True">
-                        <Setter Property="Background" Value="#88000000" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-        </Border.Style>
+    <Border Name="bdrBackground" Background="Transparent">
         <Border HorizontalAlignment="Center" Name="bdrMain" Opacity="{DynamicResource AppearanceOpacity}" Padding="{DynamicResource AppearanceSpacing}">
             <Border.Style>
                 <Style TargetType="Border">

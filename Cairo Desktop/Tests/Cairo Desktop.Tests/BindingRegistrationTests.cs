@@ -131,7 +131,6 @@ namespace CairoDesktop.Tests
                 new("shell.toggle-menu", ActionScope.Shell, false, Array.Empty<ActionParameterSchema>()),
                 new("shell.toggle-search", ActionScope.Shell, false, Array.Empty<ActionParameterSchema>()),
                 new("shell.toggle-programs-menu", ActionScope.Shell, false, Array.Empty<ActionParameterSchema>()),
-                new("shell.toggle-desktop-overlay", ActionScope.Shell, false, Array.Empty<ActionParameterSchema>()),
                 new("window.activate", ActionScope.Window, false, Array.Empty<ActionParameterSchema>()),
                 new("catalog.launch", ActionScope.Application, false, Array.Empty<ActionParameterSchema>()) };
             public bool Validate(ActionRequest request) => true;
@@ -165,8 +164,8 @@ namespace CairoDesktop.Tests
             {
                 BindingConfigurationState.Stage(BindingDocument.Default);
                 var native = new Native();
-                var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = true, EnableMenuExtraSearch = false };
-                using (var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true))
+                var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = true, EnableMenuExtraSearch = false };
+                using (var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire))
                 {
                     service.Activate(); Assert.Single(native.Callbacks);
                 }
@@ -177,10 +176,10 @@ namespace CairoDesktop.Tests
         [Fact]
         public void NativeFailureAndLaterParticipantFailureRestoreTheWholeGeneration()
         {
-            var native = new Native(); var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
+            var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
             using var config = new SettingsConfiguration(settings, null, _ => throw new Exception());
             var actions = new Actions(); var prior = BindingConfigurationState.Current;
-            using var service = new DesktopBindingService(settings, new CommandStub(), actions, new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), actions, new Targets(), native.Acquire);
             service.Activate();
             DesktopConfigurationCandidate Candidate(char key) => new(Bindings: Parse($"[keybindings]\n'Ctrl+Alt+{key}'='shell.about'"));
             try
@@ -221,10 +220,10 @@ namespace CairoDesktop.Tests
         {
             var native = new Native(); BindingChord.TryParse("Win+S", out var search);
             native.Denied.Add(search);
-            var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = true };
+            var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = true };
             using var config = new SettingsConfiguration(settings, null, _ => { });
             var old = BindingConfigurationState.Current;
-            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             try
             {
                 service.Activate(); Assert.Empty(native.Callbacks); Assert.Equal(1, native.Attempts[search]);
@@ -240,21 +239,21 @@ namespace CairoDesktop.Tests
         [Fact]
         public void NewSavedLegacyCollisionIsRejectedAndInheritedPrioritySurvivesReload()
         {
-            var native = new Native(); var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = true,
+            var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = true,
                 CairoMenuHotKey = new[] { "Ctrl", "Alt", "A" }, EnableMenuExtraClock = true, EnableMenuExtraSearch = false };
             int saves = 0;
             using var config = new SettingsConfiguration(settings, null, _ => saves++) { Transition = new SettingsTransition() };
-            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             service.Activate(); settings.CairoMenuHotKey = new[] { "Win", "Alt", "D" };
             Assert.Equal(new[] { "Ctrl", "Alt", "A" }, settings.CairoMenuHotKey); Assert.Equal(2, native.Callbacks.Count);
             Assert.Equal(SettingsChangeStatus.Failed, config.LastEdit.Status);
             Assert.Equal(new[] { "Ctrl", "Alt", "A" }, config.PreferenceSnapshot.Input.MenuHotKey); Assert.Equal(0, saves);
             Assert.Equal("legacy-binding-conflict", service.LastFailure.Code);
             service.Dispose();
-            var inherited = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = true,
+            var inherited = new Settings { EnableCairoMenuHotKey = true,
                 CairoMenuHotKey = new[] { "Win", "Alt", "D" }, EnableMenuExtraClock = true, EnableMenuExtraSearch = false };
             using var inheritedConfig = new SettingsConfiguration(inherited, null, _ => { });
-            using var inheritedService = new DesktopBindingService(inherited, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var inheritedService = new DesktopBindingService(inherited, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             inheritedService.Activate(); Assert.Single(native.Callbacks);
             Assert.True(new DesktopConfigurationCandidate().Apply(inheritedConfig).Applied); Assert.Single(native.Callbacks);
         }
@@ -263,7 +262,7 @@ namespace CairoDesktop.Tests
         {
             var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = true };
             var snapshot = FeatureSettings.Capture(settings);
-            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             var candidate = new DesktopConfigurationCandidate(Snapshot: snapshot with { Input = snapshot.Input with { MenuHotKey = new[] { "Ctrl", "Alt", "A" } } },
                 Bindings: Parse("[keybindings]\n'Ctrl+Alt+A'='shell.about'"));
             Assert.Equal("legacy-binding-conflict", candidate.BindingDiagnostic.Code); Assert.Empty(native.Callbacks);
@@ -275,9 +274,9 @@ namespace CairoDesktop.Tests
         public void ExplorerDefaultsAreNeverRegistered(string text)
         {
             var native = new Native(); BindingChord.TryParse(text, out var ownedByExplorer); native.Denied.Add(ownedByExplorer);
-            var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
+            var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
             using var config = new SettingsConfiguration(settings, null, _ => { });
-            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             service.Activate(); Assert.Empty(native.Callbacks);
             Assert.True(new DesktopConfigurationCandidate().Apply(config).Applied);
             Assert.False(native.Attempts.ContainsKey(ownedByExplorer)); Assert.Empty(native.Callbacks);
@@ -305,9 +304,9 @@ namespace CairoDesktop.Tests
         [Fact]
         public void MouseContextsResolveCurrentIdentitiesAndAdmissionBeforeRegistryInvocation()
         {
-            var native = new Native(); var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
+            var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
             var actions = new Actions(); var targets = new Targets();
-            using var service = new DesktopBindingService(settings, new CommandStub(), actions, targets, native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), actions, targets, native.Acquire);
             service.Activate();
             foreach (var pair in new[] { ("task.left", "window.activate", ActionScope.Window), ("shortcut.left", "catalog.launch", ActionScope.Application) })
             {
@@ -323,11 +322,11 @@ namespace CairoDesktop.Tests
         [Theory][InlineData(false)][InlineData(true)]
         public void StartupReportsOwnedConflictAndRollbackAtBindingLocationWithoutStaleBlame(bool rollbackFailure)
         {
-            var native = new Native(); var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
+            var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
             using var config = new SettingsConfiguration(settings, null, _ => { }) { Transition = new SettingsTransition() };
             var prior = BindingConfigurationState.Current; ConfigurationDiagnostic reported = null;
             config.StartupDiagnostic = error => reported = error;
-            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
             DesktopConfigurationCandidate StartupCandidate(string bindings, bool editLabels = false)
             {
                 var files = new Dictionary<string, TomlReadResult> { ["keybindings.toml"] = DesktopTomlReader.Parse("keybindings.toml", Encoding.UTF8.GetBytes("schema=1\n" + bindings)) };
@@ -355,13 +354,13 @@ namespace CairoDesktop.Tests
             finally { BindingConfigurationState.Stage(prior); }
         }
         [Theory]
-        [InlineData("shell.toggle-calendar")][InlineData("shell.toggle-search")][InlineData("shell.toggle-menu")][InlineData("shell.toggle-desktop-overlay")]
+        [InlineData("shell.toggle-calendar")][InlineData("shell.toggle-search")][InlineData("shell.toggle-menu")]
         public void FeatureEnableAndDisableOwnConfiguredKeyLifetimes(string action)
         {
-            var native = new Native(); var settings = new Settings { EnableDesktop = false, EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
+            var native = new Native(); var settings = new Settings { EnableCairoMenuHotKey = false, EnableMenuExtraClock = false, EnableMenuExtraSearch = false };
             using var config = new SettingsConfiguration(settings, null, _ => { });
             var actions = new Actions(); var prior = BindingConfigurationState.Current;
-            using var service = new DesktopBindingService(settings, new CommandStub(), actions, new Targets(), native.Acquire, () => true);
+            using var service = new DesktopBindingService(settings, new CommandStub(), actions, new Targets(), native.Acquire);
             try
             {
                 service.Activate(); Assert.True(new DesktopConfigurationCandidate(Bindings: Parse($"[keybindings]\n'Ctrl+Alt+A'='{action}'")).Apply(config).Applied);
@@ -371,7 +370,7 @@ namespace CairoDesktop.Tests
                     switch (action) { case "shell.toggle-calendar": settings.EnableMenuExtraClock = value; break;
                         case "shell.toggle-search": settings.EnableMenuExtraSearch = value; break;
                         case "shell.toggle-menu": settings.EnableCairoMenuHotKey = value; break;
-                        default: settings.EnableDesktop = value; break; }
+                        default: throw new InvalidOperationException("Unknown feature"); }
                 }
                 Enabled(true); Assert.True(native.Callbacks.ContainsKey(Key('A'))); native.Callbacks[Key('A')](); Assert.Equal(1, actions.Invoked);
                 Enabled(false); Assert.False(native.Callbacks.ContainsKey(Key('A')));

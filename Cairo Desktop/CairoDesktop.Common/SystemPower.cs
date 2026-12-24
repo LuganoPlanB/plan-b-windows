@@ -8,7 +8,7 @@ namespace CairoDesktop.Common
     public class SystemPower
     {
         // Keyed by title so repeated triggers (e.g. Alt+F4 fired from both the desktop and the
-        // desktop overlay in quick succession) bring the existing confirmation to the front instead
+        // retained controls in quick succession) bring the existing confirmation to the front instead
         // of stacking duplicate dialogs.
         private static readonly Dictionary<string, CairoMessage> _openConfirmations = new Dictionary<string, CairoMessage>();
 

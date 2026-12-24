@@ -56,7 +56,7 @@ function Invoke-HostedRecovery {
             if (@(Processes).Count) { throw 'Candidate still running before scenario.' }
             New-Item -ItemType Directory -Path $local,$roaming | Out-Null
             $owned=$true
-            $settings=@{IsFirstRun=$false;EnableDesktop=$false;EnableMenuBar=$true;EnableTaskbar=$true;EnableSysTray=$false;EnableMenuBarMultiMon=$false;EnableTaskbarMultiMon=$false;EnableMenuBarAutoHide=$false;EnableMenuBarShadow=$false;TaskbarMode=0;Theme='Default'}
+            $settings=@{IsFirstRun=$false;EnableMenuBar=$true;EnableTaskbar=$true;EnableSysTray=$false;EnableMenuBarMultiMon=$false;EnableTaskbarMultiMon=$false;EnableMenuBarAutoHide=$false;EnableMenuBarShadow=$false;TaskbarMode=0;Theme='Default'}
             if ($scenario -eq 'theme') {
                 $settings.Theme='HostedBroken'
                 New-Item -ItemType Directory -Path (Join-Path $local 'Themes') | Out-Null

@@ -136,12 +136,12 @@ namespace CairoDesktop.Testing
                 var preserved = new[] { profile.AppGrabberFile, profile.AppGrabberFile + ".bak", profile.AppGrabberFile + ".upstream-backup", profile.StacksFile, imported.AppGrabberFile, imported.AppGrabberFile + ".upstream-backup" }.ToDictionary(p => p, File.ReadAllBytes);
                 if (transitions) PhysicalOwnedProfile.Mark(PhysicalDesktopPolicy.ReadReview(options["physical-review"], options["physical-review-sha256"]));
                 var settings = new Settings { Language = "en_US", EnableMenuBar = true, EnableTaskbar = true,
-                    EnableDesktop = false, EnableDynamicDesktop = false, EnableSysTray = false, EnableMenuExtraClock = true,
+                    EnableSysTray = false, EnableMenuExtraClock = true,
                     EnableMenuExtraVolume = false, EnableMenuExtraSearch = false, EnableMenuExtraActionCenter = false,
                     EnablePlacesMenu = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false,
                     EnableTaskbarThumbnails = false, ShowTaskbarLabels = true, FullWidthTaskBar = true,
                     EnableMenuBarMultiMon = false, EnableTaskbarMultiMon = false, TaskbarGroupingStyle = 1,
-                    EnableCairoMenuHotKey = false, EnableDesktopOverlayHotKey = false };
+                    EnableCairoMenuHotKey = false, };
                 SyntheticSettings.Publish(settings);
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
@@ -161,7 +161,7 @@ namespace CairoDesktop.Testing
                     services.AddSingleton(settings); services.AddSingleton<ICairoApplication>(facade);
                     services.AddSingleton<ICairoCommand>(testCommand);
                     services.AddSingleton<ICommandService>(_ => new CommandService(NullLogger<CommandService>.Instance, host)); services.AddSingleton<ISettingsUIService>(new NoSettings());
-                    services.AddSingleton<IDesktopManager>(new Desktop()); services.AddSingleton<IApplicationUpdateService>(new SettingsUpdateScenario.CountingUpdater());
+                    services.AddSingleton<IApplicationUpdateService>(new SettingsUpdateScenario.CountingUpdater());
                     services.AddSingleton<IAppGrabber>(catalog); services.AddSingleton<ShellManagerService>();
                     services.AddSingleton<WindowManager>(s => new(facade, NullLogger<WindowManager>.Instance, s.GetRequiredService<ShellManagerService>()));
                     services.AddSingleton<IWindowManager>(s => s.GetRequiredService<WindowManager>());
@@ -170,7 +170,7 @@ namespace CairoDesktop.Testing
                     services.AddSingleton<DesktopConfigurationService>(s => new(settings, s.GetRequiredService<IWindowManager>(), config));
                     services.AddSingleton<MenuConfigurationIntegration>(s => new(s.GetRequiredService<ICommandService>(), catalog, null, null, s.GetRequiredService<DesktopConfigurationService>()));
                     services.AddSingleton<CairoDesktop.MenuBar.Services.MenuBarWindowService>();
-                    services.AddSingleton<CairoDesktop.Taskbar.Services.TaskbarWindowService>(s => new(facade, s.GetRequiredService<AppBarEventService>(), s.GetRequiredService<ShellManagerService>(), s.GetRequiredService<IWindowManager>(), s.GetRequiredService<IDesktopManager>(), catalog, s.GetRequiredService<ICommandService>(), settings, s.GetRequiredService<WindowMetadataService>(), initializeTaskInventory: false, widgets: s.GetRequiredService<TaskWidgetRuntime>()));
+                    services.AddSingleton<CairoDesktop.Taskbar.Services.TaskbarWindowService>(s => new(facade, s.GetRequiredService<AppBarEventService>(), s.GetRequiredService<ShellManagerService>(), s.GetRequiredService<IWindowManager>(), catalog, s.GetRequiredService<ICommandService>(), settings, s.GetRequiredService<WindowMetadataService>(), initializeTaskInventory: false, widgets: s.GetRequiredService<TaskWidgetRuntime>()));
                     services.AddSingleton<HorizontalBarWindowService>();
                     services.AddSingleton<IWindowService>(s => s.GetRequiredService<CairoDesktop.MenuBar.Services.MenuBarWindowService>());
                     services.AddSingleton<IWindowService>(s => s.GetRequiredService<CairoDesktop.Taskbar.Services.TaskbarWindowService>());
@@ -444,7 +444,7 @@ namespace CairoDesktop.Testing
                         layout.Checkpoint = point => { if (point == "prepared-failing") { widgetFaults++; throw new InvalidOperationException("synthetic widget mount failure"); } };
                         try
                         {
-                            File.WriteAllText(desktop, Layout + "[[bar]]\nid='failing'\nleft=['show-desktop']\n"); await RequestReload("widget-mount-fault");
+                            File.WriteAllText(desktop, Layout + "[[bar]]\nid='failing'\nleft=['places']\n"); await RequestReload("widget-mount-fault");
                             await Until(() => widgetFaults > 0 && coordinator.Diagnostic?.Code == "configuration-apply-failed" && AtKnownGood(), "widget-compensation-diagnostic-and-generation-observed");
                             Require(widgetFaults > 0 && coordinator.Diagnostic != null && layout.Windows.Count == 1 && bar.Handle == handle, "widget-mount-failure-compensates-live-owner");
                             Observe("widget-mount-compensated");
@@ -688,9 +688,7 @@ namespace CairoDesktop.Testing
             public string Identifier => "fixture.count"; public string Label => "Count"; public string Description => "Owned fixture"; public bool IsAvailable => true;
             public IReadOnlyCollection<CairoCommandParameter> Parameters => Array.Empty<CairoCommandParameter>();
         }
-        private sealed class NoSettings : ISettingsUIService { public void Show() => throw new InvalidOperationException("Unapproved action"); public void Show(string tab) => Show(); }
-        private sealed class Desktop : IDesktopManager
-        { public bool IsOverlayOpen { get; set; } public bool IsEnabled => false; public void Initialize() { } public void ResetPosition(bool changed) { }
-            public void SetPath(string path) => throw new InvalidOperationException("Unapproved action"); public void ToggleOverlay() => throw new InvalidOperationException("Unapproved action"); }
+        private sealed class NoSettings : ISettingsUIService { public void Show() => throw new InvalidOperationException("Unapproved action"); }
+
     }
 }

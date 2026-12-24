@@ -17,12 +17,12 @@ namespace CairoDesktop.Taskbar
         };
 
         internal static (double Width, bool Condensed) FitButtons(
-            double width, double quickLaunch, double overlay, double taskList,
+            double width, double quickLaunch, double leadingWidth, double taskList,
             int groups, int windows, int groupingStyle, int preferredWidth)
         {
             // Measurements are in WPF units. Keep the existing border overlap,
-            // group spacing and outer margins, including when the overlay is hidden.
-            double available = width - quickLaunch - (overlay - 5) - taskList - (groups * 4 - 3) - 11;
+            // group spacing and outer margins for the measured leading region.
+            double available = width - quickLaunch - (leadingWidth - 5) - taskList - (groups * 4 - 3) - 11;
             int buttons = groupingStyle == 2 ? groups : windows;
             double fit = Math.Floor(available / buttons);
             return fit > preferredWidth ? (preferredWidth, false) : (fit, true);

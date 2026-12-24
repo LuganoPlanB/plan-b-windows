@@ -26,7 +26,7 @@ namespace CairoDesktop.Tests
             var right = Context(catalog, commands, settings, () => second++);
             Assert.Same(catalog, left.Catalog); Assert.Same(left.Catalog, right.Catalog);
             Assert.Same(commands, left.Commands); Assert.Same(settings, left.Settings);
-            Assert.Equal(800, left.PopupWidth()); Assert.False(left.DesktopAvailable()); Assert.Null(left.Stacks);
+            Assert.Equal(800, left.PopupWidth()); Assert.Null(left.Stacks);
             left.OpenPrograms(); left.Launch(app); Assert.Equal(2, first);
             left.Revoke(); left.Revoke(); left.OpenPrograms(); left.Launch(app);
             Assert.False(left.IsActive); Assert.True(right.IsActive); Assert.Equal(2, first);
@@ -39,13 +39,12 @@ namespace CairoDesktop.Tests
         {
             var catalog = DispatchProxy.Create<IAppGrabber, SourceCatalog>(); var commands = DispatchProxy.Create<ICommandService, NoCalls>();
             var settings = new Settings(); Action open = () => { }; Action<IAppGrabber, ApplicationInfo> launch = (_, _) => { };
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(null, commands, settings, null, () => 1, () => false, open, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, null, settings, null, () => 1, () => false, open, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, null, null, () => 1, () => false, open, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, null, () => false, open, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, () => 1, null, open, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, () => 1, () => false, null, launch));
-            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, () => 1, () => false, open, null));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(null, commands, settings, null, () => 1, open, launch));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, null, settings, null, () => 1, open, launch));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, null, null, () => 1, open, launch));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, null, open, launch));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, () => 1, null, launch));
+            Assert.Throws<ArgumentNullException>(() => new NavigationContext(catalog, commands, settings, null, () => 1, open, null));
             return Task.CompletedTask;
         });
 
@@ -100,7 +99,7 @@ namespace CairoDesktop.Tests
         });
 
         private static NavigationContext Context(IAppGrabber catalog, ICommandService commands, Settings settings, Action action) =>
-            new(catalog, commands, settings, null, () => 800, () => false, action, (_, _) => action());
+            new(catalog, commands, settings, null, () => 800, action, (_, _) => action());
 
         [Fact]
         public Task FailedAttachmentRestoresHostBookkeepingAndLivePreviousRoots() => MenuSourcesTests.OnSta(() =>

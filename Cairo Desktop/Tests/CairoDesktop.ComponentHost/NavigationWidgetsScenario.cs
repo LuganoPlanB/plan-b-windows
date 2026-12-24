@@ -53,7 +53,7 @@ namespace CairoDesktop.Testing
                 profile.EnsureDirectories(); ownProfile = true;
                 File.WriteAllText(profile.StacksFile, "<ArrayOfString />");
                 File.WriteAllText(profile.AppGrabberFile, "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'/><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category></CategoryList>");
-                var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", ShowStacksRemovableDrives = false, EnableDynamicDesktop = false };
+                var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", ShowStacksRemovableDrives = false, };
                 SyntheticSettings.Publish(settings);
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
                 stored = new AppGrabberService(profile.AppGrabberFile);
@@ -80,7 +80,7 @@ namespace CairoDesktop.Testing
                     var places = new MenuItem { Header = DisplayString.sPlacesMenu, FontWeight = FontWeights.SemiBold }; places.Items.Add(new MenuItem());
                     expectedRoots.Add(new[] { main, programs, places });
                     var context = new NavigationContext(catalog, commands, settings, StacksManager.Instance, () => window.Width,
-                        () => false, () => programs.IsSubmenuOpen = true, (source, app) => source.LaunchProgram(app), i == 0 ? "primary" : "secondary");
+                        () => programs.IsSubmenuOpen = true, (source, app) => source.LaunchProgram(app), i == 0 ? "primary" : "secondary");
                     contexts.Add(context);
                     var control = new ProgramsMenu { Context = context }; controls.Add(control);
                     AutomationProperties.SetAutomationId((TabControl)control.FindName("categorizedProgramsList"), "navigation-programs-" + i);

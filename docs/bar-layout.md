@@ -19,7 +19,7 @@ or `right` for the compatible launcher profile below. No implicit coercion or ig
 
 The default menu order is Plan-B, Programs, Places; flexible Stacks; then tray,
 volume, action center, clock, search and the legacy extension compatibility slot.
-The default task order is show-desktop, Quick Launch; windows; then task-list.
+The default task order is Quick Launch; windows; then task-list.
 Existing feature enablement still determines which controls are available.
 Menu thickness is 23; task thickness follows the button height plus the existing
 icon padding (0/8/16 for small/medium/large icons). Empty bars are rejected. Existing
@@ -67,7 +67,7 @@ placements are validated before registration.
 
 Built-in widget IDs are `plan-b`, `programs`, `places`, `menu`, `stacks`, `tray`,
 `volume`, `action-center`, `clock`, `search`, `compatibility`, `quicklaunch`,
-`windows`, `task-list`, `show-desktop`. `compatibility` preserves legacy menu
+`windows`, `task-list`. `compatibility` preserves legacy menu
 extras. The original taskbar admits task widgets; the original menu admits menu
 widgets. Combined bars admit both. A widget may appear once per screen; repeated
 tray presentations on distinct screens share the existing notification owner.
@@ -130,7 +130,7 @@ other edge. Removing these layout fields restores the default two bars.
 ```toml
 schema = 1
 [taskbar]
-left = ['show-desktop']
+left = []
 center = ['windows']
 right = []
 
@@ -143,7 +143,7 @@ center = []
 right = ['task-list']
 ```
 
-Side bars accept only `quicklaunch`, `task-list`, and `show-desktop`. Menu roots,
+Side bars accept only `quicklaunch` and `task-list`. Menu roots,
 running `windows`, Stacks, tray, and menu extras require horizontal bars. Width
 is 32–128 DIP and must accommodate the configured task icon/button thickness.
 Side bars reserve work area; side auto-hide is rejected before registration.
@@ -161,7 +161,7 @@ right retains the native owner and widget instances. Native reservation uses the
 existing work-area transaction and rollback; removing a side bar unregisters it.
 
 Task inventory and name metadata stay lazy while a configured surface contains
-only Quick Launch/show-desktop and the replacement taskbar is disabled. Adding
+only Quick Launch and the replacement taskbar is disabled. Adding
 running windows or task-list to the same bar acquires shared names and updates
 its existing context and bindings. Layout transactions retain these resources
 through compensation; failed presentation construction releases its lease, and

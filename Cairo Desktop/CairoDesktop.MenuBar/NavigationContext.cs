@@ -15,14 +15,13 @@ namespace CairoDesktop.MenuBar
         public Settings Settings { get; }
         public StacksManager Stacks { get; }
         public Func<double> PopupWidth { get; }
-        public Func<bool> DesktopAvailable { get; }
         public string MonitorId { get; }
         private readonly Action openPrograms;
         private readonly Action<IAppGrabber, ApplicationInfo> launch;
         private bool disposed;
 
         public NavigationContext(IAppGrabber catalog, ICommandService commands, Settings settings,
-            StacksManager stacks, Func<double> popupWidth, Func<bool> desktopAvailable,
+            StacksManager stacks, Func<double> popupWidth,
             Action openPrograms, Action<IAppGrabber, ApplicationInfo> launch, string monitorId = "navigation")
         {
             Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -30,7 +29,6 @@ namespace CairoDesktop.MenuBar
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
             Stacks = stacks;
             PopupWidth = popupWidth ?? throw new ArgumentNullException(nameof(popupWidth));
-            DesktopAvailable = desktopAvailable ?? throw new ArgumentNullException(nameof(desktopAvailable));
             this.openPrograms = openPrograms ?? throw new ArgumentNullException(nameof(openPrograms));
             this.launch = launch ?? throw new ArgumentNullException(nameof(launch));
             MonitorId = monitorId;

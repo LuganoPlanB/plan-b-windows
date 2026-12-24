@@ -1,6 +1,6 @@
 # Find your way around Plan-B Windows
 
-Plan-B Windows is a WPF desktop for local Windows AMD64 sessions on .NET 10.
+Plan-B Windows is a WPF application for local Windows AMD64 sessions on .NET 10.
 Paths below start at the repository root. The assembly and project paths stay
 stable because extensions and WPF resources use them.
 
@@ -11,7 +11,7 @@ stable because extensions and WPF resources use them.
 | `Cairo Desktop/CairoDesktop.Infrastructure/` | Dependency injection, command-line options, shell/window/extension/update services. `Services/WindowManager.cs` owns display orchestration. `DisplayChangeState.cs` bounds reentrant requests. `LifecycleShutdown.cs` coordinates shutdown. |
 | `Cairo Desktop/CairoDesktop.Common/` | Shared settings, profile identity, localization, folder views and persistence. `ApplicationIdentity.cs` defines separate profile roots and explicit import. `Settings.cs`, `SettingsFile.cs` and `SettingsStore.cs` provide validation and serialized atomic persistence. `StacksManager.cs` and `StacksPersistence.cs` retain stack locations. |
 | `Cairo Desktop/CairoDesktop.AppGrabber/` | Application categories and shortcuts. `AppGrabberService.cs` uses the persistence helpers in this project for XML validation and recovery. |
-| `Cairo Desktop/CairoDesktop.DynamicDesktop/`, `Cairo Desktop/CairoDesktop.MenuBar/`, `Cairo Desktop/CairoDesktop.Taskbar/` | WPF desktop, stacks/menu and taskbar surfaces. `DesktopIcons.xaml.cs` and `StacksScroller.xaml.cs` consume folder views and preserve their respective layouts. |
+| `Cairo Desktop/CairoDesktop.MenuBar/`, `Cairo Desktop/CairoDesktop.Taskbar/` | WPF stacks/menu and taskbar surfaces. `StacksScroller.xaml.cs` consumes shared folder views. Explorer owns the desktop. |
 | ManagedShell NuGet dependency | Shell objects, shell notifications, app bars and Windows integration. Keep COM work on its owning thread. Do not move shell access into a background sort comparer. Versions are selected in `Directory.Packages.props` and recorded in project lock files. |
 | `Installer/`, `scripts/`, `.github/`, `build.ps1` | Per-user development packaging, guarded hosted checks and shared verification entry points. Installation and desktop mutation belong to disposable hosted Windows checks described in [TESTING](TESTING.md). |
 
@@ -61,9 +61,9 @@ For a folder event, follow ManagedShell's file property notification into
 `QueueRefresh`, `PrepareSnapshot`). Refresh runs on the view dispatcher and
 captures timestamp keys through `FolderSortSnapshot.cs`. Comparison performs no
 metadata I/O. Collection changes maintain subscriptions and invalidate stale
-work. The desktop and stacks controls consume the refreshed view. Run the folder
-regressions and benchmark in [TESTING](TESTING.md), then inspect both visual
-surfaces at the documented scales. Virtual folders retain name ordering.
+work. `StacksScroller` consumes the refreshed view. Run the folder regressions
+and benchmark in [TESTING](TESTING.md), then inspect Stacks and its Explorer
+destination at the documented scales. Virtual folders retain name ordering.
 
 ## Review upstream changes without changing branches
 

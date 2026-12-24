@@ -17,7 +17,6 @@ namespace CairoDesktop.Taskbar.Services
     public class TaskbarWindowService : AppBarWindowService
     {
         private readonly IAppGrabber _appGrabber;
-        private readonly IDesktopManager _desktopManager;
         private readonly ICommandService _commandService;
         private readonly TaskWidgetRuntime widgets;
         private readonly bool ownsWidgets;
@@ -41,7 +40,6 @@ namespace CairoDesktop.Taskbar.Services
             AppBarEventService appBarEventService,
             ShellManagerService shellManagerService,
             IWindowManager windowManager,
-            IDesktopManager desktopManager, 
             IAppGrabber appGrabber,
             ICommandService commandService,
             Settings settings,
@@ -49,7 +47,6 @@ namespace CairoDesktop.Taskbar.Services
             : base(cairoApplication, appBarEventService, shellManagerService, windowManager, settings)
         {
             _appGrabber = appGrabber;
-            _desktopManager = desktopManager;
             _commandService = commandService;
             _metadata = metadata;
             this.initializeTaskInventory = initializeTaskInventory;
@@ -136,14 +133,14 @@ namespace CairoDesktop.Taskbar.Services
 
         protected override void OpenWindow(AppBarScreen screen)
         {
-            Taskbar newTaskbar = new Taskbar(_cairoApplication, _shellManager, _windowManager, _desktopManager, _appGrabber, _commandService, _settings, screen, _settings.TaskbarEdge, _settings.TaskbarMode, _names, _categories, widgets);
+            Taskbar newTaskbar = new Taskbar(_cairoApplication, _shellManager, _windowManager, _appGrabber, _commandService, _settings, screen, _settings.TaskbarEdge, _settings.TaskbarMode, _names, _categories, widgets);
             Windows.Add(newTaskbar);
             newTaskbar.Show();
         }
         internal TaskBarPresentation CreatePresentation(CairoAppBarWindow owner, HorizontalRegionHost surface, IReadOnlyList<string> ids,
             Func<IReadOnlyList<string>> windowMonitors, Action<bool> popupState)
         {
-            return new TaskBarPresentation(owner, surface, _settings, _windowManager, _shellManager, _desktopManager,
+            return new TaskBarPresentation(owner, surface, _settings, _windowManager, _shellManager,
                 _appGrabber, _commandService, _categories, widgets, ids, windowMonitors, popupState,
                 nameLifetime.Acquire, stage => PresentationCheckpoint(stage));
         }

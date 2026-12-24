@@ -27,7 +27,7 @@ namespace CairoDesktop.Common
 
     internal static class BarLayoutPolicy
     {
-        internal static readonly string[] WidgetIds = { "plan-b", "programs", "places", "menu", "stacks", "tray", "volume", "action-center", "clock", "search", "compatibility", "quicklaunch", "windows", "task-list", "show-desktop" };
+        internal static readonly string[] WidgetIds = { "plan-b", "programs", "places", "menu", "stacks", "tray", "volume", "action-center", "clock", "search", "compatibility", "quicklaunch", "windows", "task-list" };
         internal static bool ValidId(string id) => !string.IsNullOrEmpty(id) && id.Length <= 80 &&
             id[0] is >= 'a' and <= 'z' && id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
         internal static IReadOnlyList<T> Freeze<T>(IEnumerable<T> values) => Array.AsReadOnly(values.ToArray());

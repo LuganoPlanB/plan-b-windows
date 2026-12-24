@@ -20,9 +20,7 @@ namespace CairoDesktop.Services
             Add<CairoDesktop.MenuBar.Commands.ToggleProgramsMenuCommand>(services, "shell.toggle-programs-menu");
             Add<CairoDesktop.MenuBarExtensions.Commands.ToggleCalendarCommand>(services, "shell.toggle-calendar");
             Add<CairoDesktop.MenuBarExtensions.Commands.ToggleSearchCommand>(services, "shell.toggle-search");
-            Add<CairoDesktop.DynamicDesktop.Commands.ToggleDesktopOverlayCommand>(services, "shell.toggle-desktop-overlay");
-            Add<OpenCairoSettingsCommand>(services, "shell.open-settings", false,
-                new ActionParameterSchema("TabIdentifier", ActionValueKind.Choice, Choices: new[] { "desktop" }));
+            Add<OpenCairoSettingsCommand>(services, "shell.open-settings");
             // These concrete handlers retain their existing interactive prompts.
             // There is no serialized 'confirmed' or 'force' parameter.
             Add<ShutDownCommand>(services, "shell.shut-down", true);

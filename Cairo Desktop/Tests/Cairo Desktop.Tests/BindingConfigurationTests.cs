@@ -29,6 +29,19 @@ namespace CairoDesktop.Tests
             public bool Validate(ActionRequest request) => throw new Exception("Validation must not resolve live targets");
             public bool Invoke(ActionRequest request) => throw new Exception("Compilation must not execute");
         }
+        [Fact]
+        public void RetiredOverlayActionHasALocatedDiagnosticAndItsOldChordIsNotReserved()
+        {
+            var old = Parse("[keybindings]\n'Win+Shift+D'='shell.toggle-desktop-overlay'");
+            var settings = new Settings();
+            var error = BindingActionValidation.Validate(old, new Actions(), BindingConfigurationCompiler.LegacyChords(settings));
+            Assert.Equal("unknown-action", error.Code);
+            Assert.Equal("keybindings.Win+Shift+D", error.Key);
+            Assert.Equal(3, error.Line);
+            var replacement = Parse("[keybindings]\n'Win+Shift+D'='shell.about'");
+            Assert.Null(BindingActionValidation.Validate(replacement, new Actions(), BindingConfigurationCompiler.LegacyChords(settings)));
+        }
+
         [Theory]
         [InlineData("Control+LeftShift+A", "shift+ctrl+A")]
         [InlineData("RightShift+Windows+OemComma", "win+shift+OemComma")]
@@ -103,12 +116,11 @@ namespace CairoDesktop.Tests
         {
             Assert.Same(BindingDocument.Default, BindingConfigurationCompiler.Compile(null, out _));
             Assert.Same(BindingDocument.Default, BindingConfigurationCompiler.Compile(new(Missing: true), out _));
-            var settings = new Settings { TaskbarMiddleClick = 17, EnableDesktop = true };
-            settings.EnableCairoMenuHotKey = settings.EnableDesktopOverlayHotKey = settings.EnableMenuExtraClock = settings.EnableMenuExtraSearch = false;
+            var settings = new Settings { TaskbarMiddleClick = 17, };
+            settings.EnableCairoMenuHotKey = settings.EnableMenuExtraClock = settings.EnableMenuExtraSearch = false;
             Assert.Empty(BindingConfigurationCompiler.LegacyChords(settings));
             Assert.Equal(17, settings.TaskbarMiddleClick);
-            settings.EnableDesktopOverlayHotKey = true;
-            Assert.Empty(BindingConfigurationCompiler.LegacyChords(settings, desktopAllowed: false));
+            settings.EnableCairoMenuHotKey = true;
             Assert.Single(BindingConfigurationCompiler.LegacyChords(settings));
         }
         [Theory]

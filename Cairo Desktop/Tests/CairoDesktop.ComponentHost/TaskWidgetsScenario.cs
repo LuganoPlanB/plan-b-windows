@@ -71,8 +71,7 @@ namespace CairoDesktop.Testing
                 const string xml = "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'/></CategoryList>";
                 File.WriteAllText(profile.AppGrabberFile, xml); File.WriteAllText(profile.AppGrabberFile + ".bak", xml);
                 string original = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(profile.AppGrabberFile)));
-                var settings = new Settings { Language = "en_US", EnableMenuBar = false, EnableTaskbar = true, EnableDesktop = false,
-                    EnableSysTray = false, EnableTaskbarMultiMon = false, TaskbarMode = 0, TaskbarEdge = AppBarEdge.Top,
+                var settings = new Settings { Language = "en_US", EnableMenuBar = false, EnableTaskbar = true, EnableSysTray = false, EnableTaskbarMultiMon = false, TaskbarMode = 0, TaskbarEdge = AppBarEdge.Top,
                     EnableMenuBarBlur = false, EnableTaskbarThumbnails = false, ShowTaskbarLabels = true, TaskbarGroupingStyle = 0 };
                 SyntheticSettings.Publish(settings);
                 application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
@@ -84,7 +83,7 @@ namespace CairoDesktop.Testing
                 File.WriteAllText(Path.Combine(config, "aliases.toml"), "schema=1\n[aliases.aumid]\n'PlanB.TaskWidget.Code'='Code'\n");
                 coordinator = new(settings, manager, config); coordinator.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
                 metadata = new(new WindowIdentityLookup(), null); runtime = new(); var commands = new ScenarioCommands();
-                service = new(facade, new AppBarEventService(), shell, manager, new Desktop(), catalog, commands, settings, metadata,
+                service = new(facade, new AppBarEventService(), shell, manager, catalog, commands, settings, metadata,
                     initializeTaskInventory: false, widgets: runtime);
                 Require(!shell.ShellManager.Tasks.GroupedWindows.Cast<object>().Any(), "no-native-task-ingestion");
                 var inventory = (System.Collections.IList)((ICollectionView)shell.ShellManager.Tasks.GroupedWindows).SourceCollection;
@@ -122,9 +121,7 @@ namespace CairoDesktop.Testing
                         Require(bar.Handle != IntPtr.Zero && ReferenceEquals(bar.WidgetContext.Owner, bar) && service.Windows.Count == 1, "actual-native-taskbar-owner");
                         Require(shell.ShellManager.AppBarManager.AppBars.Count == 1, "one-native-appbar-registration");
                         Require(!ReferenceEquals(view.Windows.ItemsSource, view.PopupList.ItemsSource), "distinct-unfiltered-popup-source");
-                        Require(runtime.Views(view.BarId).Count == 4 && runtime.Geometry.TargetCount == 2 && runtime.Geometry.ClaimCount == 2 && members.All(member => BoundsSubscriberCount(member) == 1), "four-widgets-one-geometry-claim-and-native-handler-per-window");
-                        view.Desktop.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, view.Desktop));
-                        Require(commands.Calls == 1 && commands.Last == "ToggleDesktopOverlay", "show-desktop-widget-dispatches-existing-action-once");
+                        Require(runtime.Views(view.BarId).Count == 3 && runtime.Geometry.TargetCount == 2 && runtime.Geometry.ClaimCount == 2 && members.All(member => BoundsSubscriberCount(member) == 1), "three-widgets-one-geometry-claim-and-native-handler-per-window");
                         var files = new[] { @"C:\Synthetic\drop.exe" }; var data = new DataObject(DataFormats.FileDrop, files);
                         var enter = Drag(data, view.Pins, DragDrop.DragEnterEvent); view.Pins.RaiseEvent(enter);
                         Require(enter.Handled && enter.Effects == DragDropEffects.Copy, "production-quicklaunch-drag-target-accepts-files");
@@ -203,7 +200,7 @@ namespace CairoDesktop.Testing
                         settings.TaskbarGroupingStyle = 0; foreach (var member in members) member.Category = "制作"; await Present();
                         foreach (bool exact in new[] { false, true })
                         {
-                            var fit = TaskbarLayout.FitButtons(bar.ActualWidth, view.Pins.ActualWidth, view.Desktop.ActualWidth, view.ListButton.ActualWidth,
+                            var fit = TaskbarLayout.FitButtons(bar.ActualWidth, view.Pins.ActualWidth, 0, view.ListButton.ActualWidth,
                                 view.Windows.Items.Groups.Count, view.Windows.Items.Count, 0, int.MaxValue);
                             settings.TaskbarButtonWidth = (int)fit.Width - TaskbarLayout.IconPadding(settings.TaskbarIconSize) - (exact ? 0 : 20);
                             settings.ShowTaskbarLabels = false; settings.ShowTaskbarLabels = true; await Present();
@@ -421,19 +418,13 @@ namespace CairoDesktop.Testing
                 return rows.Values.ToList();
             }).WaitAsync(TimeSpan.FromSeconds(15));
         }
-        private sealed class Desktop : IDesktopManager
-        {
-            public bool IsOverlayOpen { get; set; } public bool IsEnabled => true;
-            public void Initialize() { } public void SetPath(string path) => throw new InvalidOperationException();
-            public void ResetPosition(bool displayChanged) { } public void ToggleOverlay() { }
-        }
         private sealed class ScenarioCommands : ICommandService
         {
             internal int Calls; internal string Last;
             public IReadOnlyCollection<ICairoCommandInfo> Commands => Array.Empty<ICairoCommandInfo>();
             public event EventHandler<CommandInvokedEventArgs> CommandInvoked { add { } remove { } }
             public void Start() { } public void Dispose() { }
-            public bool InvokeCommand(string identifier, params (string name, object value)[] args) { Calls++; Last = identifier; return identifier == "ToggleDesktopOverlay"; }
+            public bool InvokeCommand(string identifier, params (string name, object value)[] args) { Calls++; Last = identifier; return false; }
         }
         public class Catalog : DispatchProxy
         {
