@@ -131,7 +131,7 @@ namespace CairoDesktop.Common
 
         // This is a projection for conflict checks, never native registration.
         // Defaults remain owned by the existing services until L16 registration.
-        internal static IReadOnlySet<BindingChord> LegacyChords(Settings settings, bool shell, bool desktopAllowed = true)
+        internal static IReadOnlySet<BindingChord> LegacyChords(Settings settings, bool desktopAllowed = true)
         {
             var result = new HashSet<BindingChord>();
             void Add(string chord) { if (BindingChord.TryParse(chord, out var value)) result.Add(value); }
@@ -140,12 +140,6 @@ namespace CairoDesktop.Common
             if (settings.EnableDesktop && desktopAllowed && settings.EnableDesktopOverlayHotKey) Saved(settings.DesktopOverlayHotKey);
             if (settings.EnableMenuExtraClock) Add("Win+Alt+D");
             if (settings.EnableMenuExtraSearch) Add("Win+S");
-            if (shell)
-            {
-                foreach (var key in new[] { "R", "D", "OemComma", "E", "I", "Pause" }) Add("Win+" + key);
-                if (settings.EnableWinKey && settings.EnableProgramsMenu)
-                    foreach (var chord in new[] { "Win+LWin", "Win+RWin", "Ctrl+Escape" }) Add(chord);
-            }
             return result;
         }
     }

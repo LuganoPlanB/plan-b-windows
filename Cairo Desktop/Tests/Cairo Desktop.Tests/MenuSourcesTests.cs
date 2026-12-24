@@ -285,15 +285,15 @@ namespace CairoDesktop.Tests
                     Assert.Equal(xml, File.ReadAllText(path)); Assert.Equal(xml, File.ReadAllText(path + ".bak"));
                     Assert.Equal(2, Directory.GetFiles(directory).Length);
                     int attempts = 0, errors = 0;
-                    Assert.True(catalog.LaunchProgramWithOutcome(app, (_, _, _) => { attempts++; return true; }, _ => throw new Exception(), () => errors++, false));
+                    Assert.True(catalog.LaunchProgramWithOutcome(app, (_, _, _) => { attempts++; return true; }, _ => throw new Exception(), () => errors++));
                     Assert.Equal(1, attempts);
                     attempts = 0;
-                    Assert.False(catalog.LaunchProgramWithOutcome(app, (_, _, _) => { attempts++; return false; }, _ => throw new Exception(), () => errors++, false));
+                    Assert.False(catalog.LaunchProgramWithOutcome(app, (_, _, _) => { attempts++; return false; }, _ => throw new Exception(), () => errors++));
                     Assert.Equal(2, attempts); Assert.Equal(1, errors);
                     attempts = 0;
-                    Assert.True(catalog.LaunchProgramWithOutcome(app, (_, _, _) => ++attempts == 2, _ => throw new Exception(), () => errors++, false));
+                    Assert.True(catalog.LaunchProgramWithOutcome(app, (_, _, _) => ++attempts == 2, _ => throw new Exception(), () => errors++));
                     Assert.Equal(2, attempts); Assert.Equal(1, errors);
-                    Assert.False(catalog.LaunchProgramWithOutcome(null, (_, _, _) => throw new Exception(), _ => throw new Exception(), () => errors++, false));
+                    Assert.False(catalog.LaunchProgramWithOutcome(null, (_, _, _) => throw new Exception(), _ => throw new Exception(), () => errors++));
                 }
                 catch (Exception error) { failure = error; }
                 finally { Directory.Delete(directory, true); }

@@ -48,7 +48,7 @@ RequestExecutionLevel user
 
   !define MUI_ICON inst_icon.ico
   !define MUI_UNICON inst_icon.ico
-  ;!define MUI_COMPONENTSPAGE_SMALLDESC
+  !define MUI_COMPONENTSPAGE_SMALLDESC
   !define MUI_WELCOMEPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_RUN
@@ -85,7 +85,7 @@ Function .onInit
   Call CheckInteractiveOwner
   ; /D cannot redirect ownership or deletion to an arbitrary directory.
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${FORK_ID}"
-  
+  !insertmacro RequireCompanionLogin
   Call InitializeSectionDefaults
 FunctionEnd
 
@@ -100,6 +100,7 @@ Function un.onInit
   StrCmp $0 $INSTDIR +3
     SetErrorLevel 5
     Quit
+  !insertmacro RequireCompanionLogin
 FunctionEnd
 
 ;--------------------------------
@@ -110,6 +111,7 @@ Section "$(SECT_desktop)" desktop
   SectionIn RO
 
   Call AbortIfRunning
+  !insertmacro RequireCompanionLogin
   !insertmacro CheckPackageCollisions
   SetOutPath $INSTDIR
   
@@ -143,22 +145,7 @@ SectionEnd
 
 ; Run at startup
 Section /o "$(SECT_startupCU)" startupCU
-  ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "ShellOwned"
-  ReadRegStr $1 HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
-  ${If} $0 != ""
-    StrCmpS $0 $1 startup_already_shell
-  ${EndIf}
   !insertmacro AcquireValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
-  startup_already_shell:
-  
-SectionEnd
-
-; Replace Explorer
-Section /o "$(SECT_shellCU)" shellCU
-  
-  !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
-  !insertmacro AcquireValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
-  
 SectionEnd
 
   ;Language strings
@@ -170,10 +157,8 @@ SectionEnd
   LangString DLOG_RunningText2 ${LANG_ENGLISH} "${FORK_DISPLAY_NAME} is running. Choose Exit from its menu to continue."
   LangString SECT_desktop ${LANG_ENGLISH} "${FORK_DISPLAY_NAME} (required)"
   LangString SECT_startupCU ${LANG_ENGLISH} "Run at startup (current user)"
-  LangString SECT_shellCU ${LANG_ENGLISH} "Advanced: Disable Explorer (current user)"
   LangString DESC_desktop ${LANG_ENGLISH} "Installs ${FORK_DISPLAY_NAME} and its required components."
   LangString DESC_startupCU ${LANG_ENGLISH} "Start ${FORK_DISPLAY_NAME} when you sign in."
-  LangString DESC_shellCU ${LANG_ENGLISH} "Use ${FORK_DISPLAY_NAME} as your shell instead of Windows Explorer. Some Microsoft Store apps and Windows features may stop working."
 
   LangString PAGE_Welcome_Text ${LANG_FRENCH} "Cet installateur va vous guider au long de l'installation de ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nAvant d'installer, veuillez vous assurer que vous avez quitté toute instance de ${FORK_DISPLAY_NAME} encore en cours de fonctionnement.$\r$\n$\r$\nCliquez sur Suivant pour continuer."
   LangString PAGE_Finish_RunText ${LANG_FRENCH} "Démarrer l'environnement de bureau ${FORK_DISPLAY_NAME}"
@@ -182,10 +167,8 @@ SectionEnd
   LangString DLOG_RunningText2 ${LANG_FRENCH} "${FORK_DISPLAY_NAME} est en cours de fonctionnement. Veuillez quitter ${FORK_DISPLAY_NAME} depuis le menu ${FORK_DISPLAY_NAME}."
   LangString SECT_desktop ${LANG_FRENCH} "Bureau ${FORK_DISPLAY_NAME} (requis)"
   LangString SECT_startupCU ${LANG_FRENCH} "Lancer au démarrage (utilisateur actuel)"
-  LangString SECT_shellCU ${LANG_FRENCH} "Utilisateurs avancés uniquement : remplacer l'Explorateur Windows (utilisateur actuel)"
   LangString DESC_desktop ${LANG_FRENCH} "Installer ${FORK_DISPLAY_NAME} et ses composants requis."
   LangString DESC_startupCU ${LANG_FRENCH} "Démarrer ${FORK_DISPLAY_NAME} lorsque vous vous connectez."
-  LangString DESC_shellCU ${LANG_FRENCH} "Lancer ${FORK_DISPLAY_NAME} au lieu de l'Explorateur Windows. Notez que cela désactive également de nombreuses fonctionnalités nouvelles dans Windows."
   
   LangString PAGE_Welcome_Text ${LANG_SLOVENIAN} "Ta namestitveni program vas bo vodil skozi namestitev programa ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nPred namestitvijo se prepričajte, da je morebitna zagnana instanca programa ${FORK_DISPLAY_NAME} ustavljena.$\r$\n$\r$\nKliknite Naprej za nadaljevanje."
   LangString PAGE_Finish_RunText ${LANG_SLOVENIAN} "Zaženi ${FORK_DISPLAY_NAME} namizno okolje"
@@ -194,10 +177,8 @@ SectionEnd
   LangString DLOG_RunningText2 ${LANG_SLOVENIAN} "Program ${FORK_DISPLAY_NAME} je trenutno zagnan. Zaprite ga v meniju ${FORK_DISPLAY_NAME}."
   LangString SECT_desktop ${LANG_SLOVENIAN} "${FORK_DISPLAY_NAME} namizje (obvezno)"
   LangString SECT_startupCU ${LANG_SLOVENIAN} "Zaženi ob zagonu (trenutni uporabnik)"
-  LangString SECT_shellCU ${LANG_SLOVENIAN} "Napredno: Onemogoči Explorer (trenutni uporabnik)"
   LangString DESC_desktop ${LANG_SLOVENIAN} "Namesti ${FORK_DISPLAY_NAME} in potrebne komponente."
   LangString DESC_startupCU ${LANG_SLOVENIAN} "Nastavi, da se ${FORK_DISPLAY_NAME} samodejno zažene ob prijavi."
-  LangString DESC_shellCU ${LANG_SLOVENIAN} "Zažene ${FORK_DISPLAY_NAME} namesto Windows Explorerja. Opomba: to onemogoči aplikacije UWP/Windows Store in druge funkcije sistema Windows, ki uporabljajo to tehnologijo."
 
 
 LangString PAGE_Welcome_Text ${LANG_NORWEGIAN} "Denne installasjonsveiviseren hjelper deg med å installere ${FORK_DISPLAY_NAME}.$\r$\n$\r$\nFør installasjon, sørg for at alle kjørende ${FORK_DISPLAY_NAME}-prosesser er avsluttet.$\r$\n$\r$\nKlikk Neste for å fortsette."
@@ -207,16 +188,13 @@ LangString DLOG_RunningText ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} kjører for 
 LangString DLOG_RunningText2 ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} kjører for øyeblikket. Lukk ${FORK_DISPLAY_NAME} fra ${FORK_DISPLAY_NAME}-menyen."
 LangString SECT_desktop ${LANG_NORWEGIAN} "${FORK_DISPLAY_NAME} (påkrevd)"
 LangString SECT_startupCU ${LANG_NORWEGIAN} "Start ved oppstart (gjeldende bruker)"
-LangString SECT_shellCU ${LANG_NORWEGIAN} "Avansert: Deaktiver Explorer (gjeldende bruker)"
 LangString DESC_desktop ${LANG_NORWEGIAN} "Installerer ${FORK_DISPLAY_NAME} og nødvendige komponenter."
 LangString DESC_startupCU ${LANG_NORWEGIAN} "Starter ${FORK_DISPLAY_NAME} automatisk når du logger inn."
-LangString DESC_shellCU ${LANG_NORWEGIAN} "Kjører ${FORK_DISPLAY_NAME} i stedet for Windows Utforsker. Merk: dette deaktiverer også UWP/Windows Store-apper og andre funksjoner som bruker denne teknologien."
 
   ;Assign language strings to sections
   !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
     !insertmacro MUI_DESCRIPTION_TEXT ${desktop} $(DESC_desktop)
     !insertmacro MUI_DESCRIPTION_TEXT ${startupCU} $(DESC_startupCU)
-    !insertmacro MUI_DESCRIPTION_TEXT ${shellCU} $(DESC_shellCU)
   !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ;--------------------------------
@@ -235,14 +213,11 @@ Section "Uninstall"
   notRunning:
 
   ; Remove registry keys
+  !insertmacro RequireCompanionLogin
   !insertmacro CheckPackagePaths
-  !insertmacro RestoreValue "Shell" "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
   !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}" "Install_Dir"
-  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellOwned"
-  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellPrevious"
-  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShellType"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupOwned"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupPrevious"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupType"
@@ -269,25 +244,18 @@ Function LaunchDesktop
     Exec '"$WINDIR\explorer.exe" "$INSTDIR\CairoDesktop.exe"' ; use the shell to launch as current user (otherwise notification area breaks)
     goto end_launch
   std_exec:
-    Exec '$INSTDIR\CairoDesktop.exe /restart=true'
+    Exec '"$INSTDIR\CairoDesktop.exe"'
   end_launch:
 FunctionEnd
 
 Function InitializeSectionDefaults
-  ; Both optional registration changes require explicit opt-in, also silently.
+  ; Per-user startup requires explicit opt-in, also silently.
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/STARTUP" $1
   ${IfNot} ${Errors}
   ${AndIf} $1 == ""
     SectionSetFlags ${startupCU} 1
-  ${EndIf}
-  ClearErrors
-  ${GetOptions} $0 "/SHELL" $1
-  ${IfNot} ${Errors}
-  ${AndIf} $1 == ""
-    SectionSetFlags ${shellCU} 1
-    SectionSetFlags ${startupCU} 0
   ${EndIf}
 FunctionEnd
 

@@ -69,11 +69,11 @@ jobs:
     - name: Verify production matrix, analyzers and all tests
       shell: pwsh
       run: ./build.ps1 -Target Verify
-    - name: Build the Debug preview and exercise reload without starting the desktop
+    - name: Build the Debug companion without starting the desktop
       shell: pwsh
       run: |
-        ./scripts/Watch-Desktop.ps1 -BuildOnly
-        ./.github/scripts/Test-DesktopWatch.ps1
+        dotnet publish 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true -p:EnableWindowsTargeting=true --no-self-contained --artifacts-path artifacts/debug-companion/build -o artifacts/debug-companion/app --verbosity quiet
+        if ($LASTEXITCODE -ne 0) { throw 'Debug companion build failed.' }
     - name: Test build failure contracts
       shell: pwsh
       run: ./.github/scripts/Test-Build.ps1

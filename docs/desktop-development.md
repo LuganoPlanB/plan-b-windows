@@ -2,43 +2,24 @@
 
 ## Run from source on Windows 11
 
-Use x64 PowerShell 7 and the [pinned .NET 10 SDK](BUILDING.md). Close any
-other copy of Plan-B Windows. Keep Explorer running. From the repository root,
-run
+Use x64 PowerShell 7 and the [pinned .NET 10 SDK](BUILDING.md). Keep Explorer
+running. Close Plan-B Windows with **Exit Plan-B Windows** before rebuilding.
+From the repository root, publish a Debug build and start it explicitly:
 
 ```powershell
-./scripts/Watch-Desktop.ps1
+dotnet publish 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true --no-self-contained -o artifacts/companion-debug
+./artifacts/companion-debug/CairoDesktop.exe
 ```
 
-Edit a C# or XAML file and save it. For a first check, change the width of
-`MenuIcon` in `Cairo Desktop/CairoDesktop.MenuBar/MenuBar.xaml`. After the
-desktop restarts, look at the left end of the bar. Undo the edit and save again.
+After editing C# or XAML, exit, rebuild, and start again. A failed build leaves
+the app closed; check the compiler output before starting the next build. The
+app uses your regular `PlanB.Windows` profile. Back up [your profile](development-profile.md)
+before experimenting with storage changes. Keep startup registration off for
+temporary builds. Explorer owns the desktop throughout this loop.
 
-The watcher waits for a pause in editing, then builds a Debug copy in a new
-folder under `artifacts/watch/`. It reuses compiler output between saves.
-If the build fails, the current desktop stays open. Fix the error and save.
-After a successful build, the watcher asks the old process to exit and waits
-for it to finish before starting the new one. Edits made during a build still
-trigger another pass.
-
-**This restarts the app.** Open menus, hover state and unsaved dialogs close.
-The app uses your regular `PlanB.Windows` profile, so saved settings, Programs
-categories and stacks carry over. Back up [your profile](development-profile.md)
-before experimenting with storage changes. Keep startup and shell registration
-off for these temporary builds. The watcher passes `/noshell=true`. The app
-can still hide the Explorer taskbar while its own taskbar is enabled.
-
-- Use **Exit Plan-B Windows** or press Ctrl+C in the terminal to stop watching.
-  If the app won't exit within 15 seconds, the watcher stops without killing
-  it or launching a second copy. See [desktop recovery](RECOVERY.md).
-- A compile error leaves the previous app running. A startup error after a
-  successful compile can still leave you without the preview. Check the
-  terminal and profile logs before starting again.
-- The watcher checks filenames, sizes and modification times. It ignores
-  generated `bin` and `obj` trees, linked folders, tests and the archived
-  Explorer project. Restart the watcher after changing the watcher itself.
-- Run `./scripts/Watch-Desktop.ps1 -BuildOnly` to compile without launching.
-  After all previews have closed, old `artifacts/watch/` sessions can be removed.
+Startup waits up to five seconds for Explorer in the current session. If it is
+missing, the app exits with diagnostics; start `%WINDIR%\explorer.exe` from Task
+Manager before retrying. See [desktop recovery](RECOVERY.md).
 
 ## Where to make a change
 
@@ -46,8 +27,7 @@ For [data-only customization](customization.md), save files under
 `%APPDATA%\PlanB.Windows\config` and validate with `PlanB.Cli.exe`.
 The live coordinator keeps the process and unaffected controls; invalid saves
 keep the last good complete generation. Appearance changes swap validated
-resources, respecting high contrast. Neither path invokes this source watcher.
-`Watch-Desktop.ps1` restarts for C#/XAML changes; it is not config reload.
+resources, respecting high contrast. Source changes require the manual rebuild and restart described above.
 
 Paths below start in `Cairo Desktop/`.
 
@@ -86,11 +66,10 @@ hover behavior, test moving the pointer between the two bars and into a popup.
 
 `Tests/Cairo Desktop.Tests/BarBehaviorTests.cs` records the current menu order,
 display modes, button sizes and settings notifications. Run the focused tests
-and the watcher fixture from the repository root.
+from the repository root.
 
 ```powershell
 dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows --filter FullyQualifiedName~BarBehaviorTests
-./.github/scripts/Test-DesktopWatch.ps1
 ```
 
 The fixture uses a PowerShell child so it can exercise shutdown, failed edits

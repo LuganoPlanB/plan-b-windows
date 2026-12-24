@@ -107,7 +107,7 @@ namespace CairoDesktop.Tests
             var actions = new CatalogActions();
             Assert.NotNull(MenuConfigurationBinding.Bind(candidate.Menus, actions, new EmptyTargets(), new HashSet<string>(), new HashSet<string>(), out var error));
             Assert.Null(error);
-            Assert.Null(BindingActionValidation.Validate(candidate.Bindings, actions, new HashSet<BindingChord>(), false, true));
+            Assert.Null(BindingActionValidation.Validate(candidate.Bindings, actions, new HashSet<BindingChord>()));
             var binding = Assert.Single(candidate.Bindings.Entries);
             Assert.Equal("shell.about", binding.Action);
             Assert.True(BindingChord.TryParse("Ctrl+Alt+F10", out var chord)); Assert.Equal(chord, binding.Chord);

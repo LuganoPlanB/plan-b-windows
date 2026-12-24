@@ -25,7 +25,7 @@ namespace CairoDesktop.Infrastructure.Services
         private readonly BindingRegistrationOwner owner;
         private readonly IDisposable binding;
         private bool active, disposed;
-        private readonly Func<bool> shell, desktopAllowed;
+        private readonly Func<bool> desktopAllowed;
         private readonly Dictionary<BindingChord, string> unavailableLegacy = new();
         private readonly HashSet<(BindingChord Chord, string First, string Second)> inheritedLegacyCollisions = new();
         internal ConfigurationDiagnostic LastFailure { get; private set; }
@@ -33,12 +33,12 @@ namespace CairoDesktop.Infrastructure.Services
         internal int LastNativeAttemptId { get; private set; }
         internal HotKey NativeKey(BindingChord chord) => (owner.Find(chord) as NativeHandle)?.Key;
         public DesktopBindingService(Settings settings, ICommandService commands, IConfigurableActionService actions, IConfigurableActionTargets targets)
-            : this(settings, commands, actions, targets, null, () => EnvironmentHelper.IsAppRunningAsShell, () => !GroupPolicyHelper.NoDesktop) { }
+            : this(settings, commands, actions, targets, null, () => !GroupPolicyHelper.NoDesktop) { }
         internal DesktopBindingService(Settings settings, ICommandService commands, IConfigurableActionService actions, IConfigurableActionTargets targets,
-            Func<BindingChord, Action, IBindingHandle> acquire, Func<bool> shell, Func<bool> desktopAllowed)
+            Func<BindingChord, Action, IBindingHandle> acquire, Func<bool> desktopAllowed)
         {
             this.settings = settings; this.commands = commands; this.actions = actions; this.targets = targets;
-            this.shell = shell; this.desktopAllowed = desktopAllowed;
+            this.desktopAllowed = desktopAllowed;
             dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             owner = new(acquire ?? NativeAcquire);
             binding = BindingConfigurationState.BindProjected(Validate, () => Apply(), Invoke, () => LastFailure, ResetFailure);
@@ -49,14 +49,13 @@ namespace CairoDesktop.Infrastructure.Services
             var value = settings.CopyPreferences();
             if (proposed != null)
             {
-                value.EnableWinKey = proposed.Input.WinKey;
                 value.EnableCairoMenuHotKey = proposed.Input.MenuHotKeyEnabled;
                 value.CairoMenuHotKey = proposed.Input.MenuHotKey?.ToArray();
                 value.EnableDesktopOverlayHotKey = proposed.Input.OverlayHotKeyEnabled;
                 value.DesktopOverlayHotKey = proposed.Input.OverlayHotKey?.ToArray();
             }
             return BindingActionValidation.Validate(document, actions,
-                BindingConfigurationCompiler.LegacyChords(value, shell(), desktopAllowed()), shell(), value.EnableProgramsMenu && value.EnableWinKey);
+                BindingConfigurationCompiler.LegacyChords(value, desktopAllowed()));
         }
         internal void Activate()
         {
@@ -74,13 +73,13 @@ namespace CairoDesktop.Infrastructure.Services
         private void Changed(object sender, PropertyChangedEventArgs args)
         {
             if (args.PropertyName is nameof(Settings.CairoMenuHotKey) or nameof(Settings.EnableCairoMenuHotKey) or
-                nameof(Settings.EnableProgramsMenu) or nameof(Settings.EnableWinKey) or nameof(Settings.EnableMenuExtraClock) or
+                nameof(Settings.EnableProgramsMenu) or nameof(Settings.EnableMenuExtraClock) or
                 nameof(Settings.EnableMenuExtraSearch) or nameof(Settings.EnableDesktop) or nameof(Settings.EnableDesktopOverlayHotKey) or nameof(Settings.DesktopOverlayHotKey))
             {
                 var command = args.PropertyName switch
                 {
                     nameof(Settings.CairoMenuHotKey) or nameof(Settings.EnableCairoMenuHotKey) => "ToggleCairoMenu",
-                    nameof(Settings.EnableProgramsMenu) or nameof(Settings.EnableWinKey) => "ToggleProgramsMenu",
+                    nameof(Settings.EnableProgramsMenu) => "ToggleProgramsMenu",
                     nameof(Settings.EnableMenuExtraClock) => "ToggleCalendar",
                     nameof(Settings.EnableMenuExtraSearch) => "ToggleSearch",
                     _ => "ToggleDesktopOverlay"
@@ -93,7 +92,7 @@ namespace CairoDesktop.Infrastructure.Services
             "shell.toggle-calendar" => settings.EnableMenuExtraClock,
             "shell.toggle-search" => settings.EnableMenuExtraSearch,
             "shell.toggle-menu" => settings.EnableCairoMenuHotKey,
-            "shell.toggle-programs-menu" => settings.EnableProgramsMenu && settings.EnableWinKey && shell(),
+            "shell.toggle-programs-menu" => settings.EnableProgramsMenu,
             "shell.toggle-desktop-overlay" => settings.EnableDesktop && desktopAllowed() && settings.EnableDesktopOverlayHotKey,
             _ => true
         };
@@ -103,7 +102,7 @@ namespace CairoDesktop.Infrastructure.Services
             dispatcher.VerifyAccess();
             if (disposed || !active) return;
             var document = BindingConfigurationState.Current;
-            if (BindingActionValidation.Validate(document, actions, BindingConfigurationCompiler.LegacyChords(settings, shell(), desktopAllowed()), shell(), true) is { } error)
+            if (BindingActionValidation.Validate(document, actions, BindingConfigurationCompiler.LegacyChords(settings, desktopAllowed())) is { } error)
             { LastFailure = error; throw new InvalidOperationException(error.Code); }
             var desired = new Dictionary<BindingChord, Action>();
             var legacyCommands = new Dictionary<BindingChord, string>();
@@ -112,7 +111,7 @@ namespace CairoDesktop.Infrastructure.Services
                 if (!BindingChord.TryParse(chord, out var key)) return;
                 legacyCommands.TryAdd(key, command);
                 if (unavailableLegacy.TryGetValue(key, out var denied) && denied == command && (reconsider != command || BarConfigurationState.IsRestoring)) return;
-                Action callback = command == "$system-properties" ? () => ShellHelper.StartProcess("system.cpl") : () => commands.InvokeCommand(command, parameters);
+                Action callback = () => commands.InvokeCommand(command, parameters);
                 if (!desired.TryAdd(key, callback))
                 {
                     var collision = (key, legacyCommands[key], command);
@@ -126,20 +125,10 @@ namespace CairoDesktop.Infrastructure.Services
             if (settings.EnableDesktop && desktopAllowed() && settings.EnableDesktopOverlayHotKey) Saved(settings.DesktopOverlayHotKey, "ToggleDesktopOverlay");
             if (settings.EnableMenuExtraClock) Add("Win+Alt+D", "ToggleCalendar");
             if (settings.EnableMenuExtraSearch) Add("Win+S", "ToggleSearch");
-            if (shell())
-            {
-                Add("Win+R", "ShowRunDialog"); Add("Win+D", "ToggleDesktopOverlay"); Add("Win+OemComma", "ToggleDesktopOverlay");
-                Add("Win+E", "OpenLocation", ("Path", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"));
-                Add("Win+I", "OpenControlPanel");
-                Add("Win+Pause", "$system-properties");
-                if (settings.EnableProgramsMenu && settings.EnableWinKey)
-                    foreach (var chord in new[] { "Win+LWin", "Win+RWin", "Ctrl+Escape" }) Add(chord, "ToggleProgramsMenu");
-            }
             foreach (var entry in document.Entries.Where(entry => entry.Chord.HasValue))
             {
                 if (!Enabled(entry.Action)) continue;
                 var chord = entry.Chord.Value;
-                if ((chord.Key is Key.LWin or Key.RWin || chord == new BindingChord(Key.Escape, HotKeyModifier.Ctrl)) && (!settings.EnableProgramsMenu || !settings.EnableWinKey)) continue;
                 desired.Add(chord, () => Invoke(entry, null, () => !disposed && active));
             }
             try

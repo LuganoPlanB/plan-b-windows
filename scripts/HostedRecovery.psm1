@@ -68,7 +68,7 @@ function Invoke-HostedRecovery {
             $report.stage="$scenario-launch"
             $scenario | Set-Content (Join-Path $copy 'recovery-fixture-mode.txt')
             Remove-Item (Join-Path $copy 'fixture-starts.txt') -ErrorAction SilentlyContinue
-            $initial=Start-Process (Join-Path $copy 'CairoDesktop.exe') -ArgumentList @('/noshell=true') -PassThru
+            $initial=Start-Process (Join-Path $copy 'CairoDesktop.exe') -PassThru
             $report.stage="$scenario-wait-window"
             for ($attempt=0;$attempt -lt 100;$attempt++) {
                 try { $windows=@(Controls 'RecoveryWindow') }
@@ -84,7 +84,7 @@ function Invoke-HostedRecovery {
             if ($processes.Count -ne 1 -or $windows[0].Current.ProcessId -ne $processes[0].Id) { throw 'Duplicate or stale recovery process.' }
             $mode=[HostedDesktopNative]::Current()
             $report.stage="$scenario-controls"
-            foreach ($id in @('RecoveryDiagnostics','RecoveryExplorer')) {
+            foreach ($id in @('RecoveryDiagnostics','RecoveryExit')) {
                 $control=@(Controls $id)
                 if ($control.Count -ne 1 -or $control[0].Current.IsOffscreen -or -not $control[0].Current.IsEnabled) { throw "Recovery control unavailable: $id" }
                 $rect=$control[0].Current.BoundingRectangle
@@ -106,7 +106,7 @@ function Invoke-HostedRecovery {
             $capture=Capture $scenario
             Copy-Item (Join-Path $local 'lifecycle.jsonl') (Join-Path $OutputDirectory "lifecycle-$scenario.jsonl")
             $report.stage="$scenario-exit"
-            $button=@(Controls 'RecoveryExplorer')[0]
+            $button=@(Controls 'RecoveryExit')[0]
             ([Windows.Automation.InvokePattern]$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke()
             for ($i=0;$i -lt 30 -and @(Processes).Count;$i++) { Start-Sleep -Milliseconds 500 }
             if (@(Processes).Count) { throw 'Recovery exit failed.' }
@@ -122,7 +122,7 @@ function Invoke-HostedRecovery {
             $repaired.Theme='Default'
             $repaired | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $local 'settings.json')
             Remove-Item (Join-Path $local 'recovery-state.json')
-            $retry=Start-Process (Join-Path $copy 'CairoDesktop.exe') -ArgumentList @('/noshell=true') -PassThru
+            $retry=Start-Process (Join-Path $copy 'CairoDesktop.exe') -PassThru
             if (-not $retry.WaitForExit(20000) -or $retry.ExitCode -ne 0) { throw 'Repaired normal startup or clean exit failed.' }
             $repairJournal=@(Get-Content (Join-Path $local 'lifecycle.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object process -eq $retry.Id)
             if (@($repairJournal | Where-Object { $_.phase -eq 'startup' -and $_.detail -eq 'normal' }).Count -ne 1 -or

@@ -27,7 +27,7 @@ namespace CairoDesktop.Commands
 
         public string Label => DisplayString.sTaskbar_TaskView;
 
-        public bool IsAvailable => EnvironmentHelper.IsWindows10OrBetter && !EnvironmentHelper.IsAppRunningAsShell;
+        public bool IsAvailable => EnvironmentHelper.IsWindows10OrBetter;
 
         public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }

@@ -55,7 +55,7 @@ namespace CairoDesktop.Common
         bool Labels, bool Badges, int ButtonWidth, int ButtonHeight, IconSize IconSize,
         string DefaultCategory, SavedMode<ProgramsLayoutMode> ProgramsLayout);
 
-    public sealed record InputSettings(SavedMode<MiddleClickMode> MiddleClick, bool WinKey,
+    public sealed record InputSettings(SavedMode<MiddleClickMode> MiddleClick,
         bool OverlayHotKeyEnabled, IReadOnlyList<string> OverlayHotKey,
         bool MenuHotKeyEnabled, IReadOnlyList<string> MenuHotKey);
 
@@ -80,7 +80,7 @@ namespace CairoDesktop.Common
                     settings.ShowTaskbarLabels, settings.ShowTaskbarBadges, settings.TaskbarButtonWidth,
                     settings.TaskbarButtonHeight, settings.TaskbarIconSize, settings.DefaultProgramsCategory,
                     new(settings.ProgramsMenuLayout)),
-                new(new(settings.TaskbarMiddleClick), settings.EnableWinKey,
+                new(new(settings.TaskbarMiddleClick),
                     settings.EnableDesktopOverlayHotKey, Copy(settings.DesktopOverlayHotKey),
                     settings.EnableCairoMenuHotKey, Copy(settings.CairoMenuHotKey)),
                 new(settings.Theme, settings.Language, settings.DesktopIconSize,

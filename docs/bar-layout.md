@@ -83,7 +83,8 @@ size and monitor fields follow preference changes. Turning off replacement
 taskbar ownership restores Explorer. Explicit custom bars may still contain
 task widgets alongside Explorer while that preference is off. Explorer can
 provide primary task access only when it is available and the replacement
-taskbar is disabled; shell mode still requires configured task access.
+taskbar is disabled. Layout validation still requires an available task-access route.
+Recovery keeps the Windows taskbar available while bars refresh or taskbar preferences change.
 
 Bar order is original menu, custom bars in declaration order, original taskbar.
 Bars on the same edge stack inward in that order. Auto-hide requires exclusive

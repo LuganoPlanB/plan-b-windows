@@ -68,7 +68,7 @@ namespace CairoDesktop.Taskbar.Services
             if (EnableService)
             {
                 initTasks();
-                _shellManager.ExplorerHelper.HideExplorerTaskbar = true;
+                _shellManager.ExplorerHelper.HideExplorerTaskbar = BarPlacement.ShouldHideExplorerTaskbar(true, LifecycleRecovery.Current?.IsRecovery == true);
             }
         }
 
@@ -86,7 +86,7 @@ namespace CairoDesktop.Taskbar.Services
                         nameLifetime.Trim();
                     }
                     if (!BarConfigurationState.IsExplicit && !BarConfigurationState.IsTransitioning)
-                        _shellManager.ExplorerHelper.HideExplorerTaskbar = _settings.EnableTaskbar;
+                        _shellManager.ExplorerHelper.HideExplorerTaskbar = BarPlacement.ShouldHideExplorerTaskbar(_settings.EnableTaskbar, LifecycleRecovery.Current?.IsRecovery == true);
 
                     HandleEnableServiceChanged(_settings.EnableTaskbar);
                     break;

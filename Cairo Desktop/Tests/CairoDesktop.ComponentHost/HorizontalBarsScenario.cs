@@ -541,6 +541,25 @@ namespace CairoDesktop.Testing
                         Require(uia.Any(row => row.Name.Contains("Code") && !row.Offscreen), "safe-synthetic-code-rows-visible-in-uia");
                         File.WriteAllText(Path.Combine(output, "horizontal-bars-" + scale + ".uia.json"), JsonSerializer.Serialize(uia));
                         report["capture"] = await TaskSurfaceCapture.Capture(bar, bar.Surface, false, output, "horizontal-bars-" + scale + ".png", options);
+                        stage = "recovery-task-access";
+                        var previousRecovery = LifecycleRecovery.Current;
+                        LifecycleRecovery.Current = new(profile.LocalDirectory, () => DateTime.UtcNow, requested: true);
+                        try
+                        {
+                            settings.EnableTaskbar = true;
+                            await Until(() => !shell.ShellManager.ExplorerHelper.HideExplorerTaskbar && HostedDesktopNative.IsWindowVisible(HostedDesktopNative.ExplorerTaskbar()), "recovery-horizontal-update-retains-native-task-access");
+                            Observe("recovery-horizontal");
+                            requestedLayout = null; File.Delete(desktop); await coordinator.ReloadAsync();
+                            await Until(() => !BarConfigurationState.IsExplicit && layout.Windows.Count == 0 && taskService.Windows.Any(w => w.IsVisible), "recovery-restores-classic-presentation");
+                            settings.EnableTaskbar = false; settings.EnableTaskbar = true;
+                            await Until(() => !shell.ShellManager.ExplorerHelper.HideExplorerTaskbar && HostedDesktopNative.IsWindowVisible(HostedDesktopNative.ExplorerTaskbar()), "recovery-classic-update-retains-native-task-access");
+                            Observe("recovery-classic");
+                        }
+                        finally
+                        {
+                            try { settings.EnableTaskbar = false; }
+                            finally { LifecycleRecovery.Current = previousRecovery; }
+                        }
                         Require(File.ReadAllText(profile.AppGrabberFile) == catalogXml && File.ReadAllText(profile.AppGrabberFile + ".bak") == catalogXml, "synthetic-catalog-and-backup-unchanged");
                         report["status"] = "passed";
                     }

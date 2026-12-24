@@ -37,7 +37,6 @@ namespace CairoDesktop.Tests
             Assert.Equal("All", snapshot.Tasks.DefaultCategory);
             Assert.Equal(ProgramsLayoutMode.Right, snapshot.Tasks.ProgramsLayout.Known);
             Assert.Equal(MiddleClickMode.Launch, snapshot.Input.MiddleClick.Known);
-            Assert.True(snapshot.Input.WinKey);
             Assert.True(snapshot.Input.OverlayHotKeyEnabled);
             Assert.True(snapshot.Input.MenuHotKeyEnabled);
             Assert.Equal(new[] { "Win", "Shift", "D" }, snapshot.Input.OverlayHotKey);

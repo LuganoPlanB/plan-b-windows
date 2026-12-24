@@ -29,8 +29,6 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         public DesktopNavigationToolbar DesktopToolbar { get; private set; }
 
-        public ShellWindow ShellWindow { get; private set; }
-
         private bool _isOverlayOpen;
         private bool _isOverlayClosing;
         private int _renderOverlayFrames;
@@ -70,7 +68,7 @@ namespace CairoDesktop.DynamicDesktop.Services
             }
         }
 
-        public bool AllowProgmanChild => ShellWindow == null && EnvironmentHelper.IsWindows8OrBetter; // doesn't work in win7 due to layered child window restrictions
+        public bool AllowProgmanChild => EnvironmentHelper.IsWindows8OrBetter; // doesn't work in win7 due to layered child window restrictions
 
         public ShellFolder DesktopLocation => DesktopIconsControl?.Location;
 
@@ -94,11 +92,10 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         public void Initialize()
         {
-            if (!IsEnabled && !EnvironmentHelper.IsAppRunningAsShell)
+            if (!IsEnabled)
                 return;
 
             ToggleDesktopIcons(false);
-            CreateShellWindow();
             CreateDesktopBrowser();
             CreateDesktopWindow();
         }
@@ -206,7 +203,6 @@ namespace CairoDesktop.DynamicDesktop.Services
         {
             DestroyDesktopBrowser();
             DestroyDesktopWindow();
-            DestroyShellWindow();
             ToggleDesktopIcons(true);
         }
 
@@ -236,11 +232,11 @@ namespace CairoDesktop.DynamicDesktop.Services
         {
             if (DesktopWindow != null)
             {
-                if (ShellWindow != null || AllowProgmanChild)
+                if (AllowProgmanChild)
                 {
                     // set the desktop window as a child of the shell window
                     NativeMethods.SetWindowLong(DesktopWindow.Handle, NativeMethods.WindowLongFlags.GWL_STYLE, (NativeMethods.GetWindowLong(DesktopWindow.Handle, NativeMethods.WindowLongFlags.GWL_STYLE) | (int)NativeMethods.WindowStyles.WS_CHILD) & ~unchecked((int)NativeMethods.WindowStyles.WS_OVERLAPPED));
-                    NativeMethods.SetParent(DesktopWindow.Handle, ShellWindow?.Handle ?? WindowHelper.GetLowestDesktopChildHwnd());
+                    NativeMethods.SetParent(DesktopWindow.Handle, WindowHelper.GetLowestDesktopChildHwnd());
                 }
 
                 ConfigureDesktopBrowser();
@@ -278,8 +274,6 @@ namespace CairoDesktop.DynamicDesktop.Services
 
         public void ResetPosition(bool displayChanged)
         {
-            ShellWindow?.SetSize();
-
             DesktopOverlayWindow?.ResetPosition();
 
             if (displayChanged && DesktopWindow != null)
@@ -324,36 +318,6 @@ namespace CairoDesktop.DynamicDesktop.Services
 
             return rect;
         }
-
-        #region Shell window
-        private void CreateShellWindow()
-        {
-            if (!EnvironmentHelper.IsAppRunningAsShell || ShellWindow != null)
-                return;
-
-            // create native shell window; we must pass a native window's handle to SetShellWindow
-            ShellWindow = new ShellWindow();
-            ShellWindow.WallpaperChanged += WallpaperChanged;
-            ShellWindow.WorkAreaChanged += WorkAreaChanged;
-
-            if (ShellWindow.IsShellWindow)
-            {
-                // we did it
-                _logger.LogDebug("Successfully set as shell window");
-            }
-        }
-
-        private void DestroyShellWindow()
-        {
-            if (ShellWindow == null)
-                return;
-
-            ShellWindow.WallpaperChanged -= WallpaperChanged;
-            ShellWindow.WorkAreaChanged -= WorkAreaChanged;
-            ShellWindow?.Dispose();
-            ShellWindow = null;
-        }
-        #endregion
 
         #region Overlay
         private void OpenOverlay()
@@ -512,28 +476,8 @@ namespace CairoDesktop.DynamicDesktop.Services
             switch (e.PropertyName)
             {
                 case "EnableDesktop":
-                    if (EnvironmentHelper.IsAppRunningAsShell)
-                    {
-                        if (_settings.EnableDesktop)
-                        {
-                            CreateDesktopBrowser();
-                        }
-                        else
-                        {
-                            DestroyDesktopBrowser();
-                        }
-                    }
-                    else
-                    {
-                        if (_settings.EnableDesktop)
-                        {
-                            Initialize();
-                        }
-                        else
-                        {
-                            TeardownDesktop();
-                        }
-                    }
+                    if (_settings.EnableDesktop) Initialize();
+                    else TeardownDesktop();
 
                     break;
                 case "EnableDynamicDesktop" when IsEnabled:

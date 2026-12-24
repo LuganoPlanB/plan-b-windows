@@ -1,4 +1,112 @@
-; Per-user registry ownership. Never reacquire a value changed after installation.
+; This installer never changes Winlogon Shell. Keep the existing preview
+; uninstaller and binary intact until its ownership recovery has completed.
+!macro RequireCompanionLogin
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "ShellOwned", i 0x1000ffff, p 0, p 0, p 0)i.r0'
+  ${If} $0 != 2
+  ${AndIf} $0 != 3
+    Goto legacy_shell_blocked
+  ${EndIf}
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "ShellType", i 0x1000ffff, p 0, p 0, p 0)i.r0'
+  ${If} $0 != 2
+  ${AndIf} $0 != 3
+    Goto legacy_shell_blocked
+  ${EndIf}
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "ShellPrevious", i 0x1000ffff, p 0, p 0, p 0)i.r0'
+  ${If} $0 != 2
+  ${AndIf} $0 != 3
+    Goto legacy_shell_blocked
+  ${EndIf}
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\Microsoft\Windows NT\CurrentVersion\Winlogon", w "Shell", i 0x10000006, *i.r4, p 0, *i.r6)i.r5'
+  ${If} $5 == 2
+  ${OrIf} $5 == 3
+    Goto legacy_shell_safe
+  ${EndIf}
+  ${If} $5 != 0
+  ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+    Goto legacy_shell_blocked
+  ${EndIf}
+  ClearErrors
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows NT\CurrentVersion\Winlogon" "Shell"
+  IfErrors legacy_shell_blocked
+  ClearErrors
+  ExpandEnvStrings $0 $0
+  IfErrors legacy_shell_blocked
+  ; Search the whole command/list, including quoted paths, arguments and stale
+  ; targets. Normalize slash spelling and compare without regard to case.
+  StrCpy $1 ""
+  StrCpy $2 0
+  legacy_shell_slash:
+    StrCpy $3 $0 1 $2
+    StrCmp $3 "" legacy_shell_scan
+    StrCmp $3 "/" 0 +2
+      StrCpy $3 "\"
+    StrCpy $1 "$1$3"
+    IntOp $2 $2 + 1
+    Goto legacy_shell_slash
+  legacy_shell_scan:
+  StrCpy $2 "$INSTDIR\"
+  System::Call 'shlwapi::StrStrIW(w r1, w r2)p.r3'
+  StrCmp $3 0 0 legacy_shell_blocked
+  GetFullPathName /SHORT $9 "$INSTDIR"
+  StrCmp $9 "" +4
+    StrCpy $9 "$9\"
+    System::Call 'shlwapi::StrStrIW(w r1, w r9)p.r3'
+    StrCmp $3 0 0 legacy_shell_blocked
+  ; Canonicalize absolute directory prefixes, rather than a whole command.
+  ; This resolves dot/parent segments and repeated separators while retaining
+  ; quoted paths, spaces and compound commands. Arguments cannot hide an
+  ; earlier target prefix by introducing later parent segments.
+  StrCpy $7 0
+  StrCpy $R3 0
+  legacy_shell_path_start:
+    StrCpy $R0 $1 1 $7
+    StrCmp $R0 "" legacy_shell_safe
+    ${If} $R0 == '$\"'
+      IntOp $R3 $R3 ^ 1
+      Goto legacy_shell_path_next
+    ${EndIf}
+    IntOp $8 $7 + 1
+    StrCpy $R0 $1 2 $8
+    StrCmp $R0 ":\" 0 legacy_shell_path_next
+    StrCpy $8 $7
+  legacy_shell_path_part:
+    StrCpy $R0 $1 1 $8
+    StrCmp $R0 "" legacy_shell_path_next
+    StrCmp $R0 '$\"' legacy_shell_path_next
+    ; A comma separates commands only outside a quoted path.
+    ${If} $R3 == 0
+      StrCmp $R0 "," legacy_shell_path_next
+    ${EndIf}
+    StrCmp $R0 "\" 0 legacy_shell_part_next
+    IntOp $R2 $8 - $7
+    IntOp $R2 $R2 + 1
+    StrCpy $5 $1 $R2 $7
+    System::Call 'kernel32::GetFullPathNameW(w r5, i ${NSIS_MAX_STRLEN}, w .r4, p 0)i.r6'
+    ${If} $6 == 0
+    ${OrIf} $6 >= ${NSIS_MAX_STRLEN}
+      Goto legacy_shell_blocked
+    ${EndIf}
+    StrCpy $4 "$4\"
+    System::Call 'shlwapi::StrStrIW(w r4, w r2)p.r3'
+    StrCmp $3 0 0 legacy_shell_blocked
+    StrCmp $9 "" legacy_shell_part_next
+    System::Call 'shlwapi::StrStrIW(w r4, w r9)p.r3'
+    StrCmp $3 0 0 legacy_shell_blocked
+  legacy_shell_part_next:
+    IntOp $8 $8 + 1
+    Goto legacy_shell_path_part
+  legacy_shell_path_next:
+    IntOp $7 $7 + 1
+    Goto legacy_shell_path_start
+  legacy_shell_blocked:
+  SetErrorLevel 5
+  IfSilent +2
+    MessageBox MB_OK|MB_ICONSTOP "An earlier Plan-B login registration needs recovery. Start %WINDIR%\explorer.exe from Task Manager and close Plan-B. Follow the preview recovery instructions before using the existing uninstaller (RemovePlanBWindows.exe): a changed Shell value may need repair first. Do not delete its installation folder. No login settings or files were changed."
+  Quit
+  legacy_shell_safe:
+!macroend
+
+; Per-user Run ownership. Never reacquire a value changed after installation.
 !macro AcquireValue LABEL KEY VALUE
   ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned"
   ${If} $0 == ""

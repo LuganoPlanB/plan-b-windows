@@ -6,6 +6,6 @@ $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
 if ($event.pull_request.number -ne 1 -or !$event.pull_request.draft -or $event.pull_request.head.repo.full_name -ne 'jaromil/cairoshell') { throw 'Approved draft PR required.' }
 $different = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $OriginalSid
 if (!$different) { throw 'Alternate token did not differ.' }
-$process = Start-Process -FilePath $Installer -ArgumentList '/S /SHELL /STARTUP' -PassThru
+$process = Start-Process -FilePath $Installer -ArgumentList '/S /STARTUP' -PassThru
 if (!$process.WaitForExit(30000)) { $process.Kill(); throw 'Alternate installer timed out.' }
 @{differentToken=$different;exit=$process.ExitCode;ownedDirectoryCreated=(Test-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/PlanB.Windows'));observedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath $Receipt

@@ -19,6 +19,19 @@ namespace CairoDesktop.Tests
             value.DesktopOverlayHotKey, value.CairoMenuHotKey);
 
         [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RetiredWinKeyPreferenceIsIgnoredWithoutChangingOtherPreferences(bool value)
+        {
+            File.WriteAllText(Profile, $"{{\"EnableWinKey\":{value.ToString().ToLowerInvariant()},\"TaskbarButtonWidth\":173}}");
+            byte[] original = File.ReadAllBytes(Profile);
+            var file = new SettingsFile<Settings>(Profile, new Settings(), Valid);
+            Assert.Equal(173, file.Settings.TaskbarButtonWidth);
+            Assert.DoesNotContain("EnableWinKey", JsonSerializer.Serialize(file.Settings));
+            Assert.Equal(original, File.ReadAllBytes(Profile));
+        }
+
+        [Theory]
         [InlineData("{}")]
         [InlineData("{\"$version\":0,\"Theme\":\"SyntheticTheme\",\"TaskbarMode\":1}")]
         [InlineData("{\"$version\":1,\"TaskbarMode\":2,\"TaskbarGroupingStyle\":2,\"TaskbarMiddleClick\":1}")]
@@ -37,7 +50,6 @@ namespace CairoDesktop.Tests
             Assert.Equal(file.Settings.DefaultProgramsCategory, snapshot.Tasks.DefaultCategory);
             Assert.Equal(file.Settings.EnableTaskbarThumbnails, snapshot.Privacy.TaskPreviews);
             Assert.Equal(file.Settings.TaskbarMiddleClick, snapshot.Input.MiddleClick.Raw);
-            Assert.Equal(file.Settings.EnableWinKey, snapshot.Input.WinKey);
             Assert.Equal(file.Settings.EnableDesktopOverlayHotKey, snapshot.Input.OverlayHotKeyEnabled);
             Assert.Equal<string>(file.Settings.DesktopOverlayHotKey, snapshot.Input.OverlayHotKey);
             Assert.Equal(file.Settings.EnableCairoMenuHotKey, snapshot.Input.MenuHotKeyEnabled);
@@ -56,7 +68,6 @@ namespace CairoDesktop.Tests
             Assert.Equal(snapshot.Appearance, reloaded.Appearance);
             Assert.Equal(snapshot.Privacy, reloaded.Privacy);
             Assert.Equal(snapshot.Input.MiddleClick, reloaded.Input.MiddleClick);
-            Assert.Equal(snapshot.Input.WinKey, reloaded.Input.WinKey);
             Assert.Equal(snapshot.Input.OverlayHotKeyEnabled, reloaded.Input.OverlayHotKeyEnabled);
             Assert.Equal<string>(snapshot.Input.OverlayHotKey, reloaded.Input.OverlayHotKey);
             Assert.Equal(snapshot.Input.MenuHotKeyEnabled, reloaded.Input.MenuHotKeyEnabled);

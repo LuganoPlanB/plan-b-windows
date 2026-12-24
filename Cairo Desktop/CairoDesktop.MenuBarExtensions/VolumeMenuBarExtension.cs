@@ -10,7 +10,7 @@ namespace CairoDesktop.MenuBarExtensions
     {
         private readonly Settings _settings;
         public override CairoDesktop.Application.Structs.WidgetDescriptor WidgetDescriptor => Describe("volume");
-        public override bool IsEnabled(IMenuBar host) => _settings.EnableMenuExtraVolume && EnvironmentHelper.IsWindows10OrBetter && EnvironmentHelper.IsAppRunningAsShell;
+        public override bool IsEnabled(IMenuBar host) => _settings.EnableMenuExtraVolume && EnvironmentHelper.IsWindows10OrBetter;
 
         internal VolumeMenuBarExtension(Settings settings)
         {
@@ -19,7 +19,7 @@ namespace CairoDesktop.MenuBarExtensions
 
         public override UserControl StartControl(IMenuBar host)
         {
-            if (!_settings.EnableMenuExtraVolume || !EnvironmentHelper.IsWindows10OrBetter || !EnvironmentHelper.IsAppRunningAsShell)
+            if (!_settings.EnableMenuExtraVolume || !EnvironmentHelper.IsWindows10OrBetter)
                 return null;
 
             return new Volume();

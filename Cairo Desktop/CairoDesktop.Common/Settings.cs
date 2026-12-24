@@ -576,15 +576,7 @@ namespace CairoDesktop.Common
             set => Set(ref _showStacksRemovableDrives, value);
         }
 
-        private bool _enableWinKey = true;
-        public bool EnableWinKey
-        {
-            get => _enableWinKey;
-            set => Set(ref _enableWinKey, value);
-        }
-        #endregion
 
-        #region Advanced
         private string _timeFormat;
         public string TimeFormat
         {

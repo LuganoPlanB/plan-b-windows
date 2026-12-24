@@ -718,7 +718,7 @@ second job did not reuse the first machine. The opt-in is rejected before native
 actions on operator desktops and non-hosted jobs. No shell registration, updater,
 installation, production profile or RDP test is performed.
 
-Each job starts the actual `CairoDesktop.exe --NoShell true` with a fresh disposable
+Each job starts the actual `CairoDesktop.exe` with a fresh disposable
 development profile: first-run tour, desktop, notification tray and menu shadow
 off; normal primary MenuBar and Taskbar enabled. A single process remains alive
 through 1366x768 at 96 DPI / 100% text and 1920x1080 at 144 DPI / 125% text, then
@@ -882,14 +882,13 @@ between the row selection and proposed-name editor.
 Rerun `-AliasRefresh` on the same candidate to verify existing Settings surfaces.
 The full `./build.ps1 -Target Verify` remains required after all alias checkpoints.
 
-## Real transitions and the source watch loop
+## Real desktop transitions
 
-Run `DesktopTransitions` and `DesktopWatch` through the independently reviewed
+Run `DesktopTransitions` through the independently reviewed
 physical runner at both Low and High, with fresh review IDs and a timeout of at
 most 1200 seconds per run. These exercise the approved console, not a fresh guest.
 Each review pins `syntheticProfileManifest` in `files`; use the corresponding
-`Cairo Desktop/Tests/PhysicalFixtures/{Scenario}.Profile.json`. Watch also pins
-`pwshPath` and `pwshSha256` to the exact PowerShell 7 x64 executable.
+`Cairo Desktop/Tests/PhysicalFixtures/DesktopTransitions.Profile.json`.
 
 `DesktopTransitions` reuses the integrated production service graph in
 ComponentHost. Default, combined, and recovered default layouts each undergo a
@@ -908,26 +907,11 @@ The original desktop-clear observation remains recorded. Ongoing live admission
 may separately account for only an exact child's narrow full-width WPF edge bar
 covering a desktop probe after DPI growth; fresh admission is unchanged.
 
-`DesktopWatch` runs the unmodified `scripts/Watch-Desktop.ps1` in a fresh source
-clone under the reviewed workspace's ignored artifacts directory. Only that
-clone receives a Debug-only startup probe; shipping sources and projects have no
-probe hook. The actual `CairoDesktop.exe` process reports its PID/start time,
-binary digest, native bars, UIA and narrow captures. Visible XAML and C# menu margin edits (12 and 24 DIPs) are verified through
-actual icon and Programs displacement in physical pixels. A failed compiler
-build, repair and automatic config-only
-reload are observed. The failed build retains the last working process and its
-actual rendered evidence. Config-only save must apply without restarting it.
-The probe awaits a real startup coordinator completion before restoring Explorer
-for evidence; config-only saves still wait for automatic publication.
-The scenario uses a new private console, proves its exact watcher/app membership,
-and sends a real scoped Ctrl+C while ignoring only the attached controller.
-
-Both scenarios reject preexisting canonical profile state, use only pinned
-synthetic content, verify ownership and known files/directories before removal,
-and retain mismatched state with a failure receipt. Watch refuses existing
-automatic import sources, stops its owned writers before cleanup and restores
-its temporary source edits. An unrecognized file, even an empty directory or a
-link, prevents profile removal. Physical output contains JSON and PNG only.
+The scenario rejects preexisting canonical profile state, uses only pinned
+synthetic content, and verifies ownership and known files/directories before
+removal. Mismatched state is retained with a failure receipt. An unrecognized
+file, even an empty directory or a link, prevents profile removal. Physical
+output contains JSON and PNG only.
 Docking, mixed-DPI monitor changes, RDP, sign-in and installed recovery remain
 separate evidence requirements. Deterministic monitor-removal policy fixtures
 do not replace physical monitor coverage.

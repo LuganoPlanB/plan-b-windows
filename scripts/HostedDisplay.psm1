@@ -85,7 +85,7 @@ function Invoke-HostedDisplayTransitions {
         $report.reconnect = @{status='unavailable'; reason='No controllable physical connector on hosted runner'; activePaths=$capacity[0]; allPathBufferCapacity=$capacity[1]}
         if ($capacity[0] -ne 1) { throw 'Automatic single-screen procedure cannot claim multi-monitor results.' }
         $report.stage = 'launch'
-        $app = Start-Process -FilePath (Join-Path $AfterBin 'CairoDesktop.exe') -ArgumentList @('--NoShell','true') -PassThru
+        $app = Start-Process -FilePath (Join-Path $AfterBin 'CairoDesktop.exe') -PassThru
         $script:displayExpectedDpi = $dpi
         Capture-Bars 'dpi-before'
         $report.stage = 'live-dpi'

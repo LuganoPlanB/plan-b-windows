@@ -5,7 +5,7 @@
     {
       "area": "local",
       "path": "settings.json",
-      "content": "{\"IsFirstRun\":false,\"Language\":\"en_US\",\"Theme\":\"Default\",\"EnableMenuBar\":true,\"EnableTaskbar\":false,\"EnableDesktop\":false,\"EnableDynamicDesktop\":false,\"EnableSysTray\":false,\"EnableTaskbarThumbnails\":false,\"EnableMenuExtraClock\":true,\"EnableMenuExtraVolume\":false,\"EnableMenuExtraSearch\":false,\"EnableMenuExtraActionCenter\":false,\"EnablePlacesMenu\":false,\"EnableWinKey\":false,\"EnableCairoMenuHotKey\":false,\"EnableDesktopOverlayHotKey\":false,\"ShowStacksRemovableDrives\":false,\"EnableMenuBarBlur\":false,\"EnableMenuBarShadow\":false,\"EnableMenuBarMultiMon\":false,\"EnableTaskbarMultiMon\":false,\"ShowTaskbarLabels\":true,\"FullWidthTaskBar\":true,\"TaskbarGroupingStyle\":1,\"DesktopDirectory\":\"C:\\\\PlanB.Synthetic.Unused\"}"
+      "content": "{\"IsFirstRun\":false,\"Language\":\"en_US\",\"Theme\":\"Default\",\"EnableMenuBar\":true,\"EnableTaskbar\":false,\"EnableDesktop\":false,\"EnableDynamicDesktop\":false,\"EnableSysTray\":false,\"EnableTaskbarThumbnails\":false,\"EnableMenuExtraClock\":true,\"EnableMenuExtraVolume\":false,\"EnableMenuExtraSearch\":false,\"EnableMenuExtraActionCenter\":false,\"EnablePlacesMenu\":false,\"EnableCairoMenuHotKey\":false,\"EnableDesktopOverlayHotKey\":false,\"ShowStacksRemovableDrives\":false,\"EnableMenuBarBlur\":false,\"EnableMenuBarShadow\":false,\"EnableMenuBarMultiMon\":false,\"EnableTaskbarMultiMon\":false,\"ShowTaskbarLabels\":true,\"FullWidthTaskBar\":true,\"TaskbarGroupingStyle\":1,\"DesktopDirectory\":\"C:\\\\PlanB.Synthetic.Unused\"}"
     },
     {
       "area": "local",

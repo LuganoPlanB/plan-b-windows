@@ -484,16 +484,6 @@ namespace CairoDesktop.Tests
             Assert.Throws<PhysicalGuardException>(() => PhysicalDesktopPolicy.ValidateReview(review, DateTimeOffset.UtcNow));
         }
         [Fact]
-        public void OwnedWatchConsoleRejectsEveryForeignOrAmbiguousMember()
-        {
-            Assert.True(PhysicalDesktopPolicy.WatchConsoleMembers(10,20,30,new[]{10}));
-            Assert.True(PhysicalDesktopPolicy.WatchConsoleMembers(10,20,30,new[]{10,20}));
-            foreach(var members in new[]{new[]{20},new[]{10,30},new[]{10,40},new[]{10,10},new[]{10,20,40},Array.Empty<int>()})
-                Assert.False(PhysicalDesktopPolicy.WatchConsoleMembers(10,20,30,members));
-            Assert.False(PhysicalDesktopPolicy.WatchConsoleMembers(10,10,30,new[]{10}));
-            Assert.False(PhysicalDesktopPolicy.WatchConsoleMembers(0,20,30,new[]{0}));
-        }
-        [Fact]
         public void TransitionLiveAdmissionRequiresOwnedProfileAndRetainsFreshGates()
         {
             var review=Review();review.Scenario="DesktopTransitions";var state=Context(review);
@@ -521,15 +511,13 @@ namespace CairoDesktop.Tests
             var (review,state,proof)=SearchRecovery();
             Assert.True(PhysicalDesktopPolicy.CanRecoverSearchHost(review,state,proof));
             review.AllowSearchHostRecovery=false;Assert.False(PhysicalDesktopPolicy.CanRecoverSearchHost(review,state,proof));review.AllowSearchHostRecovery=true;
-            foreach(string scenario in new[]{"DesktopIntegrated","DesktopWatch","LiveTheme","HorizontalBars"})
+            foreach(string scenario in new[]{"DesktopIntegrated","LiveTheme","HorizontalBars"})
             {
-                review.Scenario=scenario;review.SyntheticProfileManifest=scenario=="DesktopWatch"?"seed.json":null;
-                review.PwshPath=scenario=="DesktopWatch"?Path.Combine(review.Workspace,"pwsh.exe"):null;
-                review.PwshSha256=scenario=="DesktopWatch"?new string('f',64):null;
+                review.Scenario=scenario;review.SyntheticProfileManifest=null;
                 Assert.False(PhysicalDesktopPolicy.CanRecoverSearchHost(review,state,proof));
                 Assert.Equal("physical-search-recovery-scenario",Assert.Throws<PhysicalGuardException>(()=>PhysicalDesktopPolicy.ValidateReview(review,DateTimeOffset.UtcNow)).Message);
             }
-            review.Scenario="DesktopTransitions";review.SyntheticProfileManifest="seed.json";review.PwshPath=null;review.PwshSha256=null;
+            review.Scenario="DesktopTransitions";review.SyntheticProfileManifest="seed.json";
             proof.AfterExplorerRestart=false;Assert.False(PhysicalDesktopPolicy.CanRecoverSearchHost(review,state,proof));proof.AfterExplorerRestart=true;
             proof.OutsideCaptureAndInput=false;Assert.False(PhysicalDesktopPolicy.CanRecoverSearchHost(review,state,proof));
         }
@@ -593,9 +581,17 @@ namespace CairoDesktop.Tests
             state.OwnedSyntheticProfile=false;Assert.False(PhysicalDesktopPolicy.CanCloseRecoveredSearchHost(review,state,proof));
         }
 
+        [Fact]
+        public void RetiredSourceWatcherCannotBeAdmittedAsAPhysicalScenario()
+        {
+            var review = Review(); review.Scenario = "DesktopWatch";
+            Assert.Equal("physical-scenario", Assert.Throws<PhysicalGuardException>(() =>
+                PhysicalDesktopPolicy.ValidateReview(review, DateTimeOffset.UtcNow)).Message);
+        }
+
         private static PhysicalReview OwnedProfileReview()
         {
-            var review=Review();review.Scenario="DesktopWatch";review.Digest=new string('f',64);review.SyntheticProfileManifest="seed.json";
+            var review=Review();review.Scenario="DesktopTransitions";review.Digest=new string('f',64);review.SyntheticProfileManifest="seed.json";
             Directory.CreateDirectory(review.Workspace);
             var seed=new ProfileSeed{Schema=1,Scenario=review.Scenario,Files=new[]{new ProfileSeedFile{Area="local",Path="settings.json",Content="{}"},new ProfileSeedFile{Area="roaming",Path="stacks.xml",Content="<ArrayOfString/>"},new ProfileSeedFile{Area="roaming",Path="config/desktop.toml",Content="schema=1\n"}}};
             string path=Path.Combine(review.Workspace,review.SyntheticProfileManifest);File.WriteAllText(path,JsonSerializer.Serialize(seed,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}));

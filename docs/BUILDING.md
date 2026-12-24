@@ -25,7 +25,7 @@ now. Otherwise the app starts with a fresh profile. Leave Explorer running
 and start Plan-B Windows from this folder.
 
 ```powershell
-.\CairoDesktop.exe /noshell=true
+.\CairoDesktop.exe
 ```
 
 The executable keeps its original filename. This command runs the app without
@@ -183,10 +183,18 @@ the guard uses the Windows session account SID even when Explorer is absent.
 An elevated token for the same interactive account is allowed. Existing
 machine-wide installations are not adopted or removed.
 
-Shell replacement and startup registration are optional. Silent installs use
-`/SHELL` or `/STARTUP` to opt in; shell replacement suppresses duplicate fork
-startup registration. Values and longer options such as `/SHELL=0` or
-`/STARTUPextra` do not opt in. If Plan-B Windows is running, silent setup
+Explorer remains responsible for sign-in. Setup has no replacement-shell choice
+and never writes Winlogon `Shell`; old `/SHELL` arguments have no effect.
+Optional per-user startup uses `/STARTUP` for silent setup. Values and longer
+options such as `/STARTUP=0` or `/STARTUPextra` do not opt in.
+Before upgrading an old NSIS preview, complete its
+[login recovery](RECOVERY.md#remove-a-preview-shell-registration-before-upgrading).
+Setup and removal refuse while legacy shell ownership metadata remains, while
+the current shell command references the installed binary (including stale,
+quoted, compound, environment-variable and short-path spellings), or while
+the registration cannot be read safely. They preserve the old binary and
+uninstaller for recovery and never guess a replacement for a user registration.
+If Plan-B Windows is running, silent setup
 or removal exits with code 1618. The first acquisition records absence or the exact prior
 string and type. Upgrades keep that snapshot and respect later user
 changes. Uninstall restores only a value that still matches what it wrote.

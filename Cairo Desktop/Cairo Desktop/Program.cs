@@ -46,45 +46,41 @@ namespace CairoDesktop
             catch (Exception ex)
             {
                 LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
-                bool explorer = RestoreExplorer();
-                string desktop = explorer ? "Explorer was found or started." : "Explorer could not be restored. Use Task Manager to run explorer.exe.";
-                System.Windows.MessageBox.Show("Plan-B Windows could not start. " + desktop + " Start Plan-B Windows with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                System.Windows.MessageBox.Show("Plan-B Windows could not start. Explorer remains responsible for the Windows desktop. Start Plan-B Windows with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
                     "Plan-B Windows recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                return ManagedShell.Common.Helpers.EnvironmentHelper.IsAppRunningAsShell ? 1 : 2;
+                return 2;
             }
         }
 
-        internal static bool RestoreExplorer()
+        internal const int ExplorerWaitAttempts = 50;
+
+        internal static bool WaitForExplorer(Func<bool> available, Action pause)
         {
-            bool found = false;
-            bool uncertain = false;
-            using var current = System.Diagnostics.Process.GetCurrentProcess();
-            foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            for (int attempt = 0; attempt < ExplorerWaitAttempts; attempt++)
             {
-                using (process)
-                {
-                    try { if (process.SessionId == current.SessionId) found = true; }
-                    catch (InvalidOperationException) { LifecycleRecovery.Current?.Record("Explorer discovery", "process exited during observation"); }
-                    catch (System.ComponentModel.Win32Exception ex)
-                    {
-                        uncertain = true;
-                        LifecycleRecovery.Current?.Record("Explorer discovery failed", ex.GetType().Name);
-                    }
-                }
+                if (available()) return true;
+                if (attempt + 1 < ExplorerWaitAttempts) pause();
             }
-            if (found) return true;
-            if (uncertain) return false; // Do not launch a duplicate when session ownership is unknown.
+            return false;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        private static bool ExplorerAvailable()
+        {
+            IntPtr shell = ManagedShell.Interop.NativeMethods.GetShellWindow();
+            if (shell == IntPtr.Zero || GetWindowThreadProcessId(shell, out uint pid) == 0) return false;
             try
             {
-                using var launched = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
-                bool started = launched != null;
-                LifecycleRecovery.Current?.Record("Explorer launch", started ? "started" : "failed");
-                return started;
+                using var owner = System.Diagnostics.Process.GetProcessById((int)pid);
+                using var current = System.Diagnostics.Process.GetCurrentProcess();
+                return owner.SessionId == current.SessionId && string.Equals(owner.MainModule?.FileName,
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is System.IO.IOException)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is ArgumentException)
             {
-                LifecycleRecovery.Current?.Record("Explorer launch failed", ex.GetType().Name);
-                System.Diagnostics.Trace.TraceError("Explorer recovery launch failed: " + ex.GetType().Name);
+                LifecycleRecovery.Current?.Record("Explorer observation", ex.GetType().Name);
                 return false;
             }
         }
@@ -120,6 +116,17 @@ namespace CairoDesktop
             ApplicationIdentity.Profile.EnsureDirectories();
             LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
                 () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
+
+            // Observe the existing Windows shell before constructing native services.
+            // Absence never grants Plan-B ownership of login or the desktop.
+            if (!WaitForExplorer(ExplorerAvailable, () => System.Threading.Thread.Sleep(100)))
+            {
+                string message = "Explorer is unavailable in this session after waiting five seconds. Plan-B Windows did not start. Start Explorer from Task Manager, then try again. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory;
+                LifecycleRecovery.Current.Record("startup blocked", message);
+                System.Diagnostics.Trace.TraceError(message);
+                Console.Error.WriteLine(message);
+                return 2;
+            }
 
             // Finish optional configuration before logging, extensions or any
             // hosted consumer can resolve the stable Settings object.
