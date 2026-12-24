@@ -56,7 +56,6 @@ caller IDs and MainMenuLayout order remain unchanged.
 | `shell.shut-down` | `ShutDown` |
 | `shell.sleep` | `Sleep` |
 | `shell.start-task-manager` | `StartTaskManager` |
-| `shell.toggle-desktop-overlay` | `ToggleDesktopOverlay` |
 | `shell.open-location` | `OpenLocation` |
 | `shell.open-location-in-window` | `OpenLocationInWindow` |
 | `shell.add-stack` | `AddStack` |
@@ -80,10 +79,10 @@ caller IDs and MainMenuLayout order remain unchanged.
 
 `IConfigurableActionService` is a separate typed entry point. Its initial shell
 actions are `shell.about`, `shell.open-settings`, `shell.shut-down`,
-`shell.restart` and `shell.log-off`. The settings action accepts an optional
-`TabIdentifier` choice whose only supported value is `desktop`. Omission calls
-the existing default Settings handler. The three destructive actions dispatch
-their original confirmation handlers. No serialized flag skips confirmation.
+`shell.restart` and `shell.log-off`. The settings action accepts no arguments and
+opens the default Settings view. Explicit arguments are rejected. The three
+destructive actions dispatch their original confirmation handlers. No serialized
+flag skips confirmation.
 Other registered commands, including file actions and Exit, remain internal-only.
 
 `DesktopActionRegistration` explicitly binds each exposed shell action to a

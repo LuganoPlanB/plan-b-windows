@@ -126,7 +126,7 @@ arrays must contain three entries. Missing properties keep their existing
 application defaults. Optional null properties remain supported.
 
 If neither source is usable, the app uses its built-in defaults, including
-the Default theme, Win+Shift+D desktop overlay hotkey and Win+Shift+Z menu hotkey. Logs identify primary, backup or defaults as the load outcome.
+the Default theme and Win+Shift+Z menu hotkey. Explorer owns the desktop and native Win+D. Logs identify primary, backup or defaults as the load outcome.
 Newer formats and files whose version cannot be established because reading
 was denied remain protected from automatic writes, including future backups.
 Defaults used after rejecting both sources also remain read-only.

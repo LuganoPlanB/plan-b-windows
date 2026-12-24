@@ -55,7 +55,7 @@ namespace CairoDesktop.MenuBar
 
             Close();
 
-            ParentContainer?.OpenDir((sender as ICommandSource).CommandParameter.ToString(), !Settings.Instance.FoldersOpenDesktopOverlay || KeyboardUtilities.IsKeyDown(System.Windows.Forms.Keys.ShiftKey));
+            ParentContainer?.OpenDir((sender as ICommandSource).CommandParameter.ToString());
         }
 
         private void Scroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -80,9 +80,6 @@ namespace CairoDesktop.MenuBar
         {
             Scroller.SetBinding(WidthProperty, new Binding("PopupWidth") { Source = ParentContainer });
             BindFolder();
-            if (Settings.Instance.EnableDynamicDesktop && Settings.Instance.FoldersOpenDesktopOverlay &&
-                Settings.Instance.EnableDesktop && !GroupPolicyHelper.NoDesktop)
-                OpenButton.ToolTip = new ToolTip { Content = DisplayString.sStacks_OpenOnDesktop };
         }
 
         private void StacksScroller_OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -245,9 +242,8 @@ namespace CairoDesktop.MenuBar
 
             if (builder.Commands.Count > 0)
             {
-                // If the [SHIFT] key is held, don't change the default action to ours
-                // Only set as the default action for filesystem items because we don't support all shell views
-                if (Settings.Instance.FoldersOpenDesktopOverlay && ContextMenuCommandUIDs.ContainsValue("OpenLocation") && !KeyboardUtilities.IsKeyDown(System.Windows.Forms.Keys.ShiftKey))
+                // Folder activation uses the configured file manager, including Shift clicks.
+                if (ContextMenuCommandUIDs.ContainsValue("OpenLocation"))
                 {
                     builder.DefaultItemUID = ContextMenuCommandUIDs.FirstOrDefault(item => item.Value == "OpenLocation").Key;
                 }

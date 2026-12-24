@@ -28,7 +28,6 @@ namespace CairoDesktop.Taskbar
         private readonly TaskbarWidgets view = new();
         private readonly TaskWidgetContext context;
         private readonly Func<IReadOnlyList<string>> windowMonitors;
-        private readonly IDesktopManager desktop;
         private bool disposed;
         private readonly Func<TaskNameLifetime<TaskDisplayNames>.Lease> acquireNames;
         private readonly Action<string> checkpoint;
@@ -43,14 +42,13 @@ namespace CairoDesktop.Taskbar
         }
         internal bool IsPopupOpen => view.Popup.IsOpen;
         internal TaskBarPresentation(CairoAppBarWindow owner, HorizontalRegionHost surface, Settings settings,
-            IWindowManager windows, ShellManager shell, IDesktopManager desktop, IAppGrabber catalog, ICommandService commands,
+            IWindowManager windows, ShellManager shell, IAppGrabber catalog, ICommandService commands,
             TaskCategoryNames categories, TaskWidgetRuntime widgets, IReadOnlyList<string> ids,
             Func<IReadOnlyList<string>> windowMonitors, Action<bool> popupState,
             Func<TaskNameLifetime<TaskDisplayNames>.Lease> acquireNames, Action<string> checkpoint)
         {
             this.owner = owner; this.surface = surface; this.settings = settings; this.windows = windows;
             this.windowMonitors = windowMonitors;
-            this.desktop = desktop;
             this.acquireNames = acquireNames; this.checkpoint = checkpoint;
             try
             {
@@ -63,9 +61,7 @@ namespace CairoDesktop.Taskbar
                     () => true,
                     () => NativeMethods.SetForegroundWindow(owner.Handle), Resize, Anchor, popupState, id => commands.InvokeCommand(id));
                 view.SetVertical(BarGeometry.IsVertical(owner.AppBarEdge)); view.ConfigureLayout(surface, ids); view.Mount(widgets, context); checkpoint("mounted");
-                view.Desktop.DataContext = desktop; view.Desktop.Visibility = desktop.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
                 string prefix = TaskbarLayout.StylePrefix(owner.AppBarEdge == AppBarEdge.Top, true);
-                view.Desktop.SetResourceReference(System.Windows.Controls.Control.StyleProperty, prefix + "ButtonDesktopOverlay");
                 view.ListButton.SetResourceReference(System.Windows.Controls.Control.StyleProperty, prefix + "ButtonList");
                 SetTooltips();
                 running.CollectionChanged += Changed; windows.ScreensChanged += ScreensChanged;
@@ -89,9 +85,7 @@ namespace CairoDesktop.Taskbar
                 context.InvalidateLayout(); context.SetNames(next?.Value); ObserveRules(next?.Value); view.RefreshNames();
                 if (next != null && !ReferenceEquals(next, previous)) checkpoint("upgrading");
                 view.SetVertical(BarGeometry.IsVertical(owner.AppBarEdge)); view.ConfigureLayout(surface, ids); running.Refresh();
-                view.Desktop.Visibility = desktop.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
                 string prefix = TaskbarLayout.StylePrefix(owner.AppBarEdge == AppBarEdge.Top, true);
-                view.Desktop.SetResourceReference(System.Windows.Controls.Control.StyleProperty, prefix + "ButtonDesktopOverlay");
                 view.ListButton.SetResourceReference(System.Windows.Controls.Control.StyleProperty, prefix + "ButtonList");
                 SetTooltips(); Resize(); namesLease = next;
             }
@@ -107,7 +101,6 @@ namespace CairoDesktop.Taskbar
         {
             var placement = surface.IsVertical ? surface.PopupPlacement : PlacementMode.Top;
             System.Windows.Controls.ToolTipService.SetPlacement(view.ListButton, placement);
-            System.Windows.Controls.ToolTipService.SetPlacement(view.Desktop, placement);
         }
         private bool Filter(object value)
         {
@@ -157,7 +150,6 @@ namespace CairoDesktop.Taskbar
         {
             if (args.PropertyName is nameof(Settings.EnableTaskbarMultiMon) or nameof(Settings.TaskbarMultiMonMode)) running.Refresh();
             if (args.PropertyName is nameof(Settings.TaskbarIconSize) or nameof(Settings.ShowTaskbarLabels) or nameof(Settings.TaskbarGroupingStyle)) Resize();
-            if (args.PropertyName == nameof(Settings.EnableDesktop)) view.Desktop.Visibility = desktop.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
         }
         public void Dispose()
         {

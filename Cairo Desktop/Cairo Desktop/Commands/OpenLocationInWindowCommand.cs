@@ -7,6 +7,7 @@ using ManagedShell.Common.Helpers;
 using ManagedShell.ShellFolders;
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace CairoDesktop.Commands
 {
@@ -14,13 +15,11 @@ namespace CairoDesktop.Commands
     {
         public ICairoCommandInfo Info => _info;
 
-        private readonly IDesktopManager _desktopManager;
         private readonly Settings _settings;
         private readonly OpenLocationInWindowCommandInfo _info = new OpenLocationInWindowCommandInfo();
 
-        public OpenLocationInWindowCommand(IDesktopManager desktopManager, Settings settings)
+        public OpenLocationInWindowCommand(Settings settings)
         {
-            _desktopManager = desktopManager;
             _settings = settings;
         }
 
@@ -41,17 +40,32 @@ namespace CairoDesktop.Commands
                 }
             }
 
-            if (string.IsNullOrEmpty(path))
+            if (string.IsNullOrWhiteSpace(path))
             {
                 return false;
             }
 
-            _desktopManager.IsOverlayOpen = false;
-
             var args = Environment.ExpandEnvironmentVariables(path);
             var filename = Environment.ExpandEnvironmentVariables(_settings.FileManager);
 
-            return ShellHelper.StartProcess(filename, $@"""{args}""");
+            return ShellHelper.StartProcess(filename, QuoteLocation(args));
+        }
+
+        // A drive root or UNC folder may end in a backslash. Escape it before
+        // the closing quote so the file manager receives exactly one target.
+        internal static string QuoteLocation(string path)
+        {
+            var result = new StringBuilder("\"");
+            int backslashes = 0;
+            foreach (char character in path)
+            {
+                if (character == '\\') { backslashes++; continue; }
+                result.Append('\\', character == '"' ? backslashes * 2 + 1 : backslashes);
+                result.Append(character);
+                backslashes = 0;
+            }
+            result.Append('\\', backslashes * 2);
+            return result.Append('"').ToString();
         }
     }
 

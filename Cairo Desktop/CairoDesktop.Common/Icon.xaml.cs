@@ -1,5 +1,4 @@
 ﻿using System;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -9,7 +8,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
-using ManagedShell.Common.Enums;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
 using ManagedShell.ShellFolders;
@@ -24,21 +22,6 @@ namespace CairoDesktop.Common
     {
         private static readonly string[] ImageFileTypes = { ".jpg", ".jpeg", ".jfif", ".gif", ".bmp", ".png" };
         
-        public static readonly DependencyProperty LocationProperty =
-            DependencyProperty.Register("Location",
-                typeof(string),
-                typeof(Icon),
-                new PropertyMetadata(null));
-
-        public string Location
-        {
-            get { return (string)GetValue(LocationProperty); }
-            set { SetValue(LocationProperty, value); }
-        }
-
-        public event EventHandler IconLoaded;
-        public event EventHandler IconUnloaded;
-
         public bool IsRenaming { get; private set; }
         public ShellFile File { get; private set; }
 
@@ -51,61 +34,20 @@ namespace CairoDesktop.Common
             _fileWorker = new FileOperationWorker();
         }
 
-        private void Instance_PropertyChanged(object sender, PropertyChangedEventArgs e)
-        {
-            if (e != null && !string.IsNullOrWhiteSpace(e.PropertyName))
-            {
-                switch (e.PropertyName)
-                {
-                    case "DesktopLabelPosition":
-                    case "DesktopIconSize":
-                        if (Location == "Desktop")
-                        {
-                            setDesktopIconAppearance();
-                        }
-                        break;
-                }
-            }
-        }
-
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
-            // register for settings changes
-            Settings.Instance.PropertyChanged += Instance_PropertyChanged;
-
             // set ShellFile from binding
             File = DataContext as ShellFile;
             if (File != null)
             {
-                // adjust appearance based on settings and usage
-                if (Location == "Desktop")
-                {
-                    btnFile.Style = FindResource("CairoDesktopButtonStyle") as Style;
-                    btnFile.ContextMenu = null;
-                    txtFilename.Foreground = FindResource("DesktopIconText") as SolidColorBrush;
-
-                    setDesktopIconAppearance();
-                }
-                else
-                {
-                    // stacks view
-
-                    // adjust text sizing
-                    txtFilename.Height = 35;
-                    txtRename.Height = 34;
-                    txtRename.Margin = new Thickness(5, 0, 5, 2);
-
-                    // remove desktop effects
-                    bdrFilename.Effect = null;
-                    txtFilename.Effect = null;
-
-                    // bind icon
-                    Binding iconBinding = new Binding("LargeIcon");
-                    iconBinding.Mode = BindingMode.OneWay;
-                    iconBinding.FallbackValue = FindResource("NullIcon") as BitmapImage;
-                    iconBinding.TargetNullValue = FindResource("NullIcon") as BitmapImage;
-                    imgIcon.SetBinding(Image.SourceProperty, iconBinding);
-                }
+                txtFilename.Height = 35;
+                txtRename.Height = 34;
+                txtRename.Margin = new Thickness(5, 0, 5, 2);
+                Binding iconBinding = new Binding("LargeIcon");
+                iconBinding.Mode = BindingMode.OneWay;
+                iconBinding.FallbackValue = FindResource("NullIcon") as BitmapImage;
+                iconBinding.TargetNullValue = FindResource("NullIcon") as BitmapImage;
+                imgIcon.SetBinding(Image.SourceProperty, iconBinding);
                 
                 if (!File.IsFolder && ImageFileTypes.Contains(Path.GetExtension(File.Path).ToLower()))
                 {
@@ -124,70 +66,6 @@ namespace CairoDesktop.Common
                     imgIcon.Effect = null;
                 }
 
-                IconLoaded?.Invoke(this, EventArgs.Empty);
-            }
-        }
-
-        private void setDesktopIconAppearance()
-        {
-            if (Settings.Instance.DesktopLabelPosition == 0)
-            {
-                // horizontal icons
-                btnFile.Margin = new Thickness(9, 0, 8, 5);
-                txtRename.Width = 130;
-                txtFilename.Width = 130;
-                txtFilename.TextAlignment = TextAlignment.Left;
-                txtFilename.VerticalAlignment = VerticalAlignment.Center;
-                imgIcon.SetValue(DockPanel.DockProperty, Dock.Left);
-                txtRename.SetValue(DockPanel.DockProperty, Dock.Right);
-                bdrFilename.SetValue(DockPanel.DockProperty, Dock.Right);
-            }
-            else
-            {
-                // vertical icons
-                btnFile.Margin = new Thickness(0, 0, 0, 0);
-                txtRename.Width = 80;
-                txtFilename.Width = 80;
-                txtFilename.TextAlignment = TextAlignment.Center;
-                txtFilename.VerticalAlignment = VerticalAlignment.Top;
-                imgIcon.SetValue(DockPanel.DockProperty, Dock.Top);
-                txtRename.SetValue(DockPanel.DockProperty, Dock.Bottom);
-                bdrFilename.SetValue(DockPanel.DockProperty, Dock.Bottom);
-            }
-
-            string bindingPath = "LargeIcon";
-            if (Settings.Instance.DesktopIconSize == IconSize.ExtraLarge)
-            {
-                imgIcon.Width = IconHelper.GetSize(IconSize.ExtraLarge);
-                imgIcon.Height = IconHelper.GetSize(IconSize.ExtraLarge);
-                bindingPath = "ExtraLargeIcon";
-            }
-            else
-            {
-                imgIcon.Width = IconHelper.GetSize(IconSize.Large);
-                imgIcon.Height = IconHelper.GetSize(IconSize.Large);
-            }
-            
-            Binding iconBinding = new Binding(bindingPath);
-            iconBinding.Mode = BindingMode.OneWay;
-            iconBinding.FallbackValue = FindResource("NullIcon") as BitmapImage;
-            iconBinding.TargetNullValue = FindResource("NullIcon") as BitmapImage;
-            imgIcon.SetBinding(Image.SourceProperty, iconBinding);
-
-            switch ($"{Settings.Instance.DesktopLabelPosition}{(int)Settings.Instance.DesktopIconSize}")
-            {
-                case "00": // horizontal small
-                    btnFile.Height = 48;
-                    break;
-                case "02": // horizontal large
-                    btnFile.Height = 64;
-                    break;
-                case "12": // vertical large
-                    btnFile.Height = 97;
-                    break;
-                default: // vertical small
-                    btnFile.Height = 85;
-                    break;
             }
         }
 
@@ -394,12 +272,5 @@ namespace CairoDesktop.Common
         }
         #endregion
 
-        private void UserControl_Unloaded(object sender, RoutedEventArgs e)
-        {
-            // unregister settings changes
-            Settings.Instance.PropertyChanged -= Instance_PropertyChanged;
-
-            IconUnloaded?.Invoke(this, EventArgs.Empty);
-        }
     }
 }

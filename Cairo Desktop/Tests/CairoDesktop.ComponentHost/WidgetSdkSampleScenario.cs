@@ -91,7 +91,7 @@ namespace CairoDesktop.Testing
                 app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var settings = new Settings { Language = "en_US", EnableSysTray = false, EnableMenuExtraClock = true,
                     EnableMenuExtraVolume = false, EnableMenuExtraSearch = false, EnableMenuExtraActionCenter = false,
-                    EnableDesktop = false, EnableDynamicDesktop = false };
+                    };
                 SyntheticSettings.Publish(settings);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
                 var facade = new SettingsLiveReloadScenario.ApplicationFacade(app.Dispatcher);

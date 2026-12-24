@@ -530,14 +530,6 @@
           "Tomlyn": "[2.11.6, )"
         }
       },
-      "cairodesktop.dynamicdesktop": {
-        "type": "Project",
-        "dependencies": {
-          "CairoDesktop.Application": "[1.0.0, )",
-          "CairoDesktop.Common": "[1.0.0, )",
-          "CairoDesktop.Infrastructure": "[1.0.0, )"
-        }
-      },
       "cairodesktop.infrastructure": {
         "type": "Project",
         "dependencies": {

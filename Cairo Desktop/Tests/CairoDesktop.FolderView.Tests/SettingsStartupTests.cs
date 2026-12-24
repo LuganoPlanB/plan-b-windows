@@ -32,7 +32,7 @@ namespace CairoDesktop.Tests
             Directory.CreateDirectory(Config);
             File.WriteAllText(Path.Combine(Config, name), text);
         }
-        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme, value.DesktopOverlayHotKey, value.CairoMenuHotKey);
+        private static bool Valid(Settings value) => SettingsValidation.RequiredFields(value.Theme, value.CairoMenuHotKey);
         private SettingsFile<Settings> Open() => new(profile.SettingsFile, new Settings(), Valid);
         private SettingsStartup Startup(SettingsFile<Settings> file) => new(() => new(file.Settings, file.LoadedProperties, value => file.Settings = value), Config);
         private Dictionary<string, string> Tree() => Directory.GetFiles(directory, "*", SearchOption.AllDirectories)

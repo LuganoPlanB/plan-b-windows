@@ -15,17 +15,15 @@ values. Reading never repairs an unknown number. Existing consumer fallbacks
 remain authoritative: unknown taskbar modes reserve space, unknown grouping
 uses application categories with separate buttons, unknown monitor modes
 filter by screen without advertising secondary button bounds, and unknown
-middle-click modes launch with either Shift state. Unknown menu layouts and
-desktop labels remain unselected in Settings. Wallpaper styles reuse the
-existing `CairoWallpaperStyle` numbers. Existing enum setters still reject
-unsupported values, and vertical bar edges remain unsupported.
+middle-click modes launch with either Shift state. Unknown menu layouts remain
+unselected in Settings. Existing enum setters still reject unsupported values.
 
-Background modes preserve their raw identifier, including null and unknown
-values. `SavedBackgroundMode.Known` names only the exact, case-sensitive
-identifiers `windowsDefaultBackground`, `cairoImageWallpaper`,
-`cairoVideoWallpaper`, `bingWallpaper` and `colorWallpaper`. Its `Effective`
-value uses Windows for null, unknown or differently cased identifiers, matching
-the desktop adapter. Projection never writes that fallback to the preference.
+Explorer owns the desktop, wallpaper, icons and native Show Desktop. Retired
+Plan-B desktop, navigation toolbar, overlay, hotkey and wallpaper preferences
+are ignored when reading older JSON profiles. They are absent from current
+Settings and serialized output. Reading leaves the original profile untouched;
+an explicit safe save keeps its original bytes in the normal backup while
+preserving all retained preferences.
 
 Bar edits produce an ordered, read-only list of changes. Enabling menu auto-hide
 first moves a colliding auto-hidden taskbar to the opposite edge. Enabling taskbar

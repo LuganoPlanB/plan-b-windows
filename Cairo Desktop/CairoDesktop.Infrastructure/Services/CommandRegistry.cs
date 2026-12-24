@@ -34,7 +34,6 @@ namespace CairoDesktop.Infrastructure.Services
                 ["shell.shut-down"] = "ShutDown",
                 ["shell.sleep"] = "Sleep",
                 ["shell.start-task-manager"] = "StartTaskManager",
-                ["shell.toggle-desktop-overlay"] = "ToggleDesktopOverlay",
                 ["shell.open-location"] = "OpenLocation",
                 ["shell.open-location-in-window"] = "OpenLocationInWindow",
                 ["shell.add-stack"] = "AddStack",

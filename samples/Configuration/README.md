@@ -10,10 +10,10 @@ Back up existing configuration before merging individual settings.
 | Directory | Expected graph on factory preferences |
 | --- | --- |
 | [minimal](minimal/desktop.toml) | Two original bars and the default Plan-B, Programs and Places menus; no setting is owned |
-| [shipped-default](shipped-default/desktop.toml) | Explicit shipped widget order: Plan-B, Programs, Places / Stacks / tray, volume, action center, clock, search, compatibility; show-desktop, Quick Launch / windows / task-list |
+| [shipped-default](shipped-default/desktop.toml) | Explicit shipped widget order: Plan-B, Programs, Places / Stacks / tray, volume, action center, clock, search, compatibility; Quick Launch / windows / task-list |
 | [combined](combined/desktop.toml) | One 40-DIP top `unified` bar replacing both originals: menu, Programs, Quick Launch / windows, Stacks / tray, clock, task-list |
 | [multi-monitor](multi-monitor/desktop.toml) | Original two bars on every available screen; removing a screen leaves the primary pair |
-| [vertical-launcher](vertical-launcher/desktop.toml) | Original menu, a 64-DIP left launcher with Quick Launch and task-list, and the original bottom bar with show-desktop and windows |
+| [vertical-launcher](vertical-launcher/desktop.toml) | Original menu, a 64-DIP left launcher with Quick Launch and task-list, and the original bottom bar with windows |
 
 The reference task thickness is 37 DIP (29 button height plus 8 for medium icons).
 Omitted sizes, monitor choices and settings still inherit saved preferences.

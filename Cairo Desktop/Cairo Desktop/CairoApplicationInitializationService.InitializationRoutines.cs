@@ -76,7 +76,6 @@ namespace CairoDesktop
                 service.Register();
             }
 
-            _host.Services.GetService<IDesktopManager>()?.Initialize();
             _host.Services.GetService<IWindowManager>()?.InitialSetup();
             // A failed explicit startup layout can now restore real legacy
             // owners and their measured work area, rather than an empty shell.

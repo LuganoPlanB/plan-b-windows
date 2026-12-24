@@ -163,8 +163,8 @@ namespace CairoDesktop.Tests
             });
             var service = host.Services.GetRequiredService<ICommandService>();
             service.Start();
-            Assert.Equal(35, CommandRegistry.Compatibility.Count);
-            Assert.Equal(35, service.Commands.Count);
+            Assert.Equal(34, CommandRegistry.Compatibility.Count);
+            Assert.Equal(34, service.Commands.Count);
             foreach (var pair in CommandRegistry.Compatibility)
             {
                 var published = Assert.Single(service.Commands.Where(info => info.Identifier == pair.Value));
@@ -177,6 +177,9 @@ namespace CairoDesktop.Tests
                 Assert.Same(published, observed.CommandInfo);
                 service.CommandInvoked -= handler;
             }
+            Assert.False(service.InvokeCommand("ToggleDesktopOverlay"));
+            Assert.False(service.InvokeCommand("shell.toggle-desktop-overlay"));
+            Assert.DoesNotContain(service.Commands, command => command.Identifier == "ToggleDesktopOverlay");
             Assert.All(commands, command => Assert.Equal(2, command.Executions));
         }
 
@@ -187,7 +190,6 @@ namespace CairoDesktop.Tests
             {
                 typeof(CairoDesktop.Commands.AboutCairoCommandInfo).Assembly,
                 typeof(CairoDesktop.AppGrabber.Commands.AddToProgramsCommandInfo).Assembly,
-                typeof(CairoDesktop.DynamicDesktop.Commands.ToggleDesktopOverlayCommandInfo).Assembly,
                 typeof(CairoDesktop.MenuBar.Commands.ToggleCairoMenuCommandInfo).Assembly,
                 typeof(CairoDesktop.MenuBarExtensions.Commands.ToggleCalendarCommandInfo).Assembly
             };
@@ -200,8 +202,7 @@ namespace CairoDesktop.Tests
                 .Concat(new ICairoCommandInfo[]
                 {
                     new CairoDesktop.AppGrabber.Commands.AddToProgramsCommandInfo(null),
-                    new CairoDesktop.AppGrabber.Commands.AddToQuickLaunchCommandInfo(null),
-                    new CairoDesktop.Commands.OpenLocationCommandInfo(null, null)
+                    new CairoDesktop.AppGrabber.Commands.AddToQuickLaunchCommandInfo(null)
                 })
                 .Select(info => info.Identifier)
                 .OrderBy(id => id, StringComparer.Ordinal).ToArray();

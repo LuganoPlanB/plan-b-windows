@@ -19,7 +19,7 @@ Stored menus and pin identifiers keep their original format and values.
 | Notification inline text and popup | Actual notification Info/Title | This is notification content, not an application label; it remains visible as content |
 | Native notification context actions | Original NotifyIcon callback | Third-party menus and system-owned dialogs remain owned by their applications |
 | File search results, file properties, folders and explicit command entries | Existing file/content or authored non-app labels | Real file browsing and system dialogs preserve their actual content |
-| Settings file manager, wallpaper and log locations | Existing configuration values | These are deliberate configuration/content surfaces, not app-name fallbacks |
+| Settings file manager and log locations | Existing configuration values | These are deliberate configuration/content surfaces, not app-name fallbacks |
 
 Installed packaged applications use `WindowIdentityLookup.ReadPackageAsync`, which
 shares L2's exact verified WinRT registration and revision checks. Invalid or

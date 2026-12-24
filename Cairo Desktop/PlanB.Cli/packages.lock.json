@@ -343,7 +343,6 @@
           "CairoDesktop.AppGrabber": "[1.0.0, )",
           "CairoDesktop.Application": "[1.0.0, )",
           "CairoDesktop.Common": "[1.0.0, )",
-          "CairoDesktop.DynamicDesktop": "[1.0.0, )",
           "CairoDesktop.Infrastructure": "[1.0.0, )",
           "CairoDesktop.Interop": "[1.0.0, )",
           "CairoDesktop.MenuBar": "[1.0.0, )",
@@ -383,14 +382,6 @@
           "Microsoft.Extensions.Logging": "[8.0.1, )",
           "Microsoft.Extensions.Logging.Abstractions": "[8.0.3, )",
           "Tomlyn": "[2.11.6, )"
-        }
-      },
-      "cairodesktop.dynamicdesktop": {
-        "type": "Project",
-        "dependencies": {
-          "CairoDesktop.Application": "[1.0.0, )",
-          "CairoDesktop.Common": "[1.0.0, )",
-          "CairoDesktop.Infrastructure": "[1.0.0, )"
         }
       },
       "cairodesktop.infrastructure": {

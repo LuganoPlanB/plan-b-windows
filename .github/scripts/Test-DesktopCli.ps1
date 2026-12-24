@@ -54,10 +54,10 @@ try {
             if ($ready -cne 'ready: configuration applied') { throw 'Synthetic configuration instance failed to apply production candidate' }
         }
         $actions = @(Invoke-Cli @('commands','list','--json') | ConvertFrom-Json)
-        if ($actions.Count -ne 12 -or @($actions | Where-Object Id -eq 'catalog.launch').Count -ne 1) { throw 'Production command catalog mismatch' }
+        if ($actions.Count -ne 11 -or @($actions | Where-Object Id -eq 'catalog.launch').Count -ne 1) { throw 'Production command catalog mismatch' }
         Pass "$phase/commands"
         $widgets = @(Invoke-Cli @('widgets','list','--json') | ConvertFrom-Json)
-        if ($widgets.Count -ne 15 -or $widgets -notcontains 'windows') { throw 'Runtime widget catalog mismatch' }
+        if ($widgets.Count -ne 14 -or $widgets -notcontains 'windows') { throw 'Runtime widget catalog mismatch' }
         Pass "$phase/widgets"
         $missing = Join-Path $root "missing-$phase"
         $valid = Invoke-Cli @('config','validate','--config',$missing,'--json') | ConvertFrom-Json
@@ -98,7 +98,8 @@ try {
         $toml = Invoke-Cli @('aliases','suggest','--image',$image,'--select',$suggestions.Suggestions[0].Identity)
         if ($toml -notmatch '\[aliases.exe\]') { throw 'Selection is not mergeable TOML' }
         Pass "$phase/selected-suggestion"
-        if ((Invoke-Cli @('widgets','list')) -notmatch 'show-desktop') { throw 'Text output missing widget' }
+        $widgets = Invoke-Cli @('widgets','list')
+        if ($widgets -notmatch 'quicklaunch' -or $widgets -match 'show-desktop') { throw 'Text output has an invalid widget inventory' }
         if (@(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count -ne 0) { throw 'CLI started a desktop' }
         if ([IO.File]::ReadAllText($desktop) -cne $source) { throw 'CLI changed source config' }
         if ($hostProcess -and $hostProcess.HasExited) { throw 'CLI disturbed running configuration instance' }

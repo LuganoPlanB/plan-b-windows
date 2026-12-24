@@ -97,8 +97,7 @@ namespace CairoDesktop.Testing
                     ["menu.xml"] = Hash(profile.AppGrabberFile), ["backup.xml"] = Hash(profile.AppGrabberFile + ".bak"), ["rules.toml"] = Hash(rulesFile), ["aliases.toml"] = Hash(aliasesFile) };
                 report["menuSha256"] = Convert.ToHexString(SHA256.HashData(menuBytes));
                 report["rulesSha256"] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(rulesFile)));
-                var settings = new Settings { Language = "en_US", EnableMenuBar = false, EnableTaskbar = true, EnableDesktop = false,
-                    EnableSysTray = false, EnableTaskbarMultiMon = false, TaskbarMode = 0, TaskbarEdge = AppBarEdge.Top,
+                var settings = new Settings { Language = "en_US", EnableMenuBar = false, EnableTaskbar = true, EnableSysTray = false, EnableTaskbarMultiMon = false, TaskbarMode = 0, TaskbarEdge = AppBarEdge.Top,
                     EnableMenuBarBlur = false, EnableTaskbarThumbnails = true, ShowTaskbarLabels = true, TaskbarGroupingStyle = 0 };
                 SyntheticSettings.Publish(settings);
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml") });
@@ -106,7 +105,7 @@ namespace CairoDesktop.Testing
                 catalog = new AppGrabberService(profile.AppGrabberFile);
                 shell = new(settings); manager = new(facade, NullLogger<WindowManager>.Instance, shell);
                 metadata = new(new WindowIdentityLookup(), null);
-                service = new(facade, new AppBarEventService(), shell, manager, new Desktop(), catalog, new ScenarioCommands(), settings, metadata, initializeTaskInventory: false);
+                service = new(facade, new AppBarEventService(), shell, manager, catalog, new ScenarioCommands(), settings, metadata, initializeTaskInventory: false);
                 coordinator = new(settings, manager, config); coordinator.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
                 var inventory = (IList)((ICollectionView)shell.ShellManager.Tasks.GroupedWindows).SourceCollection;
                 Require(inventory.Count == 0 && !inventory.IsReadOnly, "isolated-synthetic-inventory");
@@ -430,8 +429,7 @@ namespace CairoDesktop.Testing
             return await Task.Run(() => handles.Where(handle => handle != IntPtr.Zero).SelectMany(handle => AutomationElement.FromHandle(handle).FindAll(TreeScope.Subtree, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>())
                 .Select(element => { var value = element.Current; if (value.ProcessId != Environment.ProcessId) throw new InvalidOperationException("foreign-uia"); return new ProgramsRecoveryScenario.UiaValue(value.Name, value.HelpText, value.AutomationId, value.ControlType.ProgrammaticName, value.IsEnabled, value.IsOffscreen, value.HasKeyboardFocus); }).ToList()).WaitAsync(TimeSpan.FromSeconds(15));
         }
-        private sealed class Desktop : IDesktopManager
-        { public bool IsOverlayOpen { get; set; } public bool IsEnabled => false; public void Initialize() { } public void SetPath(string path) => throw new InvalidOperationException(); public void ResetPosition(bool changed) { } public void ToggleOverlay() { } }
+
         private sealed class ScenarioCommands : ICommandService
         { public IReadOnlyCollection<ICairoCommandInfo> Commands => Array.Empty<ICairoCommandInfo>(); public event EventHandler<CommandInvokedEventArgs> CommandInvoked { add { } remove { } } public void Start() { } public void Dispose() { } public bool InvokeCommand(string identifier, params (string name, object value)[] args) => false; }
     }

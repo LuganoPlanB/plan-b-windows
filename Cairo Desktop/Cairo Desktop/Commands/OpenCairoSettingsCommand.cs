@@ -20,29 +20,8 @@ namespace CairoDesktop.Commands
 
         public bool Execute(params (string name, object value)[] parameters)
         {
-            string tabIdentifier = null;
-
-            foreach (var parameter in parameters)
-            {
-                switch (parameter.name)
-                {
-                    case "TabIdentifier":
-                        if (parameter.value is string _tabIdentifier)
-                        {
-                            tabIdentifier = _tabIdentifier;
-                        }
-                        break;
-                }
-            }
-
-            if (tabIdentifier != null)
-            {
-                _settingsUIService?.Show(tabIdentifier);
-            }
-            else
-            {
-                _settingsUIService?.Show();
-            }
+            if (parameters.Length != 0) return false;
+            _settingsUIService?.Show();
 
             return _settingsUIService != null;
         }
@@ -66,15 +45,6 @@ namespace CairoDesktop.Commands
             }
         }
 
-        private List<CairoCommandParameter> _parameters = new List<CairoCommandParameter>()
-        {
-            new CairoCommandParameter {
-                Name = "TabIdentifier",
-                Description = "Settings tab to open",
-                IsRequired = false
-            }
-        };
-
-        public IReadOnlyCollection<CairoCommandParameter> Parameters => _parameters;
+        public IReadOnlyCollection<CairoCommandParameter> Parameters => null;
     }
 }

@@ -77,7 +77,7 @@ namespace CairoDesktop.Testing
                 const string catalogXml = "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/></CategoryList>";
                 File.WriteAllText(profile.AppGrabberFile, catalogXml); File.WriteAllText(profile.AppGrabberFile + ".bak", catalogXml);
                 var settings = new Settings { Language = "en_US", EnableMenuBar = true, EnableTaskbar = false,
-                    EnableDesktop = false, EnableSysTray = false, EnableMenuExtraClock = true, EnableMenuExtraVolume = false,
+                    EnableSysTray = false, EnableMenuExtraClock = true, EnableMenuExtraVolume = false,
                     EnableMenuExtraSearch = false, EnableMenuExtraActionCenter = false, EnablePlacesMenu = false,
                     EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableTaskbarThumbnails = false, FullWidthTaskBar = true,
                     EnableMenuBarMultiMon = false, EnableTaskbarMultiMon = false, TaskbarGroupingStyle = 1 };
@@ -93,7 +93,7 @@ namespace CairoDesktop.Testing
                 {
                     services.AddSingleton(settings); services.AddSingleton<ICairoApplication>(facade);
                     services.AddSingleton<ICommandService>(_ => new ScenarioCommands()); services.AddSingleton<ISettingsUIService>(_ => new NoSettings());
-                    services.AddSingleton<IDesktopManager>(_ => new Desktop()); services.AddSingleton<IApplicationUpdateService>(new SettingsUpdateScenario.CountingUpdater());
+                    services.AddSingleton<IApplicationUpdateService>(new SettingsUpdateScenario.CountingUpdater());
                     services.AddSingleton<IAppGrabber>(catalog);
                     services.AddSingleton<ShellManagerService>();
                     services.AddSingleton<WindowManager>(s => new(facade, NullLogger<WindowManager>.Instance, s.GetRequiredService<ShellManagerService>()));
@@ -104,7 +104,7 @@ namespace CairoDesktop.Testing
                     services.AddSingleton<DesktopConfigurationService>(s => new(settings, s.GetRequiredService<IWindowManager>(), config));
                     services.AddSingleton<MenuConfigurationIntegration>(s => new(s.GetRequiredService<ICommandService>(), s.GetRequiredService<IAppGrabber>(), null, null, s.GetRequiredService<DesktopConfigurationService>()));
                     services.AddSingleton<MenuBarWindowService>();
-                    services.AddSingleton<TaskbarWindowService>(s => new(facade, s.GetRequiredService<AppBarEventService>(), s.GetRequiredService<ShellManagerService>(), s.GetRequiredService<IWindowManager>(), s.GetRequiredService<IDesktopManager>(), s.GetRequiredService<IAppGrabber>(), s.GetRequiredService<ICommandService>(), settings, s.GetRequiredService<WindowMetadataService>(), initializeTaskInventory: false, widgets: s.GetRequiredService<TaskWidgetRuntime>()));
+                    services.AddSingleton<TaskbarWindowService>(s => new(facade, s.GetRequiredService<AppBarEventService>(), s.GetRequiredService<ShellManagerService>(), s.GetRequiredService<IWindowManager>(), s.GetRequiredService<IAppGrabber>(), s.GetRequiredService<ICommandService>(), settings, s.GetRequiredService<WindowMetadataService>(), initializeTaskInventory: false, widgets: s.GetRequiredService<TaskWidgetRuntime>()));
                     services.AddSingleton<HorizontalBarWindowService>();
                     services.AddSingleton<IWindowService>(s => s.GetRequiredService<MenuBarWindowService>());
                     services.AddSingleton<IWindowService>(s => s.GetRequiredService<TaskbarWindowService>());
@@ -624,13 +624,6 @@ namespace CairoDesktop.Testing
             public void Start() { } public void Dispose() { }
             public bool InvokeCommand(string name, params (string name, object value)[] args) => false;
         }
-        private sealed class NoSettings : ISettingsUIService { public void Show() => throw new InvalidOperationException("Disabled system action"); public void Show(string tab) => Show(); }
-        private sealed class Desktop : IDesktopManager
-        {
-            public bool IsOverlayOpen { get; set; } public bool IsEnabled => false;
-            public void Initialize() { } public void ResetPosition(bool changed) { }
-            public void SetPath(string path) => throw new InvalidOperationException("Disabled system action");
-            public void ToggleOverlay() => throw new InvalidOperationException("Disabled system action");
-        }
+        private sealed class NoSettings : ISettingsUIService { public void Show() => throw new InvalidOperationException("Disabled system action"); }
     }
 }

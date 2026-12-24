@@ -5,16 +5,6 @@
  xmlns:self="clr-namespace:CairoDesktop.Taskbar"
  xmlns:l10n="clr-namespace:CairoDesktop.Common.Localization;assembly=CairoDesktop.Common">
                     <DockPanel x:Name="WidgetPanel">
-                        <ToggleButton x:Name="btnDesktopOverlay" Click="btnDesktopOverlay_Click" DockPanel.Dock="Left"
-                                      IsChecked="{Binding Path=IsOverlayOpen, Mode=OneWay}"
-                                      AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sTaskbar_DesktopOverlayToolTip)}"
-                                      ToolTip="{Binding Path=(l10n:DisplayString.sTaskbar_DesktopOverlayToolTip)}"
-                                      ToolTipService.Placement="Top">
-                            <Image Source="{DynamicResource DesktopOverlayIcon}"
-                                   Width="15"
-                                   Height="14"
-                                   Margin="0" />
-                        </ToggleButton>
                         <ListView HorizontalAlignment="Stretch"
                                   Name="quickLaunchList"
                                   Style="{StaticResource QuickLaunchListStyle}"

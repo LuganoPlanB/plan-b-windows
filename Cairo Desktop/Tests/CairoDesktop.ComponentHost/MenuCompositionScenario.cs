@@ -254,9 +254,7 @@ namespace CairoDesktop.Testing
                         .Select(path => (Key: index + ":" + Path.GetRelativePath(root, path), Hash: Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))))
                     .ToDictionary(file => file.Key, file => file.Hash, StringComparer.Ordinal);
                 var profileTree = ProfileTree();
-                var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableSysTray = false, EnableDesktop = false,
-                    EnableTaskbar = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false, EnableDynamicDesktop = false,
-                    ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, EnableCairoMenuHotKey = false, DesktopDirectory = scratch };
+                var settings = new Settings { Language = "en_US", DefaultProgramsCategory = "制作", EnableSysTray = false, EnableTaskbar = false, EnableMenuBarShadow = false, EnableMenuBarBlur = false, ShowStacksRemovableDrives = false, EnableTaskbarThumbnails = false, EnableCairoMenuHotKey = false };
                 SyntheticSettings.Publish(settings);
                 stored = new AppGrabberService(profile.AppGrabberFile);
                 var catalog = DispatchProxy.Create<IAppGrabber, Catalog>(); var proxy = (Catalog)(object)catalog; proxy.Stored = stored;

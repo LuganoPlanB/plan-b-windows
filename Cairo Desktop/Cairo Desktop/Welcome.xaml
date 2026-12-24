@@ -77,48 +77,6 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
-        <Border Style="{StaticResource CairoWindowContainer}" Name="bdrDesktop" Visibility="Collapsed" Padding="0,0,0,32">
-            <DockPanel LastChildFill="True">
-                <Button HorizontalAlignment="Center" DockPanel.Dock="Bottom" Name="btnGoPage4" Content="{Binding sInterface_Continue}" Style="{StaticResource CairoButtonStyle}"
-                            Click="btnGoPage4_Click" IsDefault="True" />
-                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,0,0,5">
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Vertical" Margin="0,54,0,0">
-                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Orientation="Vertical">
-                            <TextBlock Style="{StaticResource WelcomeHeading}" Text="{Binding sWelcome_DynamicDesktop}" />
-                            <TextBlock Style="{StaticResource WelcomeText}" Text="{Binding sWelcome_DesktopText}" />
-                            <TextBlock Style="{StaticResource WelcomeSubHeading}" Text="{Binding sWelcome_DesktopSec1Heading}" />
-                            <TextBlock Style="{StaticResource WelcomeSubText}" Text="{Binding sWelcome_DesktopSec1Text}" />
-                            <TextBlock Style="{StaticResource WelcomeSubHeading}" Text="{Binding sWelcome_DesktopSec2Heading}" />
-                            <TextBlock Style="{StaticResource WelcomeSubText}" Text="{Binding sWelcome_DesktopSec2Text}" />
-                        </StackPanel>
-                        <Border Style="{StaticResource TourBar}">
-                            <UniformGrid Rows="1">
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopToolbarBackIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Back)}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopToolbarUpIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Up)}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopToolbarHomeIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Home)}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopToolbarBrowseIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Browse)}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopToolbarForwardIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sDesktop_Forward)}" />
-                                </StackPanel>
-                            </UniformGrid>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </DockPanel>
-        </Border>
         <Border Style="{StaticResource CairoWindowContainer}" Name="bdrTaskbar" Visibility="Collapsed" Padding="0,0,0,32">
             <DockPanel LastChildFill="True">
                 <Button HorizontalAlignment="Center" DockPanel.Dock="Bottom" Name="btnAppGrabber" Content="{Binding sWelcome_FinishTour}" Style="{StaticResource CairoButtonStyle}"
@@ -127,10 +85,6 @@
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Vertical" Margin="0,54,0,0">
                         <Border Style="{StaticResource TourBar}">
                             <UniformGrid Rows="1">
-                                <StackPanel>
-                                    <Image Source="{DynamicResource DesktopOverlayIcon}" Width="22" Height="22" />
-                                    <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sWelcome_DesktopSec2Heading)}" />
-                                </StackPanel>
                                 <StackPanel>
                                     <Image Source="Resources\Welcome\cairoIcon.png" Width="22" Height="22" />
                                     <TextBlock Style="{StaticResource TourLabel}" Text="{Binding Path=(l10n:DisplayString.sCairoMenu_CairoSettings)}" />

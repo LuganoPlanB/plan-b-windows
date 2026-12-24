@@ -37,18 +37,10 @@ namespace CairoDesktop.Tests
             Assert.Equal("All", snapshot.Tasks.DefaultCategory);
             Assert.Equal(ProgramsLayoutMode.Right, snapshot.Tasks.ProgramsLayout.Known);
             Assert.Equal(MiddleClickMode.Launch, snapshot.Input.MiddleClick.Known);
-            Assert.True(snapshot.Input.OverlayHotKeyEnabled);
             Assert.True(snapshot.Input.MenuHotKeyEnabled);
-            Assert.Equal(new[] { "Win", "Shift", "D" }, snapshot.Input.OverlayHotKey);
             Assert.Equal(new[] { "Win", "Shift", "Z" }, snapshot.Input.MenuHotKey);
             Assert.Equal("Default", snapshot.Appearance.Theme);
             Assert.Equal(settings.Language, snapshot.Appearance.Language);
-            Assert.Equal(IconSize.ExtraLarge, snapshot.Appearance.DesktopIconSize);
-            Assert.Equal(DesktopLabelMode.Below, snapshot.Appearance.DesktopLabel.Known);
-            Assert.Equal("windowsDefaultBackground", snapshot.Appearance.BackgroundType.Raw);
-            Assert.Equal(DesktopBackgroundMode.Windows, snapshot.Appearance.BackgroundType.Known);
-            Assert.Equal(CairoWallpaperStyle.Stretch, snapshot.Appearance.ImageStyle.Known);
-            Assert.Equal(CairoWallpaperStyle.Stretch, snapshot.Appearance.BingStyle.Known);
             Assert.True(snapshot.Appearance.MenuShadow);
             Assert.True(snapshot.Appearance.MenuBlur);
             Assert.True(snapshot.Privacy.TaskPreviews);
@@ -66,8 +58,7 @@ namespace CairoDesktop.Tests
             var settings = new Settings
             {
                 TaskbarMode = value, TaskbarGroupingStyle = value, TaskbarMultiMonMode = value,
-                TaskbarMiddleClick = value, ProgramsMenuLayout = value, DesktopLabelPosition = value,
-                CairoBackgroundImageStyle = value, BingWallpaperStyle = value
+                TaskbarMiddleClick = value, ProgramsMenuLayout = value
             };
             var snapshot = FeatureSettings.Capture(settings);
             Check(snapshot.Bars.TaskbarMode, value);
@@ -75,9 +66,6 @@ namespace CairoDesktop.Tests
             Check(snapshot.Tasks.Monitors, value);
             Check(snapshot.Input.MiddleClick, value);
             Check(snapshot.Tasks.ProgramsLayout, value);
-            Check(snapshot.Appearance.DesktopLabel, value);
-            Check(snapshot.Appearance.ImageStyle, value);
-            Check(snapshot.Appearance.BingStyle, value);
         }
 
         private static void Check<T>(SavedMode<T> mode, int raw) where T : struct, Enum
@@ -87,41 +75,15 @@ namespace CairoDesktop.Tests
             if (mode.Known.HasValue) Assert.Equal(raw, Convert.ToInt32(mode.Known.Value));
         }
 
-        [Theory]
-        [InlineData("windowsDefaultBackground", DesktopBackgroundMode.Windows)]
-        [InlineData("cairoImageWallpaper", DesktopBackgroundMode.Image)]
-        [InlineData("cairoVideoWallpaper", DesktopBackgroundMode.Video)]
-        [InlineData("bingWallpaper", DesktopBackgroundMode.Bing)]
-        [InlineData("colorWallpaper", DesktopBackgroundMode.Color)]
-        [InlineData("WindowsDefaultBackground", null)]
-        [InlineData("CAIROIMAGEWALLPAPER", null)]
-        [InlineData("unknown-background", null)]
-        [InlineData("", null)]
-        [InlineData(null, null)]
-        public void BackgroundIdentifiersAreExactAndUnknownValuesKeepWindowsFallback(string raw, DesktopBackgroundMode? known)
-        {
-            var settings = new Settings { DesktopBackgroundType = raw };
-            var events = new List<string>();
-            settings.PropertyChanged += (_, e) => events.Add(e.PropertyName);
-            var mode = FeatureSettings.Capture(settings).Appearance.BackgroundType;
-            Assert.Equal(raw, mode.Raw);
-            Assert.Equal(known, mode.Known);
-            Assert.Equal(known ?? DesktopBackgroundMode.Windows, mode.Effective);
-            Assert.Equal(raw, settings.DesktopBackgroundType);
-            Assert.Empty(events);
-        }
-
         [Fact]
         public void CapturedValuesAndHotkeysAreDetachedFromMutablePreferences()
         {
             var settings = new Settings();
             var snapshot = FeatureSettings.Capture(settings);
-            settings.DesktopOverlayHotKey[2] = "X";
             settings.CairoMenuHotKey[2] = "Y";
             settings.Theme = "SyntheticTheme";
             settings.TaskbarButtonWidth = 301;
             settings.EnableTaskbarThumbnails = false;
-            Assert.Equal("D", snapshot.Input.OverlayHotKey[2]);
             Assert.Equal("Z", snapshot.Input.MenuHotKey[2]);
             Assert.Equal("Default", snapshot.Appearance.Theme);
             Assert.Equal(140, snapshot.Tasks.ButtonWidth);

@@ -25,7 +25,6 @@ namespace CairoDesktop.Infrastructure.Services
         private readonly BindingRegistrationOwner owner;
         private readonly IDisposable binding;
         private bool active, disposed;
-        private readonly Func<bool> desktopAllowed;
         private readonly Dictionary<BindingChord, string> unavailableLegacy = new();
         private readonly HashSet<(BindingChord Chord, string First, string Second)> inheritedLegacyCollisions = new();
         internal ConfigurationDiagnostic LastFailure { get; private set; }
@@ -33,12 +32,11 @@ namespace CairoDesktop.Infrastructure.Services
         internal int LastNativeAttemptId { get; private set; }
         internal HotKey NativeKey(BindingChord chord) => (owner.Find(chord) as NativeHandle)?.Key;
         public DesktopBindingService(Settings settings, ICommandService commands, IConfigurableActionService actions, IConfigurableActionTargets targets)
-            : this(settings, commands, actions, targets, null, () => !GroupPolicyHelper.NoDesktop) { }
+            : this(settings, commands, actions, targets, null) { }
         internal DesktopBindingService(Settings settings, ICommandService commands, IConfigurableActionService actions, IConfigurableActionTargets targets,
-            Func<BindingChord, Action, IBindingHandle> acquire, Func<bool> desktopAllowed)
+            Func<BindingChord, Action, IBindingHandle> acquire)
         {
             this.settings = settings; this.commands = commands; this.actions = actions; this.targets = targets;
-            this.desktopAllowed = desktopAllowed;
             dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             owner = new(acquire ?? NativeAcquire);
             binding = BindingConfigurationState.BindProjected(Validate, () => Apply(), Invoke, () => LastFailure, ResetFailure);
@@ -51,11 +49,9 @@ namespace CairoDesktop.Infrastructure.Services
             {
                 value.EnableCairoMenuHotKey = proposed.Input.MenuHotKeyEnabled;
                 value.CairoMenuHotKey = proposed.Input.MenuHotKey?.ToArray();
-                value.EnableDesktopOverlayHotKey = proposed.Input.OverlayHotKeyEnabled;
-                value.DesktopOverlayHotKey = proposed.Input.OverlayHotKey?.ToArray();
             }
             return BindingActionValidation.Validate(document, actions,
-                BindingConfigurationCompiler.LegacyChords(value, desktopAllowed()));
+                BindingConfigurationCompiler.LegacyChords(value));
         }
         internal void Activate()
         {
@@ -74,7 +70,7 @@ namespace CairoDesktop.Infrastructure.Services
         {
             if (args.PropertyName is nameof(Settings.CairoMenuHotKey) or nameof(Settings.EnableCairoMenuHotKey) or
                 nameof(Settings.EnableProgramsMenu) or nameof(Settings.EnableMenuExtraClock) or
-                nameof(Settings.EnableMenuExtraSearch) or nameof(Settings.EnableDesktop) or nameof(Settings.EnableDesktopOverlayHotKey) or nameof(Settings.DesktopOverlayHotKey))
+                nameof(Settings.EnableMenuExtraSearch))
             {
                 var command = args.PropertyName switch
                 {
@@ -82,7 +78,7 @@ namespace CairoDesktop.Infrastructure.Services
                     nameof(Settings.EnableProgramsMenu) => "ToggleProgramsMenu",
                     nameof(Settings.EnableMenuExtraClock) => "ToggleCalendar",
                     nameof(Settings.EnableMenuExtraSearch) => "ToggleSearch",
-                    _ => "ToggleDesktopOverlay"
+                    _ => "ToggleSearch"
                 };
                 Apply(reconsider: command);
             }
@@ -93,7 +89,6 @@ namespace CairoDesktop.Infrastructure.Services
             "shell.toggle-search" => settings.EnableMenuExtraSearch,
             "shell.toggle-menu" => settings.EnableCairoMenuHotKey,
             "shell.toggle-programs-menu" => settings.EnableProgramsMenu,
-            "shell.toggle-desktop-overlay" => settings.EnableDesktop && desktopAllowed() && settings.EnableDesktopOverlayHotKey,
             _ => true
         };
         internal void ResetFailure() { LastFailure = null; LastNativeErrorCode = 0; LastNativeAttemptId = 0; }
@@ -102,7 +97,7 @@ namespace CairoDesktop.Infrastructure.Services
             dispatcher.VerifyAccess();
             if (disposed || !active) return;
             var document = BindingConfigurationState.Current;
-            if (BindingActionValidation.Validate(document, actions, BindingConfigurationCompiler.LegacyChords(settings, desktopAllowed())) is { } error)
+            if (BindingActionValidation.Validate(document, actions, BindingConfigurationCompiler.LegacyChords(settings)) is { } error)
             { LastFailure = error; throw new InvalidOperationException(error.Code); }
             var desired = new Dictionary<BindingChord, Action>();
             var legacyCommands = new Dictionary<BindingChord, string>();
@@ -122,7 +117,6 @@ namespace CairoDesktop.Infrastructure.Services
             }
             void Saved(string[] chord, string command) { if (chord != null) Add(string.Join('+', chord), command); }
             if (settings.EnableCairoMenuHotKey) Saved(settings.CairoMenuHotKey, "ToggleCairoMenu");
-            if (settings.EnableDesktop && desktopAllowed() && settings.EnableDesktopOverlayHotKey) Saved(settings.DesktopOverlayHotKey, "ToggleDesktopOverlay");
             if (settings.EnableMenuExtraClock) Add("Win+Alt+D", "ToggleCalendar");
             if (settings.EnableMenuExtraSearch) Add("Win+S", "ToggleSearch");
             foreach (var entry in document.Entries.Where(entry => entry.Chord.HasValue))

@@ -13,7 +13,7 @@ namespace CairoDesktop.Common
     internal static class BarGeometry
     {
         internal static bool IsVertical(AppBarEdge edge) => edge is AppBarEdge.Left or AppBarEdge.Right;
-        internal static bool LauncherWidget(string id) => id is "quicklaunch" or "task-list" or "show-desktop";
+        internal static bool LauncherWidget(string id) => id is "quicklaunch" or "task-list";
         private static bool Valid(BarRectangle rect) => double.IsFinite(rect.Left) && double.IsFinite(rect.Top) &&
             double.IsFinite(rect.Width) && double.IsFinite(rect.Height) && double.IsFinite(rect.Right) && double.IsFinite(rect.Bottom) && rect.Width > 0 && rect.Height > 0;
 

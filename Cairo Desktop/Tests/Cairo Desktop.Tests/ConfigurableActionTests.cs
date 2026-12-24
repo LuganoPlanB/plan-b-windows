@@ -88,21 +88,39 @@ namespace CairoDesktop.Tests
         }
 
         [Fact]
-        public void ParameterizedExistingCommandDispatchesOnceToItsOriginalService()
+        public void SettingsCommandOpensTheRetainedSettingsOnceAndRejectsRetiredTabs()
         {
             var effects = new List<string>();
             using var host = Build(effects);
             var actions = Start(host);
-            var request = Request(arguments: new[] { Arg("TabIdentifier", "desktop") });
-            Assert.True(actions.Validate(request));
+            var retired = Request(arguments: new[] { Arg("TabIdentifier", "desktop") });
+            Assert.False(actions.Validate(retired));
+            Assert.False(actions.Invoke(retired));
+            Assert.False(host.Services.GetRequiredService<ICommandService>().InvokeCommand("OpenCairoSettings", ("TabIdentifier", "desktop")));
             Assert.Empty(effects);
-            Assert.True(actions.Invoke(request));
-            Assert.Equal(new[] { "settings.desktop" }, effects);
             Assert.True(actions.Invoke(Request()));
-            Assert.Equal(new[] { "settings.desktop", "settings.default" }, effects);
-            // Legacy callers still reach the original command and tab.
-            Assert.True(host.Services.GetRequiredService<ICommandService>().InvokeCommand("OpenCairoSettings", ("TabIdentifier", "desktop")));
-            Assert.Equal(3, effects.Count);
+            Assert.Equal(new[] { "settings.default" }, effects);
+        }
+
+        private static IHost ChoiceHost(TypedCommand command = null) => Build(configure: services =>
+        {
+            services.AddSingleton<ICairoCommand>(command ?? new TypedCommand("choice"));
+            services.AddSingleton(new ConfigurableCommandBinding(typeof(TypedCommand), new ActionDescriptor("choice", ActionScope.Shell, false,
+                new[] { new ActionParameterSchema("Mode", ActionValueKind.Choice, true, Choices: new[] { "compact", "expanded" }) })));
+        });
+
+        [Fact]
+        public void RetainedChoiceSchemaDispatchesAnExactAllowedValueOnce()
+        {
+            var command = new TypedCommand("choice");
+            using var host = ChoiceHost(command);
+            var actions = Start(host);
+            var request = Request("choice", arguments: new[] { Arg("Mode", "compact") });
+            Assert.True(actions.Validate(request)); Assert.Equal(0, command.Executions);
+            Assert.True(actions.Invoke(request)); Assert.Equal(1, command.Executions);
+            Assert.Equal(new[] { ("Mode", (object)"compact") }, command.Parameters);
+            Assert.False(actions.Invoke(Request("choice", arguments: new[] { Arg("Mode", "Compact") })));
+            Assert.Equal(1, command.Executions);
         }
 
         [Theory]
@@ -115,13 +133,13 @@ namespace CairoDesktop.Tests
         [InlineData("")]
         public void UnknownAndInjectionLikeChoicesHaveNoEffects(string value)
         {
-            var effects = new List<string>();
-            using var host = Build(effects);
+            var command = new TypedCommand("choice");
+            using var host = ChoiceHost(command);
             var actions = Start(host);
-            var request = Request(arguments: new[] { Arg("TabIdentifier", value) });
+            var request = Request("choice", arguments: new[] { Arg("Mode", value) });
             Assert.False(actions.Validate(request));
             Assert.False(actions.Invoke(request));
-            Assert.Empty(effects);
+            Assert.Equal(0, command.Executions);
         }
 
         [Theory]
@@ -132,10 +150,11 @@ namespace CairoDesktop.Tests
         [InlineData("{}")]
         public void WrongChoiceTypesAreRejected(string json)
         {
-            using var host = Build();
+            var command = new TypedCommand("choice");
+            using var host = ChoiceHost(command);
             var actions = Start(host);
             using var document = JsonDocument.Parse(json);
-            var request = Request(arguments: new[] { new ActionArgument("TabIdentifier", document.RootElement) });
+            var request = Request("choice", arguments: new[] { new ActionArgument("Mode", document.RootElement) });
             Assert.False(actions.Validate(request));
             Assert.False(actions.Invoke(request));
         }
@@ -409,7 +428,6 @@ namespace CairoDesktop.Tests
             private readonly List<string> effects;
             internal SettingsStub(List<string> effects) => this.effects = effects;
             public void Show() => effects.Add("settings.default");
-            public void Show(string tabIdentifier) => effects.Add("settings." + tabIdentifier);
         }
 
         private sealed class TypedCommand : ICairoCommand

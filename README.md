@@ -1,8 +1,8 @@
 # Plan-B Windows
 
-Plan-B Windows gives you a menu bar, taskbar and a desktop you can browse like
-a folder. Group apps in Programs, pin them to Quick Launch, or open a stack
-to see your newest files first.
+Plan-B Windows adds a menu bar, taskbar and Stacks folder browsing alongside
+Explorer. Group apps in Programs, pin them to Quick Launch, or open a stack
+to see your newest files first. Explorer owns the desktop.
 
 ## Try it on Windows 11
 
@@ -19,7 +19,7 @@ for the launch command and output folder. This preview is unsigned.
 **Looking for your old Programs menu?** Plan-B Windows starts with a separate
 profile. [Import your settings and menu](docs/development-profile.md) from
 the original installation or an earlier preview. If you've already customized
-the new desktop, you can [restore just the menu](docs/development-profile.md#restore-only-the-programs-menu-after-first-launch).
+Plan-B Windows, you can [restore just the menu](docs/development-profile.md#restore-only-the-programs-menu-after-first-launch).
 
 For source changes, [build and restart the app](docs/desktop-development.md)
 from PowerShell 7 while Explorer keeps running.

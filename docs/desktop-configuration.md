@@ -205,7 +205,7 @@ On-demand application discovery reads existing catalog targets, locally register
 package identities and the shell's current task identities. It does not enumerate
 folders, start task ingestion, launch applications or change any configuration or
 catalog file. Missing metadata still uses the normal automatic naming policy on
-desktop surfaces without requiring an alias file.
+application surfaces without requiring an alias file.
 
 The reusable discovery service returns safe proposed labels, their naming and
 inventory sources, opaque identity tokens, typed alias keys and numeric counts.
@@ -288,7 +288,7 @@ preference is successfully edited. File diagnostics have an independent lifetime
 an unchanged poll cannot erase a preference error, and fixing a preference cannot
 erase an invalid file. Apply failures use the failed key's actual safe TOML
 location when present; removal or preflight failures show a general reload action.
-Settings-triggered menu, extra and desktop hotkey changes run synchronously;
+Settings-triggered menu and extra hotkey changes run synchronously;
 a replacement chord must register before the old chord is released. Native
 refusal keeps the existing registration and restores the preference. Startup
 registration failures remain nonfatal diagnostics.

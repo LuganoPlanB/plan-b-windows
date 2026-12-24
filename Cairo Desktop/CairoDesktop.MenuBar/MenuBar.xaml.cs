@@ -97,7 +97,7 @@ namespace CairoDesktop.MenuBar
         private void setupChildren()
         {
             _navigationContext = new NavigationContext(_appGrabber, _commandService, _settings, StacksManager.Instance,
-                () => Width, () => (_host?.Services.GetService(typeof(IDesktopManager)) as IDesktopManager)?.IsEnabled == true,
+                () => Width,
                 OpenProgramsMenu, (catalog, app) =>
                 {
                     var integration = _host?.Services.GetService(typeof(CairoDesktop.MenuBar.Services.MenuConfigurationIntegration)) as CairoDesktop.MenuBar.Services.MenuConfigurationIntegration;

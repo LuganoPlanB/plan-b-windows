@@ -91,7 +91,7 @@ namespace CairoDesktop.Tests
             Assert.Same(running, context.Running); Assert.Same(popup, context.Popup); Assert.NotSame(context.Running, context.Popup);
             Assert.Same(geometry, context.Geometry); Assert.Null(context.Names); Assert.Null(context.Categories);
             Assert.Equal("primary", context.MonitorId); Assert.Equal(800, context.Bounds().Width); Assert.Equal(120, context.ButtonWidth()); Assert.True(context.ReportsBounds);
-            context.Focus(); context.Resize(); context.AnchorPopup(); context.SetPopup(true); context.Invoke("ToggleDesktopOverlay"); Assert.Equal(5, calls);
+            context.Focus(); context.Resize(); context.AnchorPopup(); context.SetPopup(true); context.Invoke("TaskView"); Assert.Equal(5, calls);
             context.Revoke(); context.Revoke(); Assert.Equal(6, calls); Assert.Equal(1, revoked); Assert.False(context.ReportsBounds);
             context.InvalidateLayout(); Assert.Equal(1, layouts);
             context.Focus(); context.Resize(); context.AnchorPopup(); context.SetPopup(true); context.Invoke("TaskView"); Assert.Equal(6, calls);
@@ -109,11 +109,11 @@ namespace CairoDesktop.Tests
         public Task RuntimePreservesInstancesThroughRefreshAndRemovesOneMonitor() => MenuSourcesTests.OnSta(() =>
         {
             using var runtime = new TaskWidgetRuntime(); var left = new Host("primary"); var right = new Host("secondary");
-            Assert.Empty(runtime.Refresh(left)); Assert.Empty(runtime.Refresh(right)); Assert.Equal(4, left.Panel.Children.Count); Assert.Equal(4, left.Creates);
-            var original = runtime.Views(left.BarId).ToArray(); Assert.Empty(runtime.Refresh(left)); Assert.Equal(4, left.Creates);
+            Assert.Empty(runtime.Refresh(left)); Assert.Empty(runtime.Refresh(right)); Assert.Equal(3, left.Panel.Children.Count); Assert.Equal(3, left.Creates);
+            var original = runtime.Views(left.BarId).ToArray(); Assert.Empty(runtime.Refresh(left)); Assert.Equal(3, left.Creates);
             Assert.Equal(original, runtime.Views(left.BarId)); Assert.NotSame(original[0], runtime.Views(right.BarId)[0]);
-            runtime.Remove(right.BarId); runtime.Remove(right.BarId); Assert.Empty(right.Panel.Children); Assert.Equal(4, right.Stops); Assert.Equal(original, runtime.Views(left.BarId));
-            runtime.Dispose(); runtime.Dispose(); Assert.Empty(left.Panel.Children); Assert.Equal(4, left.Stops);
+            runtime.Remove(right.BarId); runtime.Remove(right.BarId); Assert.Empty(right.Panel.Children); Assert.Equal(3, right.Stops); Assert.Equal(original, runtime.Views(left.BarId));
+            runtime.Dispose(); runtime.Dispose(); Assert.Empty(left.Panel.Children); Assert.Equal(3, left.Stops);
             return Task.CompletedTask;
         });
         [Fact]
@@ -123,7 +123,7 @@ namespace CairoDesktop.Tests
             Assert.Throws<ArgumentException>(() => runtime.Refresh(bad)); Assert.Equal(0, bad.Creates);
             bad.Location = WidgetLocation.Taskbar; bad.Enabled = false; Assert.Throws<ArgumentException>(() => runtime.Refresh(bad));
             var good = new Host("primary"); runtime.Refresh(good);
-            Assert.Throws<ArgumentException>(() => runtime.Refresh(new Host("primary"))); Assert.Equal(4, good.Creates);
+            Assert.Throws<ArgumentException>(() => runtime.Refresh(new Host("primary"))); Assert.Equal(3, good.Creates);
             return Task.CompletedTask;
         });
         [Fact]
@@ -134,7 +134,7 @@ namespace CairoDesktop.Tests
             var running = new ObservableCollection<object>(); var popup = new ObservableCollection<object>();
             var context = Context(new Settings(), Catalog(), new Window(), running, popup, runtime.Geometry, () => { });
             view.Mount(runtime, context); var children = runtime.Views(view.BarId).ToArray();
-            Assert.Equal(4, children.Length); Assert.Same(running, view.Windows.ItemsSource); Assert.Same(popup, view.PopupList.ItemsSource);
+            Assert.Equal(3, children.Length); Assert.Same(running, view.Windows.ItemsSource); Assert.Same(popup, view.PopupList.ItemsSource);
             Assert.Same(context, view.Windows.Context); Assert.Same(context, view.PopupList.Context); Assert.True(view.PopupList.PopupMode);
             view.Mount(runtime, context); Assert.Equal(children, runtime.Views(view.BarId));
             runtime.Refresh(view, TaskWidgetRuntime.Ids.Where(id => id != "task-list").Select(id => new WidgetPlacement(id, id)).ToArray());

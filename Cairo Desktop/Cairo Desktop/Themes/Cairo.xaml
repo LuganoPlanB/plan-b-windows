@@ -120,7 +120,6 @@
                       Offset="1.0" />
     </RadialGradientBrush>
 
-
     <!-- Search resources -->
     <SolidColorBrush Color="#FFFFFFFF"
                      x:Key="SearchTitleText" />
@@ -168,60 +167,17 @@
     </LinearGradientBrush>
 
     <!-- Folder view resources -->
-    <SolidColorBrush Color="#FFFFFFFF"
-                     x:Key="DesktopIconText" />
+
     <SolidColorBrush Color="#FFFFFFFF"
                      x:Key="StacksIconText" />
-    <LinearGradientBrush x:Key="DesktopHoverBackground"
-                         StartPoint="0,0"
-                         EndPoint="0,1">
-        <GradientStop Color="#44282828"
-                      Offset="0.0" />
-        <GradientStop Color="#44333333"
-                      Offset="1.0" />
-    </LinearGradientBrush>
-    <SolidColorBrush Color="#44FFFFFF"
-                     x:Key="DesktopHoverTopBorder" />
-    <SolidColorBrush Color="#77282828"
-                     x:Key="DesktopHoverBottomBorder" />
-    <SolidColorBrush Color="#70333333"
-                     x:Key="DesktopPressedBackground" />
-    <SolidColorBrush Color="#60FFFFFF"
-                     x:Key="DesktopPressedTopBorder" />
-    <SolidColorBrush Color="#99282828"
-                     x:Key="DesktopPressedBottomBorder" />
 
-    <!-- Desktop toolbar resources -->
-    <SolidColorBrush Color="#FF9b9b9b"
-                     x:Key="DesktopNavToolbarBorder" />
-    <LinearGradientBrush x:Key="DesktopNavToolbarBackground"
-                         StartPoint="0,0"
-                         EndPoint="0,1">
-        <GradientStop Color="#8261615f"
-                      Offset="0.0" />
-        <GradientStop Color="#aa131313"
-                      Offset="0.5" />
-        <GradientStop Color="#b2000000"
-                      Offset="0.5" />
-        <GradientStop Color="#b2000000"
-                      Offset="1.0" />
-    </LinearGradientBrush>
-    <DropShadowEffect x:Key="DesktopNavToolbarShadow"
-                      Color="Black"
-                      ShadowDepth="2"
-                      Direction="270"
-                      Opacity="0.6"
-                      BlurRadius="6" />
-    <DropShadowEffect x:Key="DesktopNavToolbarItemHoverEffect"
-                      Color="White"
-                      ShadowDepth="0"
-                      Opacity="1"
-                      BlurRadius="7" />
-    <DropShadowEffect x:Key="DesktopNavToolbarItemPressedEffect"
-                      Color="White"
-                      ShadowDepth="0"
-                      Opacity="1"
-                      BlurRadius="5" />
+
+
+
+
+
+
+
 
     <!-- Taskbar resources -->
     <system:Boolean x:Key="TaskBarWindowAllowsTransparency">True</system:Boolean>
@@ -602,22 +558,14 @@
                  UriSource="..\Resources\nullIcon.png"></BitmapImage>
     <BitmapImage x:Key="DateTimeIcon"
                  UriSource="..\Resources\dateTimeIcon.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopOverlayIcon"
-                 UriSource="..\Resources\desktopOverlayIcon.png"></BitmapImage>
+
 	<BitmapImage x:Key="TaskListMenuIcon"
                  UriSource="..\Resources\taskListIcon.png"></BitmapImage>
 	<BitmapImage x:Key="TaskViewIcon"
                  UriSource="..\Resources\taskViewIcon.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopToolbarBackIcon"
-                 UriSource="..\Resources\controlsBack.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopToolbarUpIcon"
-                 UriSource="..\Resources\controlsUp.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopToolbarForwardIcon"
-                 UriSource="..\Resources\controlsForward.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopToolbarBrowseIcon"
-                 UriSource="..\Resources\controlsBrowse.png"></BitmapImage>
-	<BitmapImage x:Key="DesktopToolbarHomeIcon"
-                 UriSource="..\Resources\controlsHome.png"></BitmapImage>
+
+
+
 
     <Style TargetType="{x:Type Control}">
         <Setter Property="Template">
@@ -2268,38 +2216,8 @@
         <Setter Property="Border.CornerRadius"
                 Value="0" />
     </Style>
-    <Style x:Key="CairoTaskbarButtonDesktopOverlay"
-           TargetType="{x:Type ToggleButton}"
-           BasedOn="{StaticResource CairoTaskbarButtonList}">
-        <Setter Property="Margin"
-                Value="-1,-1,0,0" />
-        <Setter Property="Border.CornerRadius"
-                Value="8,0,0,0" />
-    </Style>
-    <Style x:Key="CairoTaskbarFullButtonDesktopOverlay"
-           TargetType="{x:Type ToggleButton}"
-           BasedOn="{StaticResource CairoTaskbarButtonList}">
-        <Setter Property="Margin"
-                Value="0,-1,0,0" />
-        <Setter Property="Border.CornerRadius"
-                Value="0" />
-    </Style>
-    <Style x:Key="CairoTaskbarTopButtonDesktopOverlay"
-           TargetType="{x:Type ToggleButton}"
-           BasedOn="{StaticResource CairoTaskbarButtonList}">
-        <Setter Property="Margin"
-                Value="-1,0,0,-1" />
-        <Setter Property="Border.CornerRadius"
-                Value="0,0,0,8" />
-    </Style>
-    <Style x:Key="CairoTaskbarTopFullButtonDesktopOverlay"
-           TargetType="{x:Type ToggleButton}"
-           BasedOn="{StaticResource CairoTaskbarButtonList}">
-        <Setter Property="Margin"
-                Value="0,0,0,-1" />
-        <Setter Property="Border.CornerRadius"
-                Value="0" />
-    </Style>
+
+
 
     <!-- Dialogs -->
     <Style x:Key="CairoWindowStyle"
@@ -2853,75 +2771,9 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="CairoDesktopButtonStyle"
-           TargetType="{x:Type Button}"
-           BasedOn="{StaticResource CairoFileButtonStyle}">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Button}">
-                    <Border x:Name="Border"
-                            Margin="2,4,2,2"
-                            CornerRadius="3"
-                            BorderBrush="Transparent"
-                            BorderThickness="0,1,0,0">
-                        <Border x:Name="Border2"
-                                CornerRadius="3"
-                                BorderBrush="Transparent"
-                                BorderThickness="0,0,0,1">
-                            <ContentPresenter Margin="3"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                        </Border>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver"
-                                 Value="true">
-                            <Setter TargetName="Border"
-                                    Property="Background"
-                                    Value="{DynamicResource ResourceKey=DesktopHoverBackground}" />
-                            <Setter TargetName="Border"
-                                    Property="BorderBrush"
-                                    Value="{DynamicResource ResourceKey=DesktopHoverTopBorder}" />
-                            <Setter TargetName="Border2"
-                                    Property="BorderBrush"
-                                    Value="{DynamicResource ResourceKey=DesktopHoverBottomBorder}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed"
-                                 Value="true">
-                            <Setter TargetName="Border"
-                                    Property="Background"
-                                    Value="{DynamicResource ResourceKey=DesktopPressedBackground}" />
-                            <Setter TargetName="Border"
-                                    Property="BorderBrush"
-                                    Value="{DynamicResource ResourceKey=DesktopPressedTopBorder}" />
-                            <Setter TargetName="Border2"
-                                    Property="BorderBrush"
-                                    Value="{DynamicResource ResourceKey=DesktopPressedBottomBorder}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+
     <!-- Folder Views -->
-    <Style x:Key="DesktopFolderViewStyle"
-           TargetType="ItemsControl">
-        <Setter Property="FocusVisualStyle"
-                Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ItemsControl">
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto"
-                                  FocusVisualStyle="{x:Null}">
-                        <WrapPanel Orientation="Horizontal"
-                                   FlowDirection="LeftToRight"
-                                   IsItemsHost="True" />
-                    </ScrollViewer>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+
     <Style x:Key="FolderViewStyle"
            TargetType="ListView">
         <Setter Property="Height"
@@ -2968,90 +2820,8 @@
             </Trigger>
         </Style.Triggers>
     </Style>
-    
-    <!-- Desktop navigation toolbar -->
-    <Style x:Key="DesktopNavToolbar"
-           TargetType="{x:Type Border}">
-        <Setter Property="Width"
-                Value="188" />
-        <Setter Property="Height"
-                Value="42" />
-        <Setter Property="Margin"
-                Value="4,6,8,6" />
-        <Setter Property="BorderBrush"
-                Value="{DynamicResource ResourceKey=DesktopNavToolbarBorder}" />
-        <Setter Property="BorderThickness"
-                Value="1" />
-        <Setter Property="CornerRadius"
-                Value="3" />
-        <Setter Property="Opacity"
-                Value="0.6" />
-        <Setter Property="Background"
-                Value="{DynamicResource ResourceKey=DesktopNavToolbarBackground}" />
-        <Setter Property="Effect"
-                Value="{DynamicResource ResourceKey=DesktopNavToolbarShadow}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver"
-                     Value="True">
-                <Trigger.EnterActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                             To="0.9"
-                                             Duration="0:0:0.15" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                             To="0.6"
-                                             Duration="0:0:1" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </Trigger.ExitActions>
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="CairoDesktopNavItemStyle"
-           TargetType="{x:Type Button}">
-        <Setter Property="OverridesDefaultStyle"
-                Value="true" />
-        <Setter Property="Height"
-                Value="18" />
-        <Setter Property="Width"
-                Value="16" />
-        <Setter Property="HorizontalAlignment"
-                Value="Center" />
-        <Setter Property="VerticalAlignment"
-                Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <ContentPresenter x:Name="ContentPresenter"
-                                      Margin="0"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver"
-                     Value="true">
-                <Setter Property="Effect" Value="{DynamicResource ResourceKey=DesktopNavToolbarItemHoverEffect}" />
-            </Trigger>
-            <Trigger Property="IsPressed"
-                     Value="true">
-                <Setter Property="Effect" Value="{DynamicResource ResourceKey=DesktopNavToolbarItemPressedEffect}" />
-            </Trigger>
-            <Trigger Property="IsEnabled"
-                     Value="false">
-                <Setter Property="Opacity"
-                        Value="0.5" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
+
+
 
     <!-- Scrollbars -->
     <Style x:Key="ScrollBarPageButton"
@@ -4148,7 +3918,7 @@
             </Setter.Value>
         </Setter>
     </Style>
-    
+
     <!-- Styles for notification area and balloon notifications -->
     <Style x:Key="NotifyIconBorder"
            TargetType="Border">

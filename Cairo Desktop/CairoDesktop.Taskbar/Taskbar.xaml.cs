@@ -37,7 +37,6 @@ namespace CairoDesktop.Taskbar
         private TaskWindowList TasksList => TaskWidgets.Windows;
         private TaskWindowList TasksList2 => TaskWidgets.PopupList;
         private ListView quickLaunchList => TaskWidgets.Pins;
-        private ToggleButton btnDesktopOverlay => TaskWidgets.Desktop;
         private ToggleButton btnTaskList => TaskWidgets.ListButton;
         private Popup CairoTaskbarTaskList => TaskWidgets.Popup;
         private Border bdrTaskListPopup => TaskWidgets.PopupBorder;
@@ -55,8 +54,6 @@ namespace CairoDesktop.Taskbar
             get { return (double)GetValue(ButtonWidthProperty); }
             set { SetValue(ButtonWidthProperty, value); if (TaskWidgets != null) TaskWidgets.Windows.ButtonWidth = value; }
         }
-
-        private readonly IDesktopManager _desktopManager;
 
         private bool _disableAutoHide;
         public bool DisableAutoHide
@@ -91,7 +88,6 @@ namespace CairoDesktop.Taskbar
         public Taskbar(ICairoApplication cairoApplication,
             ShellManager shellManager,
             IWindowManager windowManager,
-            IDesktopManager desktopManager,
             IAppGrabber appGrabber,
             ICommandService commandService,
             Settings settings,
@@ -108,14 +104,13 @@ namespace CairoDesktop.Taskbar
 
             InitializeComponent();
             _widgets = widgets ?? new TaskWidgetRuntime(); _ownsWidgets = widgets == null;
-            foreach (string name in new[] { "TasksList", "TasksList2", "quickLaunchList", "btnDesktopOverlay", "btnTaskList", "CairoTaskbarTaskList", "bdrTaskListPopup", "bdrTaskView" })
+            foreach (string name in new[] { "TasksList", "TasksList2", "quickLaunchList", "btnTaskList", "CairoTaskbarTaskList", "bdrTaskListPopup", "bdrTaskView" })
                 RegisterName(name, TaskWidgets.FindName(name));
             TaskNames = names;
             TasksList.Names = TasksList2.Names = names;
             TasksList.Settings = TasksList2.Settings = settings;
             TasksList.Categories = TasksList2.Categories = categories;
             _appGrabber = appGrabber;
-            _desktopManager = desktopManager;
             _shellManager = shellManager;
             _commandService = commandService;
             _settings = settings;
@@ -160,7 +155,7 @@ namespace CairoDesktop.Taskbar
             bdrMain.DataContext = _settings;
             quickLaunchList.ItemsSource = _appGrabber.QuickLaunch;
 
-            setTaskbarDesktopOverlayButton();
+            bdrTaskbar.Padding = new Thickness(5, 0, 0, 0);
 
             // register for settings changes
             _settings.PropertyChanged += Settings_PropertyChanged;
@@ -214,24 +209,6 @@ namespace CairoDesktop.Taskbar
             setTaskbarWidthMode();
         }
 
-        private void setTaskbarDesktopOverlayButton()
-        {
-            if (_desktopManager.IsEnabled)
-            {
-                btnDesktopOverlay.Visibility = Visibility.Visible;
-                btnDesktopOverlay.DataContext = _desktopManager;
-                bdrBackground.DataContext = _desktopManager;
-                bdrTaskbar.Padding = new Thickness(0);
-            }
-            else
-            {
-                btnDesktopOverlay.Visibility = Visibility.Collapsed;
-                btnDesktopOverlay.DataContext = null;
-                bdrBackground.DataContext = null;
-                bdrTaskbar.Padding = new Thickness(5, 0, 0, 0);
-            }
-        }
-
         private void setDesiredHeight()
         {
             SetAppearanceBaseHeight(_settings.TaskbarButtonHeight + TaskbarLayout.IconPadding(_settings.TaskbarIconSize));
@@ -250,18 +227,9 @@ namespace CairoDesktop.Taskbar
             bdrTaskbar.Width = full ? ActualWidth : double.NaN;
             string prefix = TaskbarLayout.StylePrefix(_settings.TaskbarEdge == AppBarEdge.Top, full);
             bdrTaskbar.Style = FindResource(prefix + "BorderStyle") as Style;
-            btnDesktopOverlay.Style = FindResource(prefix + "ButtonDesktopOverlay") as Style;
             btnTaskList.Style = FindResource(prefix + "ButtonList") as Style;
 
             setTaskbarBlur();
-        }
-
-        private void SetDesktopPosition()
-        {
-            // if we are showing but not reserving space, tell the desktop to adjust here
-            // since we aren't changing the work area, it doesn't do this on its own
-            if (AppBarMode != AppBarMode.Normal && Screen.Primary)
-                _desktopManager.ResetPosition(false);
         }
 
         private bool IsValidHMonitor(IntPtr hMonitor)
@@ -304,7 +272,6 @@ namespace CairoDesktop.Taskbar
 
             setTaskButtonSize();
 
-            SetDesktopPosition();
         }
 
         private void TaskbarWindow_Loaded(object sender, RoutedEventArgs e)
@@ -329,7 +296,6 @@ namespace CairoDesktop.Taskbar
                     break;
                 case nameof(Settings.TaskbarMode):
                     AppBarMode = SettingToAppBarMode(_settings.TaskbarMode);
-                    SetDesktopPosition();
                     setTaskbarBlur();
                     break;
                 case nameof(Settings.MenuBarEdge):
@@ -341,15 +307,11 @@ namespace CairoDesktop.Taskbar
                     }
                     PeekDuringAutoHide();
                     setupTaskbarAppearance();
-                    SetDesktopPosition();
 
                     break;
                 case nameof(Settings.FullWidthTaskBar):
                     PeekDuringAutoHide();
                     setTaskbarWidthMode();
-                    break;
-                case nameof(Settings.EnableDesktop):
-                    setTaskbarDesktopOverlayButton();
                     break;
                 case nameof(Settings.EnableMenuBarAutoHide):
                 case nameof(Settings.EnableMenuBarMultiMon):
@@ -403,7 +365,7 @@ namespace CairoDesktop.Taskbar
             if (TasksList.Items.Groups == null) return;
 
             var layout = TaskbarLayout.FitButtons(ActualWidth, quickLaunchList.ActualWidth,
-                btnDesktopOverlay.ActualWidth, btnTaskList.ActualWidth, TasksList.Items.Groups.Count,
+                0, btnTaskList.ActualWidth, TasksList.Items.Groups.Count,
                 TasksList.Items.Count, _settings.TaskbarGroupingStyle, baseButtonWidth);
             ButtonWidth = layout.Width;
             if (isCondensed == layout.Condensed) return;

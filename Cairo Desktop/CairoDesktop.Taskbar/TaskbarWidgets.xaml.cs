@@ -15,7 +15,7 @@ using System.Collections.Generic;
 
 namespace CairoDesktop.Taskbar
 {
-    /// <summary>Four independently owned presentations; native placement stays with the bar adapter.</summary>
+    /// <summary>Independently owned presentations; native placement stays with the bar adapter.</summary>
     public partial class TaskbarWidgets : UserControl, ITaskWidgetPresentation, IDisposable
     {
         public static readonly DependencyProperty ContextProperty = DependencyProperty.Register(nameof(Context), typeof(TaskWidgetContext), typeof(TaskbarWidgets));
@@ -38,7 +38,6 @@ namespace CairoDesktop.Taskbar
         internal TaskWindowList Windows => TasksList;
         internal TaskWindowList PopupList => TasksList2;
         internal ListView Pins => quickLaunchList;
-        internal ToggleButton Desktop => btnDesktopOverlay;
         internal ToggleButton ListButton => btnTaskList;
         internal Popup Popup => CairoTaskbarTaskList;
         internal Border PopupBorder => bdrTaskListPopup;
@@ -78,7 +77,7 @@ namespace CairoDesktop.Taskbar
             TasksList.Categories = TasksList2.Categories = context.Categories;
             TasksList.ItemsSource = context.Running; TasksList2.ItemsSource = context.Popup;
             quickLaunchList.ItemsSource = context.Catalog.QuickLaunch;
-            foreach (var view in new FrameworkElement[] { quickLaunchList, TasksList, TaskListWidget, btnDesktopOverlay }) SetPresentationContext(view, context);
+            foreach (var view in new FrameworkElement[] { quickLaunchList, TasksList, TaskListWidget }) SetPresentationContext(view, context);
             var failures = service.Refresh(this, selected.Select(id => new WidgetPlacement(id, id)).ToArray());
             if (failures.Count != 0) throw new AggregateException(failures.Select(failure => failure.Error));
         }
@@ -93,7 +92,7 @@ namespace CairoDesktop.Taskbar
         {
             if (layout != null) { string id = Id(view); layout.Attach(BarId + id, id, (FrameworkElement)view); return; }
             // DockPanel's last child fills: a remounted popup must precede running windows.
-            object[] order = { btnDesktopOverlay, quickLaunchList, TaskListWidget, TasksList };
+            object[] order = { quickLaunchList, TaskListWidget, TasksList };
             int position = Array.IndexOf(order, view);
             int index = WidgetPanel.Children.Cast<object>().Count(child => Array.IndexOf(order, child) < position);
             WidgetPanel.Children.Insert(index, (UIElement)view);
@@ -107,7 +106,7 @@ namespace CairoDesktop.Taskbar
             }
             if (layout != null) layout.Detach(BarId + Id(view)); else WidgetPanel.Children.Remove((UIElement)view);
         }
-        private string Id(object view) => ReferenceEquals(view, btnDesktopOverlay) ? "show-desktop" : ReferenceEquals(view, quickLaunchList) ? "quicklaunch" : ReferenceEquals(view, TaskListWidget) ? "task-list" : "windows";
+        private string Id(object view) => ReferenceEquals(view, quickLaunchList) ? "quicklaunch" : ReferenceEquals(view, TaskListWidget) ? "task-list" : "windows";
         internal void SetVertical(bool value)
         {
             if (vertical == value) return;
@@ -139,7 +138,7 @@ namespace CairoDesktop.Taskbar
             }
             else { quickLaunchList.ItemsPanel = horizontalPins; quickLaunchList.ItemContainerStyle = horizontalPinStyle; }
             TaskListWidget.MinHeight = value ? 32 : 0;
-            foreach (var button in new[] { btnTaskList, btnDesktopOverlay })
+            foreach (var button in new[] { btnTaskList })
             {
                 if (value) { button.Width = double.NaN; button.MinHeight = 32; button.Margin = new Thickness(0); button.FocusVisualStyle = HorizontalRegionHost.CreateLauncherFocusVisual(); }
                 else { button.ClearValue(WidthProperty); button.ClearValue(MinHeightProperty); button.ClearValue(MarginProperty); button.ClearValue(Control.FocusVisualStyleProperty); }
@@ -158,7 +157,7 @@ namespace CairoDesktop.Taskbar
         }
         WidgetInstance ITaskWidgetPresentation.CreateWidget(string id) => new Instance(id switch
         {
-            "show-desktop" => btnDesktopOverlay, "quicklaunch" => quickLaunchList,
+            "quicklaunch" => quickLaunchList,
             "task-list" => TaskListWidget, "windows" => TasksList, _ => throw new ArgumentException("Unknown task widget.")
         });
         public void Dispose()
@@ -169,9 +168,8 @@ namespace CairoDesktop.Taskbar
             TasksList.Context = TasksList2.Context = null;
             BindingOperations.ClearBinding(TasksList, TaskWindowList.NamesProperty); BindingOperations.ClearBinding(TasksList2, TaskWindowList.NamesProperty);
             Context = null; runtime = null;
-            foreach (var view in new FrameworkElement[] { quickLaunchList, TasksList, TaskListWidget, btnDesktopOverlay }) SetPresentationContext(view, null);
+            foreach (var view in new FrameworkElement[] { quickLaunchList, TasksList, TaskListWidget }) SetPresentationContext(view, null);
         }
-        private void btnDesktopOverlay_Click(object sender, RoutedEventArgs args) => Context?.Invoke("ToggleDesktopOverlay");
         private void TaskView_Click(object sender, RoutedEventArgs args) => Context?.Invoke("TaskView");
         private void btnTaskList_Click(object sender, RoutedEventArgs args)
         { Context?.AnchorPopup(); Context?.Focus(); Context?.SetPopup(btnTaskList.IsChecked == true); }

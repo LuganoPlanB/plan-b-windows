@@ -56,13 +56,7 @@ namespace CairoDesktop.MenuBar
         private void Open_Click(object sender, RoutedEventArgs e)
         {
             if (Context?.IsActive != true) return;
-            OpenDir((sender as ICommandSource).CommandParameter.ToString(), true);
-        }
-
-        private void OpenDesktop_Click(object sender, RoutedEventArgs e)
-        {
-            if (Context?.IsActive != true) return;
-            OpenDir((sender as ICommandSource).CommandParameter.ToString(), false);
+            OpenDir((sender as ICommandSource).CommandParameter.ToString());
         }
 
         private void NameLabel_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -85,7 +79,7 @@ namespace CairoDesktop.MenuBar
                 ICommandSource cmdsrc = sender as ICommandSource;
                 if (cmdsrc?.CommandParameter is ShellFolder cmdparam)
                 {
-                    OpenDir(cmdparam.Path, !Context.Settings.FoldersOpenDesktopOverlay);
+                    OpenDir(cmdparam.Path);
                     e.Handled = true;
                 }
             }
@@ -95,11 +89,10 @@ namespace CairoDesktop.MenuBar
         /// Launches the FileManager specified in the application Settings object to the specified directory.
         /// </summary>
         /// <param name="directoryPath">Directory to open.</param>
-        /// <param name="alwaysOpenWithShell">If true, user preferences will not be honored and the shell will always be used to open the directory.</param>
-        internal void OpenDir(string directoryPath, bool alwaysOpenWithShell)
+        internal void OpenDir(string directoryPath)
         {
             if (Context?.IsActive != true) return;
-            if (!Context.Commands.InvokeCommand(alwaysOpenWithShell ? "OpenLocationInWindow" : "OpenLocation", ("Path", directoryPath)))
+            if (!Context.Commands.InvokeCommand("OpenLocationInWindow", ("Path", directoryPath)))
             {
                 CairoMessage.Show(Common.Localization.DisplayString.sError_FileNotFoundInfo, Common.Localization.DisplayString.sError_OhNo, MessageBoxButton.OK, CairoMessageImage.Error);
             }
@@ -268,19 +261,6 @@ namespace CairoDesktop.MenuBar
             if (Context?.IsActive != true) return;
             startPoint = null;
             ctxOpen = true;
-            // TODO: When this becomes an extension, use injected IDesktopManager
-            bool desktopAvailable = Context?.DesktopAvailable() == true;
-
-            ContextMenu menu = (sender as ContextMenu);
-            foreach (Control item in menu.Items)
-            {
-                if (item.Name == "miOpenOnDesktop")
-                {
-                    item.Visibility = (!Context.Settings.EnableDynamicDesktop || !desktopAvailable) ?
-                        Visibility.Collapsed : Visibility.Visible;
-                    return;
-                }
-            }
         }
 
         private void ContextMenu_Closed(object sender, RoutedEventArgs e)

@@ -8,8 +8,8 @@ namespace CairoDesktop.Common
 {
     internal static class SettingsValidation
     {
-        internal static bool RequiredFields(string theme, string[] overlayKeys, string[] menuKeys)
-            => theme != null && overlayKeys?.Length == 3 && menuKeys?.Length == 3;
+        internal static bool RequiredFields(string theme, string[] menuKeys)
+            => theme != null && menuKeys?.Length == 3;
     }
 
     // Load never modifies either source. Recovery is deliberately read-only until

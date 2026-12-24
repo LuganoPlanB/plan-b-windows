@@ -20,8 +20,6 @@ using System.Windows.Threading;
 using CairoDesktop.Application.Interfaces;
 using CairoDesktop.Application.Structs;
 using CairoDesktop.Common;
-using CairoDesktop.DynamicDesktop;
-using CairoDesktop.DynamicDesktop.Services;
 using CairoDesktop.MenuBar;
 using ManagedShell.ShellFolders;
 using WpfApplication = System.Windows.Application;
@@ -76,9 +74,6 @@ namespace CairoDesktop.Testing
             if (File.Exists(config)) throw new InvalidOperationException("Existing application profile");
             var settings = new Settings();
             SyntheticSettings.Publish(settings);
-            settings.DesktopDirectory = fixtures;
-            settings.EnableDynamicDesktop = false;
-            settings.FoldersOpenDesktopOverlay = false;
             settings.ShowStacksRemovableDrives = false;
             var app = new WpfApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
@@ -98,35 +93,13 @@ namespace CairoDesktop.Testing
             var grid = new Grid { Margin = new Thickness(12) };
             window.Content = grid;
             ShellFolder folder = null;
-            NavigationManager navigation = null;
-            System.ComponentModel.PropertyChangedEventHandler navigationHandler = null;
             FrameworkElement component;
             ItemsControl items;
             stage = "construct-" + options["component"];
-            if (options["component"] == "DesktopIcons")
-            {
-                navigation = new NavigationManager();
-                navigation.NavigateTo(fixtures);
-                if (!SamePath(navigation.CurrentItem.Path, fixtures)) throw new InvalidOperationException("Navigation fixture guard");
-                var manager = (DesktopManager)RuntimeHelpers.GetUninitializedObject(typeof(DesktopManager));
-                typeof(DesktopManager).GetProperty(nameof(DesktopManager.NavigationManager)).SetValue(manager, navigation);
-                var desktop = new DesktopIcons(manager, new NoCommands(), settings);
-                typeof(DesktopManager).GetProperty(nameof(DesktopManager.DesktopIconsControl)).SetValue(manager, desktop);
-                navigationHandler = (System.ComponentModel.PropertyChangedEventHandler)Delegate.CreateDelegate(typeof(System.ComponentModel.PropertyChangedEventHandler), manager,
-                    typeof(DesktopManager).GetMethod("NavigationManager_PropertyChanged", BindingFlags.NonPublic | BindingFlags.Instance));
-                navigation.PropertyChanged += navigationHandler;
-                component = desktop;
-                folder = desktop.Location;
-                if (!SamePath(folder.Path, fixtures)) throw new InvalidOperationException("Desktop fixture guard");
-                items = (ItemsControl)desktop.FindName("IconsControl");
-            }
-            else
-            {
-                folder = new ShellFolder(fixtures, IntPtr.Zero, true, false);
-                var stacks = new StacksScroller { DataContext = folder, VerticalAlignment = VerticalAlignment.Top };
-                component = stacks;
-                items = (ItemsControl)stacks.FindName("Scroller");
-            }
+            folder = new ShellFolder(fixtures, IntPtr.Zero, true, false);
+            var stacks = new StacksScroller { DataContext = folder, VerticalAlignment = VerticalAlignment.Top };
+            component = stacks;
+            items = (ItemsControl)stacks.FindName("Scroller");
             if (options["load-mode"] == "cold") grid.Children.Add(component);
             var inputGaps = new List<double>();
             long previousTick = Stopwatch.GetTimestamp();
@@ -140,7 +113,7 @@ namespace CairoDesktop.Testing
             report["variant"] = options["variant"];
             report["loadMode"] = options["load-mode"];
             report["theme"] = "pack://application:,,,/CairoDesktop;component/Themes/Cairo.xaml";
-            report["binarySha256"] = new[] { "CairoDesktop.dll", "CairoDesktop.Common.dll", "CairoDesktop.DynamicDesktop.dll", "CairoDesktop.MenuBar.dll", "ManagedShell.ShellFolders.dll" }.ToDictionary(name => name, name => Hash(File.ReadAllBytes(Path.Combine(options["binary-directory"], name))));
+            report["binarySha256"] = new[] { "CairoDesktop.dll", "CairoDesktop.Common.dll", "CairoDesktop.MenuBar.dll", "ManagedShell.ShellFolders.dll" }.ToDictionary(name => name, name => Hash(File.ReadAllBytes(Path.Combine(options["binary-directory"], name))));
             report["inputHash"] = Hash(Encoding.UTF8.GetBytes(string.Join("\n", Directory.GetFiles(fixtures).OrderBy(Path.GetFileName).Select(path => Path.GetFileName(path) + "\t" + File.GetLastWriteTimeUtc(path).Ticks))));
             window.Loaded += async (_, _) =>
             {
@@ -151,9 +124,9 @@ namespace CairoDesktop.Testing
                         stage = "off-tree-population";
                         var populationClock = Stopwatch.StartNew();
                         var source = folder.Files;
-                        await WaitFor(() => source.Count == expected.Length && (options["component"] != "DesktopIcons" || items.Items.Count == expected.Length), 90);
+                        await WaitFor(() => source.Count == expected.Length, 90);
                         if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
-                        report["offTreePopulation"] = new { milliseconds = populationClock.Elapsed.TotalMilliseconds, sourceCount = source.Count, viewCount = options["component"] == "DesktopIcons" ? (int?)items.Items.Count : null, componentLoaded = component.IsLoaded };
+                        report["offTreePopulation"] = new { milliseconds = populationClock.Elapsed.TotalMilliseconds, sourceCount = source.Count, viewCount = (int?)null, componentLoaded = component.IsLoaded };
                         grid.Children.Add(component);
                     }
                     stage = "ready";
@@ -183,9 +156,8 @@ namespace CairoDesktop.Testing
                     window.Activate();
                     AssertOrder(items, expected);
                     ScrollViewer scroll = Find<ScrollViewer>(items) ?? throw new InvalidOperationException("Scroll viewer");
-                    bool desktop = options["component"] == "DesktopIcons";
                     stage = "layout";
-                    var layout = ReadLayout(items, scroll, desktop);
+                    var layout = ReadLayout(items, scroll);
                     report["layout"] = layout;
                     if (!(bool)layout["horizontal"] || !(bool)layout["labelsInsideIcons"]) throw new InvalidOperationException("Component layout");
                     stage = "refresh";
@@ -230,20 +202,20 @@ namespace CairoDesktop.Testing
                     stage = "scroll";
                     FrameworkElement tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point before = tracked.PointToScreen(new Point());
-                    double initialOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
+                    double initialOffset = scroll.HorizontalOffset;
                     var wheelClock = Stopwatch.StartNew();
                     items.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
                     double nextInputTurn = await AwaitWithin(window.Dispatcher.InvokeAsync(() => wheelClock.Elapsed.TotalMilliseconds, DispatcherPriority.Input).Task,
                         wheelClock, 5_000, "Wheel observation deadline");
-                    await WaitForUntil(() => (desktop ? scroll.VerticalOffset : scroll.HorizontalOffset) > initialOffset, wheelClock, 5_000, 10);
+                    await WaitForUntil(() => (scroll.HorizontalOffset) > initialOffset, wheelClock, 5_000, 10);
                     window.UpdateLayout();
                     tracked = items.ItemContainerGenerator.ContainerFromIndex(3) as FrameworkElement;
                     Point after = tracked.PointToScreen(new Point());
-                    double finalOffset = desktop ? scroll.VerticalOffset : scroll.HorizontalOffset;
-                    bool moved = finalOffset > initialOffset && (desktop ? after.Y < before.Y : after.X < before.X);
+                    double finalOffset = scroll.HorizontalOffset;
+                    bool moved = finalOffset > initialOffset && (after.X < before.X);
                     CheckDeadline(wheelClock, 5_000, "Wheel observation deadline");
                     double movementMilliseconds = wheelClock.Elapsed.TotalMilliseconds;
-                    report["scroll"] = new { axis = desktop ? "vertical" : "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
+                    report["scroll"] = new { axis = "horizontal", initialOffset, finalOffset, physicalDeltaX = after.X - before.X, physicalDeltaY = after.Y - before.Y, nextInputTurnMilliseconds = nextInputTurn, movementMilliseconds, moved };
                     if (!moved) throw new InvalidOperationException("Actual scroll movement");
                     AssertOrder(items, expected);
                     await Present(window);
@@ -260,62 +232,32 @@ namespace CairoDesktop.Testing
                     await WaitFor(() => component.IsLoaded && items.Items.Count == expected.Length, 10);
                     await Task.Delay(100);
                     ScrollViewer reloadedScroll = Find<ScrollViewer>(items);
-                    bool reload = desktop ? ReferenceEquals(oldSource, items.ItemsSource) : ReferenceEquals(selection, ((ListView)items).SelectedItem) && reloadedScroll != null && Math.Abs(reloadedScroll.HorizontalOffset - finalOffset) < 0.01;
-                    bool settingsReload = true;
-                    if (component is DesktopIcons icons)
-                    {
-                        settings.DesktopLabelPosition = 1;
-                        await Task.Delay(50);
-                        settingsReload = ((DockPanel)icons.FindName("panel")).Margin.Left == 0;
-                        settings.DesktopLabelPosition = 0;
-                    }
-                    report["lifecycle"] = new { reload, settingsReload };
-                    if (options["variant"] == "after" && (!reload || !settingsReload)) throw new InvalidOperationException("Reload lifecycle");
+                    bool reload = ReferenceEquals(selection, ((ListView)items).SelectedItem) && reloadedScroll != null && Math.Abs(reloadedScroll.HorizontalOffset - finalOffset) < 0.01;
+                    report["lifecycle"] = new { reload };
+                    if (options["variant"] == "after" && !reload) throw new InvalidOperationException("Reload lifecycle");
                     stage = "navigation";
                     string nextRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-next-" + Guid.NewGuid().ToString("N"));
                     string[] nextOrder = CreateFixtures(nextRoot, 3);
                     ShellFile obsolete = folder.Files[0];
-                    bool rebound, clearedWhileUnloaded = true, borrowedSourceAlive = true, managerNavigation = true, originalOwnedReleased = true;
+                    bool rebound, clearedWhileUnloaded = true, borrowedSourceAlive = true;
                     var nextFolder = new ShellFolder(nextRoot, IntPtr.Zero, false, false);
                     try
                     {
-                        if (component is StacksScroller stacks)
-                        {
-                            grid.Children.Remove(stacks);
-                            await Task.Delay(100);
-                            stacks.DataContext = nextFolder;
-                            clearedWhileUnloaded = items.ItemsSource == null && ((ListView)items).SelectedItem == null;
-                            grid.Children.Add(stacks);
-                        }
-                        else ((DesktopIcons)component).Location = nextFolder;
+                        grid.Children.Remove(stacks);
+                        await Task.Delay(100);
+                        stacks.DataContext = nextFolder;
+                        clearedWhileUnloaded = items.ItemsSource == null && ((ListView)items).SelectedItem == null;
+                        grid.Children.Add(stacks);
                         await Task.Delay(150);
                         await Task.Run(() => obsolete.Refresh());
                         await Task.Delay(150);
                         rebound = items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(nextOrder);
-                        if (component is DesktopIcons desktopIcons)
-                        {
-                            desktopIcons.Location = folder;
-                            borrowedSourceAlive = nextFolder.Files.Count == 3;
-                            bool originalRestored = items.Items.Count == 1000 && !FolderDisposed(folder);
-                            desktopIcons.Location = nextFolder;
-                            ShellFolder originalOwned = folder;
-                            string thirdRoot = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "CairoComponents-navigation-" + Guid.NewGuid().ToString("N"));
-                            string[] thirdOrder = CreateFixtures(thirdRoot, 3);
-                            navigation.NavigateTo(thirdRoot);
-                            folder = desktopIcons.Location;
-                            await WaitFor(() => items.Items.Count == thirdOrder.Length, 10);
-                            managerNavigation = items.Items.Cast<ShellFile>().Select(file => file.Path).SequenceEqual(thirdOrder);
-                            originalOwnedReleased = originalRestored && FolderDisposed(originalOwned);
-                            borrowedSourceAlive &= !FolderDisposed(nextFolder) && nextFolder.Files.Count == 3;
-                            if (!FolderDisposed(nextFolder))
-                                using (var usable = new ShellFile(nextFolder, nextOrder[0])) borrowedSourceAlive &= usable.Path == nextOrder[0];
-                            if (!FolderDisposed(originalOwned)) originalOwned.Dispose();
-                        }
-                        else ((StacksScroller)component).DataContext = null;
+                        stacks.DataContext = null;
+                        borrowedSourceAlive = !FolderDisposed(nextFolder) && nextFolder.Files.Count == 3;
                     }
                     finally { if (!FolderDisposed(nextFolder)) nextFolder.Dispose(); }
-                    report["navigation"] = new { rebound, clearedWhileUnloaded, borrowedSourceAlive, managerNavigation, originalOwnedReleased, obsoleteNotificationSent = true };
-                    if (options["variant"] == "after" && (!rebound || !clearedWhileUnloaded || !borrowedSourceAlive || !managerNavigation || !originalOwnedReleased)) throw new InvalidOperationException("Navigation lifecycle");
+                    report["navigation"] = new { rebound, clearedWhileUnloaded, borrowedSourceAlive, obsoleteNotificationSent = true };
+                    if (options["variant"] == "after" && (!rebound || !clearedWhileUnloaded || !borrowedSourceAlive)) throw new InvalidOperationException("Navigation lifecycle");
                     if (!eventFaults.IsEmpty) throw new InvalidOperationException("Component event fault");
                     report["status"] = "passed";
                     exit = 0;
@@ -331,8 +273,6 @@ namespace CairoDesktop.Testing
                     grid.Children.Clear();
                     (component as IDisposable)?.Dispose();
                     if (!FolderDisposed(folder)) folder.Dispose();
-                    if (navigationHandler != null) navigation.PropertyChanged -= navigationHandler;
-                    navigation?.Dispose();
                     report["images"] = images;
                     report["eventFaults"] = eventFaults.ToArray();
                     report["completedUtc"] = DateTime.UtcNow;
@@ -388,10 +328,10 @@ namespace CairoDesktop.Testing
                 synchronizationContext = SynchronizationContext.Current?.GetType().FullName, apartment = Thread.CurrentThread.GetApartmentState().ToString(), eventFaultCount = eventFaults.Count };
         }
 
-        private static Dictionary<string, object> ReadLayout(ItemsControl items, ScrollViewer scroll, bool desktop)
+        private static Dictionary<string, object> ReadLayout(ItemsControl items, ScrollViewer scroll)
         {
-            var panel = desktop ? (Panel)Find<WrapPanel>(items) : Find<System.Windows.Controls.VirtualizingStackPanel>(items);
-            bool horizontal = desktop ? ((WrapPanel)panel).Orientation == Orientation.Horizontal : ((VirtualizingStackPanel)panel).Orientation == Orientation.Horizontal;
+            var panel = Find<System.Windows.Controls.VirtualizingStackPanel>(items);
+            bool horizontal = panel.Orientation == Orientation.Horizontal;
             horizontal &= panel.FlowDirection == FlowDirection.LeftToRight;
             var rows = new List<object>();
             var points = new List<Point>();
