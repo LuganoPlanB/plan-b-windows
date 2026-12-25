@@ -107,12 +107,14 @@ namespace PlanBDesktop.Tests
             Assert.Equal(Command, ownership.GetValue(StartupRegistration.PreviewReceipt));
         }
 
-        [Fact]
-        public void PreviewInstallerPriorValueReceiptRemainsTheOnlyRestorationOwner()
+        [Theory]
+        [InlineData(RegistryValueKind.ExpandString)]
+        [InlineData(RegistryValueKind.String)]
+        public void DisablingInstallerStartupRestoresOriginalTextAndType(RegistryValueKind kind)
         {
             using var ownership = ConfigureInstaller(true);
             ownership.SetValue("StartupOwned", Command, RegistryValueKind.String);
-            ownership.SetValue("StartupType", 2, RegistryValueKind.DWord);
+            ownership.SetValue("StartupType", (int)kind, RegistryValueKind.DWord);
             // NSIS stores the unexpanded text as REG_SZ and retains the original
             // registry kind separately in StartupType for exact restoration.
             ownership.SetValue("StartupPrevious", "%WINDIR%\\explorer.exe --keep", RegistryValueKind.String);
@@ -122,8 +124,66 @@ namespace PlanBDesktop.Tests
             Assert.Equal("%WINDIR%\\explorer.exe --keep", ownership.GetValue("StartupPrevious", null, RegistryValueOptions.DoNotExpandEnvironmentNames));
             Assert.Equal(RegistryValueKind.String, ownership.GetValueKind("StartupPrevious"));
             StartupRegistration.Update(root, Executable, false, directory);
-            Assert.Equal(Command, ownership.GetValue("StartupOwned"));
-            Assert.Equal(2, ownership.GetValue("StartupType"));
+            using var run = root.OpenSubKey(StartupRegistration.RunKey);
+            Assert.Equal(kind, run.GetValueKind(ApplicationIdentity.StartupEntry));
+            Assert.Equal("%WINDIR%\\explorer.exe --keep", run.GetValue(ApplicationIdentity.StartupEntry, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
+            Assert.Equal(new[] { "DesktopStartupReceiptSchema" }, ownership.GetValueNames());
+            Assert.Throws<IOException>(() => StartupRegistration.Update(root, Executable, true, directory));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DisablingInstallerStartupDoesNotRestorePlanBOrLeaveTwoReceipts(bool identical)
+        {
+            using var ownership = ConfigureInstaller(true);
+            ownership.SetValue("StartupOwned", Command);
+            ownership.SetValue("StartupType", identical ? 1 : 0);
+            if (identical) ownership.SetValue("StartupPrevious", Command);
+            StartupRegistration.Update(root, Executable, true, directory);
+            StartupRegistration.Update(root, Executable, false, directory);
+            Assert.False(StartupRegistration.IsEnabled(root, Executable));
+            Assert.Equal(new[] { "DesktopStartupReceiptSchema" }, ownership.GetValueNames());
+            StartupRegistration.Update(root, Executable, true, directory);
+            Assert.Equal(Command, ownership.GetValue(StartupRegistration.PreviewReceipt));
+            Assert.Null(ownership.GetValue("StartupOwned"));
+        }
+
+        [Fact]
+        public void DisablingInstallerStartupPreservesIndependentDeletionOrEdit()
+        {
+            using var ownership = ConfigureInstaller(true);
+            ownership.SetValue("StartupOwned", Command);
+            ownership.SetValue("StartupType", 1);
+            ownership.SetValue("StartupPrevious", "before");
+            using var run = root.CreateSubKey(StartupRegistration.RunKey);
+            StartupRegistration.Update(root, Executable, false, directory);
+            Assert.Null(run.GetValue(ApplicationIdentity.StartupEntry));
+            run.SetValue(ApplicationIdentity.StartupEntry, "after");
+            Assert.Throws<IOException>(() => StartupRegistration.Update(root, Executable, false, directory));
+            Assert.Equal("after", run.GetValue(ApplicationIdentity.StartupEntry));
+            Assert.Equal("before", ownership.GetValue("StartupPrevious"));
+        }
+
+        [Theory]
+        [InlineData("StartupType", "1")]
+        [InlineData("StartupType", 0)]
+        [InlineData("StartupType", 3)]
+        [InlineData("StartupPrevious", 1)]
+        [InlineData("StartupOwned", "other")]
+        [InlineData("DesktopStartupOwned", "duplicate")]
+        public void InvalidInstallerReceiptKeepsLiveCommandAndRecoveryData(string name, object value)
+        {
+            using var ownership = ConfigureInstaller(true);
+            ownership.SetValue("StartupOwned", Command);
+            ownership.SetValue("StartupType", 1);
+            ownership.SetValue("StartupPrevious", "before");
+            ownership.SetValue(name, name == StartupRegistration.PreviewReceipt ? Command : value);
+            using var run = root.CreateSubKey(StartupRegistration.RunKey);
+            run.SetValue(ApplicationIdentity.StartupEntry, Command);
+            Assert.Throws<IOException>(() => StartupRegistration.Update(root, Executable, false, directory));
+            Assert.Equal(Command, run.GetValue(ApplicationIdentity.StartupEntry));
+            Assert.NotNull(ownership.GetValue("StartupPrevious"));
         }
 
         [Fact]

@@ -9,6 +9,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace PlanBDesktop.Testing.Physical
 {
@@ -84,15 +85,33 @@ namespace PlanBDesktop.Testing.Physical
         public static bool OwnershipIniMatches(IEnumerable<string> lines,IEnumerable<string> payload)
         {
             if(lines==null || payload==null)return false;
-            var entries=new HashSet<string>(StringComparer.OrdinalIgnoreCase);bool section=false;
+            var entries=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool files=false, package=false, schema=false, appHost=false;
             foreach(string raw in lines)
             {
+                if(raw==null)return false;
                 string line=raw.Trim();if(line.Length==0)continue;
-                if(line=="[Files]"){if(section)return false;section=true;continue;}
-                int equals=line.LastIndexOf('=');if(!section || equals<=0 || line[(equals+1)..]!="1")return false;
+                if(!files){if(line!="[Files]")return false;files=true;continue;}
+                if(package)
+                {
+                    if(!schema && line=="Schema=1")schema=true;
+                    else if(!appHost && line=="AppHost=PlanBDesktop.exe")appHost=true;
+                    else return false;
+                    continue;
+                }
+                if(line=="[Package]"){package=true;continue;}
+                int equals=line.LastIndexOf('=');if(equals<=0 || line[(equals+1)..]!="1")return false;
                 string path=line[..equals].Replace('\\','/');if(!SafePayloadPath(path) || !entries.Add(path))return false;
             }
-            return section && entries.SetEquals(payload.Select(x=>x.Replace('\\','/')));
+            return schema && appHost && entries.Contains("PlanBDesktop.exe") &&
+                entries.SetEquals(payload.Select(x=>x.Replace('\\','/')));
+        }
+        public static bool OwnershipRegistrationMatches(RegistryKey owner)
+        {
+            if(owner==null || owner.SubKeyCount!=0 || owner.ValueCount!=2)return false;
+            foreach(string name in new[]{"ShortcutDecided","DesktopStartupReceiptSchema"})
+                if(owner.GetValue(name) is not int value || value!=1 || owner.GetValueKind(name)!=RegistryValueKind.DWord)return false;
+            return true;
         }
         public static string PayloadPath(string root,string relative)
         {

@@ -39,6 +39,12 @@ cohort. Merely observing an identical pre-existing command does not acquire it.
 An unrelated same-name command or a later user edit is preserved. The development
 installer retains its separate prior-value receipt for explicit installer startup
 opt-in, so removing that installation can restore the exact prior value and type.
+If you disable startup in Settings first, it restores the prior command with its
+original registry type and unexpanded text, then clears the installer receipt.
+If there was no prior command or it was the same exact Plan-B string, disabling
+startup removes that command. Settings leaves later edits and deletions alone.
+Reinstalling with `/STARTUP` keeps an existing Settings receipt instead of taking
+a second copy of the command.
 
 Before an upgrade changes payload or registration, `.planb-upgrade` retains all
 original payload files, opaque original uninstall files, the exported public

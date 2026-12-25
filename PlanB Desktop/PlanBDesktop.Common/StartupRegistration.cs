@@ -53,19 +53,30 @@ namespace PlanBDesktop.Common
                 throw new IOException("Installer ownership is ambiguous. The startup command was preserved.");
             RegistryKey receiptOwner = installed ? ownership : previewInstalled ? preview : null;
             string receiptName = installed ? Receipt : PreviewReceipt;
-            bool priorValueOwned = previewInstalled && preview.GetValue("StartupOwned") != null;
-            if (priorValueOwned && !IsExactCommand(preview, "StartupOwned", command))
-                throw new IOException("The installer's saved startup ownership changed. It was preserved.");
+            bool priorValueOwned = previewInstalled && HasValue(preview, "StartupOwned");
+            string previous = null;
+            RegistryValueKind previousKind = RegistryValueKind.None;
+            if (previewInstalled && !priorValueOwned && (HasValue(preview, "StartupPrevious") || HasValue(preview, "StartupType")))
+                throw new IOException("The installer's startup receipt is incomplete. It was preserved.");
             if (priorValueOwned)
             {
+                if (!IsExactCommand(preview, "StartupOwned", command) || HasValue(preview, PreviewReceipt))
+                    throw new IOException("The installer's saved startup ownership changed or is ambiguous. It was preserved.");
                 // NSIS keeps unexpanded prior text as REG_SZ; StartupType is
                 // the original kind that its uninstaller restores separately.
-                if (preview.GetValue("StartupType") is not int previousType || previousType < 0 || previousType > 2 ||
-                    previousType != 0 && (preview.GetValue("StartupPrevious", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string ||
-                        preview.GetValueKind("StartupPrevious") != RegistryValueKind.String))
+                if (preview.GetValue("StartupType") is not int previousType || previousType is < 0 or > 2 ||
+                    HasValue(preview, "StartupPrevious") != (previousType != 0))
                     throw new IOException("The installer's saved startup recovery information is incomplete. It was preserved.");
+                if (previousType != 0)
+                {
+                    if (preview.GetValueKind("StartupPrevious") != RegistryValueKind.String ||
+                        preview.GetValue("StartupPrevious", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string text)
+                        throw new IOException("The installer's saved startup command is invalid. It was preserved.");
+                    previous = text;
+                    previousKind = (RegistryValueKind)previousType;
+                }
             }
-            if (receiptOwner?.GetValue(receiptName) != null && !IsExactCommand(receiptOwner, receiptName, command))
+            if (HasValue(receiptOwner, receiptName) && !IsExactCommand(receiptOwner, receiptName, command))
                 throw new IOException("Startup ownership information changed. It was preserved; review the installer recovery instructions.");
             if (enabled)
             {
@@ -81,12 +92,27 @@ namespace PlanBDesktop.Common
             }
             else
             {
-                if (present) existing.DeleteValue(ApplicationIdentity.StartupEntry, false);
+                if (!present) return;
+                // Release the installer-owned slot before forgetting its backup.
+                // Restoring an identical REG_SZ would leave Plan-B enabled.
+                if (previous != null && !(previousKind == RegistryValueKind.String && previous == command))
+                    existing.SetValue(ApplicationIdentity.StartupEntry, previous, previousKind);
+                else
+                    existing.DeleteValue(ApplicationIdentity.StartupEntry);
+                if (priorValueOwned)
+                {
+                    preview.DeleteValue("StartupOwned");
+                    preview.DeleteValue("StartupType");
+                    preview.DeleteValue("StartupPrevious", false);
+                }
                 if (IsExactCommand(receiptOwner, receiptName, command)) receiptOwner.DeleteValue(receiptName, false);
             }
         }
 
         private static string Command(string executable) => "\"" + Path.GetFullPath(executable) + "\"";
+
+        private static bool HasValue(RegistryKey key, string name) =>
+            key != null && Array.Exists(key.GetValueNames(), value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase));
 
         private static bool IsExactCommand(RegistryKey key, string name, string command) =>
             key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string actual &&
