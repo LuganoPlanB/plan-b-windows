@@ -322,7 +322,7 @@ enable writes to a JSON profile already protected by settings recovery.
 
 Tomlyn 2.11.6 supplies the single TOML grammar and source spans. Its native .NET
 10 asset has no package dependencies and uses BSD-2-Clause; its complete notice
-ships under `LICENSES/Tomlyn-BSD-2-Clause.txt`. CsToml 1.8.6 was also evaluated:
+ships under `notices/Tomlyn-BSD-2-Clause.txt`. CsToml 1.8.6 was also evaluated:
 it targets .NET 10 under MIT but adds System.IO.Hashing. Tomlyn's full syntax tree,
 located duplicate-key diagnostics and shared container-depth control fit the
 configuration compiler without another parser or conversion grammar.

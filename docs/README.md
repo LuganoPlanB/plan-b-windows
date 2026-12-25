@@ -23,5 +23,5 @@
 Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
 Original work added to this fork, including this documentation, is licensed
-under [GNU GPLv3 or later](../LICENSES/GPL-3.0.txt). See the [license notice](../LICENSE)
+under [GNU GPLv3 or later](../LICENSES/GPL-3.0-or-later.txt). See the [license notice](../LICENSE)
 for inherited work and third-party components.

@@ -1,4 +1,5 @@
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2019 Cairo Development Team and community contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-or-later -->
 <!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
 <!-- Modifications are licensed under GPL-3.0-or-later. -->
 
@@ -33,7 +34,20 @@ safe application names and reversible editing instructions.
 Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
 All original contributions to this fork, past and future, are licensed under
-the [GNU General Public License, version 3 or later](LICENSES/GPL-3.0.txt)
+the [GNU General Public License, version 3 or later](LICENSES/GPL-3.0-or-later.txt)
 (GPLv3+). The inherited CairoShell code by the Cairo Development Team and
 community contributors retains its [Apache 2.0 license](LICENSES/Apache-2.0.txt).
 See [LICENSE](LICENSE) for the full notice and warranty disclaimer.
+
+### Licensing a change
+
+Add an SPDX license identifier and a copyright notice to new source files.
+Use `GPL-3.0-or-later` for original contributions. For inherited files, preserve
+the original notices and license and identify the copyright and license of your
+changes. Use an explicit entry in [REUSE.toml](REUSE.toml) for files that cannot
+contain comment headers, including artwork and JSON. When moving or deleting
+such files, update their entries in the same commit.
+
+Run `python -m pip install -r .github/reuse/requirements.txt` in a virtual
+environment, then run `python -m reuse lint` from the repository root.
+GitHub Actions runs the same check, and Dependabot tracks REUSE updates.

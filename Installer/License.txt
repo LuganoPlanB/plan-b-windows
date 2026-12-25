@@ -11,7 +11,7 @@ to inherited files, new code, tests, documentation and artwork.
 
 You may redistribute and modify Plan B Windows under those terms. It comes
 WITHOUT ANY WARRANTY, including the implied warranties of MERCHANTABILITY
-or FITNESS FOR A PARTICULAR PURPOSE. See LICENSES/GPL-3.0.txt.
+or FITNESS FOR A PARTICULAR PURPOSE. See LICENSES/GPL-3.0-or-later.txt.
 
 Inherited work
 ==============
