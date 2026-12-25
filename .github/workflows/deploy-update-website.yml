@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
+name: Deploy Windows updates website
+
+on:
+  workflow_call:
+    inputs:
+      appcast-sha256:
+        description: SHA-256 of the signed appcast staged in the Pages artifact
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: github.repository == 'LuganoPlanB/windows' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+    - id: deployment
+      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+    - name: Verify the deployed update feed
+      env:
+        APPCAST_SHA256: ${{ inputs.appcast-sha256 }}
+      run: |
+        appcast=https://plan-b.foundation/windows/updates/appcast.xml
+        [[ "$APPCAST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+        for _ in {1..12}; do
+          if curl --fail --silent --show-error --proto '=https' --max-time 10 \
+              --output "$RUNNER_TEMP/appcast.xml" "$appcast" &&
+             printf '%s  %s\n' "$APPCAST_SHA256" "$RUNNER_TEMP/appcast.xml" | sha256sum --check --status; then
+            echo "Verified $appcast" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sleep 10
+        done
+        echo 'The public appcast does not match the deployed feed.' >&2
+        exit 1
