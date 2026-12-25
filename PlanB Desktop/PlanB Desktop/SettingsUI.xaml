@@ -315,8 +315,6 @@
                               Name="chkRunAtLogOn">
                         <Label Content="{Binding Path=(l10n:DisplayString.sSettings_General_RunAtLogOn)}" />
                     </CheckBox>
-                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Appearance)}"
-                               Style="{StaticResource SettingGroupHeader}" />
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_General_Language)}" />
                         <ComboBox Name="cboLangSelect"
@@ -325,6 +323,11 @@
                                   IsEditable="False"
                                   SelectedValue="{Binding Path=Language, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
+                </StackPanel>
+            </TabItem>
+
+            <TabItem x:Name="TabAppearance" Header="{Binding Path=(l10n:DisplayString.sSettings_Appearance)}">
+                <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_General_Theme)}"
                                    ToolTip="{Binding Path=(l10n:DisplayString.sSettings_General_ThemeTooltip)}" />
@@ -350,6 +353,16 @@
                                   Content="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFontItalic)}"
                                   Click="DesktopFontSelectionChanged" />
                     </StackPanel>
+                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_MenuBar)}"
+                               Style="{StaticResource SettingGroupHeader}" />
+                    <self:BarColorEditor x:Name="MenuColorsEditor" Value="{Binding MenuBarColors}"
+                                         TextResourceKey="MenuHeaderForeground"
+                                         BackgroundResourceKey="MenuBarBackground" />
+                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Appearance_Dock)}"
+                               Style="{StaticResource SettingGroupHeader}" />
+                    <self:BarColorEditor x:Name="DockColorsEditor" Value="{Binding DockColors}"
+                                         TextResourceKey="TaskbarItemForeground"
+                                         BackgroundResourceKey="TaskbarBottomBackground" />
                 </StackPanel>
             </TabItem>
 

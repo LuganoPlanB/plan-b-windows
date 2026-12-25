@@ -490,6 +490,22 @@ namespace PlanBDesktop.Common.Localization
         public static string sSettings_Taskbar => getString();
 
         public static string sSettings_Appearance => getString();
+        public static string sSettings_Appearance_Dock => getString();
+        public static string sSettings_Appearance_TextColor => getString();
+        public static string sSettings_Appearance_ResetTextColor => getString();
+        public static string sSettings_Appearance_Background => getString();
+        public static string sSettings_Appearance_ThemeDefault => getString();
+        public static string sSettings_Appearance_Solid => getString();
+        public static string sSettings_Appearance_Vertical => getString();
+        public static string sSettings_Appearance_Horizontal => getString();
+        public static string sSettings_Appearance_Both => getString();
+        public static string sSettings_Appearance_FillColor => getString();
+        public static string sSettings_Appearance_TopColor => getString();
+        public static string sSettings_Appearance_BottomColor => getString();
+        public static string sSettings_Appearance_LeftColor => getString();
+        public static string sSettings_Appearance_RightColor => getString();
+        public static string sSettings_Appearance_MiddleColor => getString();
+        public static string sSettings_Appearance_ResetMiddleColor => getString();
 
         public static string sSettings_Advanced => getString();
 

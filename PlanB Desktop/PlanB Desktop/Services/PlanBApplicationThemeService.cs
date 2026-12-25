@@ -172,7 +172,7 @@ namespace PlanBDesktop.Services
                     if (window is PlanBDesktop.Infrastructure.ObjectModel.PlanBAppBarWindow bar) bar.ApplyAppearanceMetrics();
                     window.InvalidateMeasure();
                 }
-            });
+            }, barColors: () => (_settings.MenuBarColors, _settings.DockColors));
             _appearance.Refresh();
         }
 
@@ -247,6 +247,10 @@ namespace PlanBDesktop.Services
             {
                 case nameof(Settings.Theme):
                     SetThemeFromSettings();
+                    break;
+                case nameof(Settings.MenuBarColors):
+                case nameof(Settings.DockColors):
+                    RefreshAppearance();
                     break;
                 case nameof(Settings.DesktopFont):
                     RefreshDesktopFont();

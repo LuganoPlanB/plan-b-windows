@@ -904,7 +904,7 @@
                             <Setter Property="MinHeight"
                                     Value="24" />
                             <Setter Property="Foreground"
-                                    Value="{DynamicResource ResourceKey=MenuItemForeground}" />
+                                    Value="{DynamicResource ResourceKey=MenuHeaderForeground}" />
                             <Setter Property="FontSize"
                                     Value="{DynamicResource ResourceKey=LargeFontSize}" />
                             <Setter Property="FontFamily" Value="{DynamicResource DesktopFontFamily}" />
