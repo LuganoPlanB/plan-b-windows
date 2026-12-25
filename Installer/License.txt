@@ -1,15 +1,15 @@
-Plan-B Windows
+Plan B Windows
 ==============
 
 Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation
 
-All original contributions to Plan-B Windows, from the start of this fork
+All original contributions to Plan B Windows, from the start of this fork
 onward, are licensed under the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or (at your
 option) any later version (GPL-3.0-or-later). This includes modifications
 to inherited files, new code, tests, documentation and artwork.
 
-You may redistribute and modify Plan-B Windows under those terms. It comes
+You may redistribute and modify Plan B Windows under those terms. It comes
 WITHOUT ANY WARRANTY, including the implied warranties of MERCHANTABILITY
 or FITNESS FOR A PARTICULAR PURPOSE. See LICENSES/GPL-3.0.txt.
 

@@ -1,18 +1,23 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
 using PlanBDesktop.Common;
-using PlanBDesktop.AppGrabber;
 
 namespace PlanBDesktop.Tests
 {
+    // Seed synthetic profiles for configuration tests without invoking the app.
     internal static class SelectedProfileImport
     {
         internal static int Import(ApplicationProfile profile, string settings = null, string stacks = null, string programs = null)
         {
-            int count = 0;
-            if (settings != null && ProfileMigration.Import(settings, profile.SettingsFile, bytes => ProfileMigration.Settings(bytes))) count++;
-            if (stacks != null && ProfileMigration.Import(stacks, profile.StacksFile, ProfileMigration.Stacks)) count++;
-            if (programs != null && ProfileMigration.Import(programs, profile.AppGrabberFile, bytes => { CategoryList.ValidateProfile(bytes); return bytes; })) count++;
-            return count;
+            profile.EnsureDirectories();
+            return Seed(settings, profile.SettingsFile) + Seed(stacks, profile.StacksFile) + Seed(programs, profile.AppGrabberFile);
+        }
+
+        private static int Seed(string source, string destination)
+        {
+            if (source == null || File.Exists(destination)) return 0;
+            File.Copy(source, destination);
+            File.Copy(source, destination + ".migration-backup");
+            return 1;
         }
     }
 }

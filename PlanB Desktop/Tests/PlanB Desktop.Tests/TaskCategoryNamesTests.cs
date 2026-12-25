@@ -10,8 +10,8 @@ namespace PlanBDesktop.Tests
         [Fact]
         public void OnlyKnownExactExplicitHeadingsHaveCategoryProvenance()
         {
-            var names = new TaskCategoryNames(new[] { "Editors", "制作", "محرر", "Windows", "Plan-B Windows", "Uncategorized", "", "  ", null });
-            foreach (var heading in new[] { "Editors", "制作", "محرر", "Windows", "Plan-B Windows", "Uncategorized" })
+            var names = new TaskCategoryNames(new[] { "Editors", "制作", "محرر", "Windows", "Plan B Windows", "Uncategorized", "", "  ", null });
+            foreach (var heading in new[] { "Editors", "制作", "محرر", "Windows", "Plan B Windows", "Uncategorized" })
             { Assert.True(names.TryGetLabel(heading, out var label)); Assert.Equal(heading, label); }
             foreach (object key in new object[] { @"C:\Private\Docs\Code.exe", "Example_abc!Draw", "Budget-private-2026.xlsx", "editors", "", "  ", null, new object() })
             { Assert.False(names.TryGetLabel(key, out var label)); Assert.Null(label); }

@@ -1,12 +1,11 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Restore', 'Build', 'Test', 'Verify', 'Publish', 'Package')]
+    [ValidateSet('Restore', 'Build', 'Test', 'Verify', 'Publish')]
     [string]$Target = 'Verify',
     [ValidateSet('x64')]
     [string]$Profile,
     [string]$ArtifactsDirectory = 'artifacts',
-    [string]$NsisPath,
     [string]$ReleaseVersion
 )
 
@@ -36,10 +35,10 @@ $suites = @(
     @{ name = 'PlanB Desktop.Tests'; minimum = 2 }
 )
 
-if ($Profile -and $Target -notin @('Restore', 'Build', 'Publish', 'Package')) { throw '-Profile applies to Restore, Build, Publish and Package only.' }
-if ($Target -in @('Publish', 'Package') -and !$Profile) { throw "$Target requires -Profile." }
+if ($Profile -and $Target -notin @('Restore', 'Build', 'Publish')) { throw '-Profile applies to Restore, Build, Publish only.' }
+if ($Target -eq 'Publish' -and !$Profile) { throw "$Target requires -Profile." }
 $rows = @($matrix | Where-Object { !$Profile -or $_.profile -eq $Profile })
-if ($Target -in @('Publish', 'Package')) {
+if ($Target -eq 'Publish') {
     $destination = [IO.Path]::GetFullPath((Join-Path $root "PlanB Desktop/PlanB Desktop/bin/Release/$($rows[0].framework)/$($rows[0].directory)"))
     if ($artifacts -eq $destination -or $artifacts.StartsWith($destination + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'ArtifactsDirectory must be outside the selected publish destination.'
@@ -172,7 +171,7 @@ function Test-All {
 
 function Publish-App($row) {
     Restore-App $row
-    # Stage a fresh publish tree before replacing the fixed NSIS input directory.
+    # Stage a fresh publish tree before replacing the fixed input directory.
     $staging = Join-Path $run "publish/$($row.profile)"
     Invoke-DotNet @('publish', $app, '-c', 'Release', '-f', $row.framework, '--no-restore',
         '-p:RestoreLockedMode=true', '-p:EnableNETAnalyzers=true', '-p:RunAnalyzers=true', '-p:RunAnalyzersDuringBuild=true',
@@ -258,12 +257,6 @@ try {
             Test-All
         }
         Publish { Publish-App $rows[0] }
-        Package {
-            Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
-            $compiler = Resolve-Nsis $NsisPath
-            Publish-App $rows[0]
-            $summary.package = New-PlanBPackage -PublishDirectory (Join-Path $run "publish/$Profile") -OutputDirectory (Join-Path $run 'packages') -Compiler $compiler -RepositoryRoot $root
-        }
     }
     $summary.succeeded = $true
 } catch {

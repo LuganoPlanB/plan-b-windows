@@ -24,7 +24,7 @@ namespace PlanBDesktop.Tests
             return new PhysicalReview { Schema=1, RunId=id, ExpiresUtc=DateTimeOffset.UtcNow.AddHours(1), MachineName="synthetic-machine", UserSid="synthetic-principal",
                 SessionId=7, Workspace=root, Head=new string('a',40), Tree=new string('b',40), BaseCommit=new string('c',40),
                 Host="host/PlanBDesktop.ComponentHost.dll", Binaries="bin", DotnetPath=Path.Combine(root,"dotnet.exe"), DotnetSha256=new string('d',64), SdkVersion="10.0.405",
-                OutputDirectory=Path.Combine(root,"artifacts","physical-desktop",id), ProfileLocalDirectory=Path.Combine(root,"local","PlanB.Windows"), ProfileRoamingDirectory=Path.Combine(root,"roaming","PlanB.Windows"),
+                OutputDirectory=Path.Combine(root,"artifacts","physical-desktop",id), ProfileLocalDirectory=Path.Combine(root,"local","plan-b-windows"), ProfileRoamingDirectory=Path.Combine(root,"roaming","plan-b-windows"),
                 Scenario="HorizontalBars", Scale="Low", TimeoutSeconds=300, Baseline=new DisplayState {Width=1366,Height=768,Dpi=96,TextPercent=100,Frequency=60,BitsPerPixel=32},
                 Files=new[]{new ReviewedFile {Path="host/PlanBDesktop.ComponentHost.dll",Sha256=new string('e',64)}} };
         }
@@ -451,7 +451,7 @@ namespace PlanBDesktop.Tests
         public void InstalledPayloadRejectsUnsafeAliasedOrHookedInputs()
         {
             Assert.Equal(12,PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(InstalledPayload())).Count);
-            foreach(string path in new[]{"../escape","C:/escape","/absolute","a//b","a/./b","a/CON.dll","a/name.","a/name ","a/$temp","a;line","Tests/hook.dll","PlanB.SampleWidget.dll","Microsoft.CodeAnalysis.CSharp.Scripting.dll",".planb-owned.ini"})
+            foreach(string path in new[]{"../escape","C:/escape","/absolute","a//b","a/./b","a/CON.dll","a/name.","a/name ","a/$temp","a;line","Tests/hook.dll","PlanB.SampleWidget.dll","Microsoft.CodeAnalysis.CSharp.Scripting.dll"})
             {var files=InstalledPayload();files.Add(new{path,sha256=new string('a',64),architecture="data"});Assert.Throws<PhysicalGuardException>(()=>PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(files)));}
             var duplicate=InstalledPayload();duplicate.Add(new{path="planbdesktop.EXE",sha256=new string('a',64),architecture="AMD64"});Assert.Throws<PhysicalGuardException>(()=>PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(duplicate)));
         }
@@ -462,57 +462,6 @@ namespace PlanBDesktop.Tests
             {var files=InstalledPayload();files.RemoveAt(complete.IndexOf(missing));Assert.Throws<PhysicalGuardException>(()=>PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(files)));}
             var wrong=InstalledPayload();wrong[0]=new{path="PlanBDesktop.exe",sha256=new string('a',64),architecture="I386"};Assert.Throws<PhysicalGuardException>(()=>PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(wrong)));
             wrong=InstalledPayload();wrong[0]=new{path="PlanBDesktop.exe",sha256="bad",architecture="AMD64"};Assert.Throws<PhysicalGuardException>(()=>PhysicalInstalledPolicy.ValidatePayload(InstalledFiles(wrong)));
-        }
-        [Fact]
-        public void InstalledOwnershipIniRequiresExactGeneratedFilesAndNoExtras()
-        {
-            var payload=new[]{"PlanBDesktop.exe","LICENSES/Apache-2.0.txt"};
-            var files=new[]{"[Files]","PlanBDesktop.exe=1","LICENSES\\Apache-2.0.txt=1"};
-            var metadata=new[]{"[Package]","Schema=1","AppHost=PlanBDesktop.exe"};
-            var lines=files.Concat(metadata).ToArray();
-            Assert.True(PhysicalInstalledPolicy.OwnershipIniMatches(lines,payload));
-            Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(files,payload));
-            foreach(string line in lines)
-            {
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Where(x=>x!=line),payload));
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.SelectMany(x=>x==line?new[]{x,x}:new[]{x}),payload));
-            }
-            foreach(string extra in new[]{"[Other]","Unknown=1","../outside=1","PlanBDesktop.exe=1","Schema=2"})
-            {
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(files.Append(extra).Concat(metadata),payload));
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Append(extra),payload));
-            }
-            foreach(string wrong in new[]{"Schema=2","AppHost=Other.exe","PlanBDesktop.exe=0"})
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Select(x=>x.StartsWith(wrong.Split('=')[0]+"=",StringComparison.Ordinal)?wrong:x),payload));
-        }
-        [Fact]
-        public void InstalledOwnershipRegistryRequiresExactlyTheTwoShippingDwords()
-        {
-            string path=@"Software\PlanB-ownership-test-"+Guid.NewGuid().ToString("N");
-            try
-            {
-                using var owner=Registry.CurrentUser.CreateSubKey(path);
-                owner.SetValue("ShortcutDecided",1);
-                owner.SetValue("DesktopStartupReceiptSchema",1);
-                Assert.True(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
-                foreach(string field in owner.GetValueNames())
-                {
-                    owner.DeleteValue(field);
-                    Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
-                    foreach(object wrong in new object[]{"1",1L,0,2})
-                    {
-                        owner.SetValue(field,wrong,wrong is long ? RegistryValueKind.QWord : RegistryValueKind.Unknown);
-                        Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
-                    }
-                    owner.SetValue(field,1);
-                }
-                owner.SetValue("StartupOwned","unknown");
-                Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
-                owner.DeleteValue("StartupOwned");
-                using var child=owner.CreateSubKey("unknown");
-                Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
-            }
-            finally { Registry.CurrentUser.DeleteSubKeyTree(path,false); }
         }
         [Theory]
         [InlineData("DesktopIntegrated")]

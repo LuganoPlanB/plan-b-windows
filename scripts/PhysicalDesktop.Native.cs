@@ -100,8 +100,8 @@ namespace PlanBDesktop.Testing.Physical
             state.Active = Active(state.SessionId); state.Interactive = Environment.UserInteractive;
             state.DefaultInputDesktop = DefaultDesktop(); state.Remote = HostedDesktopNative.GetSystemMetrics(0x1000) != 0;
             state.Monitors = HostedDesktopNative.GetSystemMetrics(80);
-            state.ProfileLocalDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PlanB.Windows");
-            state.ProfileRoamingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PlanB.Windows");
+            state.ProfileLocalDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "plan-b-windows");
+            state.ProfileRoamingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "plan-b-windows");
             return state;
         }
         public static ConsoleState ReadIdentityAndDisplay()
@@ -221,7 +221,7 @@ namespace PlanBDesktop.Testing.Physical
         {
             PhysicalDesktopPolicy.Require(review.Scenario=="InstalledRecovery" && review.AllowPerUserInstallation,"physical-installation-not-authorized");
             PhysicalDesktopPolicy.ValidateConsole(review,ReadIdentity(),false,false);
-            string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","PlanB.Windows","PlanBDesktop.exe");
+            string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","plan-b-windows","PlanBDesktop.exe");
             PhysicalDesktopPolicy.RejectLinks(expected);
             using(var app=Process.GetProcessById(appPid))
                 PhysicalDesktopPolicy.Require(!app.HasExited && app.SessionId==review.SessionId && app.StartTime.ToUniversalTime().Ticks==appStart &&

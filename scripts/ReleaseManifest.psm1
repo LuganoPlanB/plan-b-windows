@@ -18,16 +18,16 @@ function Get-ReleaseSource([string]$RepositoryRoot) {
 function New-ReleaseManifest {
     param([string]$PublishDirectory, [string]$OutputDirectory, [string]$Installer,
         [array]$Inputs, [hashtable]$Source, [hashtable]$Toolchain, [string]$ReleaseVersion)
-    $compiler = @{type='application';name='NSIS';version=$Toolchain.nsis}
+    $compiler = @{type='application';name='Inno Setup';version=$Toolchain.inno}
     $appVersion = $Source.revision
     if ($ReleaseVersion) {
         if ($Source.dirty -ne $false -or !$Toolchain.innoSha256 -or !$Toolchain.inno -or
             $ReleaseVersion -cnotmatch '^\d+\.\d+\.\d+$' -or
-            (Split-Path $Installer -Leaf) -cne "Plan-B-Windows-$ReleaseVersion-x64.exe") { throw 'Invalid release candidate.' }
+            (Split-Path $Installer -Leaf) -cne "plan-b-windows-$ReleaseVersion-x64.exe") { throw 'Invalid release candidate.' }
         $compiler = @{type='application';name='Inno Setup';version=$Toolchain.inno}
         $appVersion = $ReleaseVersion
     }
-    if (!$Inputs.Count -or !$Source.revision -or !$Toolchain.sdk -or (!$ReleaseVersion -and !$Toolchain.nsisSha256)) { throw 'Missing release provenance.' }
+    if (!$Inputs.Count -or !$Source.revision -or !$Toolchain.sdk -or (!$ReleaseVersion -and !$Toolchain.innoSha256)) { throw 'Missing release provenance.' }
     if (@($Inputs | Where-Object { $_.path -match '(^|[\\/])WinSparkle\.dll$' }).Count) { throw 'Disabled WinSparkle must not ship.' }
     $depsPath = Join-Path $PublishDirectory 'PlanBDesktop.deps.json'
     $deps = Get-Content -LiteralPath $depsPath -Raw | ConvertFrom-Json -AsHashtable
@@ -167,7 +167,7 @@ function New-ReleaseManifest {
     foreach ($file in $files) {
         $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='planb:origins';value=($file.origins -join ',')})}
     }
-    @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='Plan-B Windows';version=$appVersion
+    @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='Plan B Windows';version=$appVersion
         copyright='Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'
         licenses=@(@{expression='Apache-2.0 AND GPL-3.0-or-later'})
     };tools=@{components=@(@{type='application';name='dotnet-sdk';version=$Toolchain.sdk},$compiler)}}; components=$components;dependencies=$dependencies } |
@@ -194,7 +194,7 @@ function Assert-ReleaseManifest([string]$OutputDirectory, [string]$PublishDirect
     }
     if (@($names | Sort-Object -Unique).Count -ne 3 -or (Compare-Object $expected @($names | Sort-Object))) { throw 'Release checksum inventory mismatch.' }
     if ((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $installerName)).Hash -cne $manifest.installer.sha256) { throw 'Installer manifest hash mismatch.' }
-    if (!$manifest.source.revision -or !$manifest.toolchain.sdk -or (!$manifest.toolchain.nsisSha256 -and !$manifest.toolchain.innoSha256) -or !$manifest.files.Count) { throw 'Missing release provenance.' }
+    if (!$manifest.source.revision -or !$manifest.toolchain.sdk -or !$manifest.toolchain.innoSha256 -or !$manifest.files.Count) { throw 'Missing release provenance.' }
     if ($manifest.signing.status -ne 'unsigned') { throw 'Unexpected signing status.' }
     if ($manifest.publicReleaseAllowed) { Assert-PublicRelease $manifest }
     $recorded = @($manifest.files.path | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
@@ -211,7 +211,7 @@ function Assert-PublicRelease($Manifest) {
         $Manifest.source.revision -cmatch '^[0-9a-f]{40}$' -and $Manifest.signing.status -eq 'unsigned' -and
         $Manifest.toolchain.innoSha256 -match '^[a-f0-9]{64}$' -and $Manifest.toolchain.inno -and
         $Manifest.version -cmatch '^\d+\.\d+\.\d+$' -and
-        $Manifest.installer.path -ceq "Plan-B-Windows-$($Manifest.version)-x64.exe") { return }
+        $Manifest.installer.path -ceq "plan-b-windows-$($Manifest.version)-x64.exe") { return }
     throw 'Public release disabled: expected a clean, versioned Inno Setup build.'
 }
 

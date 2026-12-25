@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a change to Plan-B Windows.
+about: Suggest a change to Plan B Windows.
 ---
 
 ## What are you trying to do?

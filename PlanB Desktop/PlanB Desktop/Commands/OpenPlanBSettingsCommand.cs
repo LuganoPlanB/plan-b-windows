@@ -31,7 +31,7 @@ namespace PlanBDesktop.Commands
     {
         public string Identifier => "OpenPlanBSettings";
 
-        public string Description => "Opens the Plan-B Windows settings window.";
+        public string Description => "Opens the Plan B Windows settings window.";
 
         public string Label => DisplayString.sPlanBMenu_PlanBSettings;
 

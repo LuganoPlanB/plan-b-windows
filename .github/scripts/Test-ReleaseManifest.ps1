@@ -53,7 +53,7 @@ try {
     $pack = Join-Path $packageRoot 'microsoft.netcore.app.runtime.win-x64/10.0.5'
     New-Item -ItemType Directory -Force $pack | Out-Null
     Set-Content (Join-Path $pack 'microsoft.netcore.app.runtime.win-x64.nuspec') '<package><metadata><license type="expression">MIT</license><repository url="https://github.com/dotnet/dotnet" commit="fixture" /></metadata></package>'
-    $tools = @{sdk='10.0.401';nsis='3.10';nsisSha256=('c'*64);packageRoot=$packageRoot}
+    $tools = @{sdk='10.0.401';inno='6.4.3';innoSha256=('c'*64);packageRoot=$packageRoot}
     $legacy = Join-Path $packageRoot 'runtime.win-x64.runtime.native.system.data.sqlclient.sni/4.4.0'
     New-Item -ItemType Directory -Force $legacy | Out-Null
     $legacyNuspec = Join-Path $legacy 'runtime.win-x64.runtime.native.system.data.sqlclient.sni.nuspec'

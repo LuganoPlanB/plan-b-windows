@@ -42,7 +42,7 @@ namespace PlanBDesktop.Common
             }, id is "" or "extensions" ? null : id));
             return new(new[]
             {
-                new MenuDefinition("plan-b", new("Plan-B Windows"), null, items.ToArray()),
+                new MenuDefinition("plan-b", new("Plan B Windows"), null, items.ToArray()),
                 new MenuDefinition("programs", new(ResourceKey: "sProgramsMenu"), "programs", Array.Empty<MenuReference>()),
                 new MenuDefinition("places", new(ResourceKey: "sPlacesMenu"), "places", Array.Empty<MenuReference>())
             });

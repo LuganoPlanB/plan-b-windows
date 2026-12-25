@@ -1,4 +1,4 @@
-﻿using PlanBDesktop.AppGrabber;
+using PlanBDesktop.AppGrabber;
 using PlanBDesktop.Application.Interfaces;
 using PlanBDesktop.Common.Logging;
 using PlanBDesktop.Common;
@@ -44,18 +44,13 @@ namespace PlanBDesktop
             catch (Exception ex)
             {
                 LifecycleRecovery.Current?.RequireRecovery("startup failed: " + ex.GetType().Name);
-                System.Windows.MessageBox.Show("Plan-B Windows could not start. Explorer remains responsible for the Windows desktop. Start Plan-B Windows with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
-                    "Plan-B Windows recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show("Plan B Windows could not start. Explorer remains responsible for the Windows desktop. Start Plan B Windows with /recovery=true to bypass optional extensions and themes. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory,
+                    "Plan B Windows recovery", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return 2;
             }
         }
 
         internal const int ExplorerWaitAttempts = 50;
-
-        internal static string ProfileArgumentDiagnostic(string[] args) =>
-            Array.Exists(args, arg => arg.StartsWith("--import-", StringComparison.Ordinal))
-                ? "GUI profile import switches are retired. Exit Plan-B Windows and run PlanB.Cli.exe profile import --programs <absolute-source-file> (or --stacks / --settings). See docs/development-profile.md for validated settings field selections. Originals remain intact."
-                : null;
 
         internal static bool WaitForExplorer(Func<bool> available, Action pause)
         {
@@ -95,18 +90,6 @@ namespace PlanBDesktop
                 return 1;
             }
 
-            if (ProfileArgumentDiagnostic(args) is string importMessage)
-            {
-                Console.Error.WriteLine(importMessage);
-                System.Windows.MessageBox.Show(importMessage, ApplicationIdentity.DisplayName);
-                return 3;
-            }
-            try { ApplicationIdentity.Profile.RequireMigrationComplete(CategoryList.IsMigrationCandidate); }
-            catch (IOException ex)
-            {
-                System.Windows.MessageBox.Show(ex.Message, ApplicationIdentity.DisplayName);
-                return 3;
-            }
             ApplicationIdentity.Profile.EnsureDirectories();
             LifecycleRecovery.Current = new LifecycleRecovery(ApplicationIdentity.Profile.LocalDirectory,
                 () => DateTime.UtcNow, Array.Exists(args, arg => string.Equals(arg, "/recovery=true", StringComparison.OrdinalIgnoreCase)));
@@ -115,7 +98,7 @@ namespace PlanBDesktop
             // Absence never grants Plan-B ownership of login or the desktop.
             if (!WaitForExplorer(ExplorerAvailable, () => System.Threading.Thread.Sleep(100)))
             {
-                string message = "Explorer is unavailable in this session after waiting five seconds. Plan-B Windows did not start. Start Explorer from Task Manager, then try again. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory;
+                string message = "Explorer is unavailable in this session after waiting five seconds. Plan B Windows did not start. Start Explorer from Task Manager, then try again. Diagnostics: " + ApplicationIdentity.Profile.LocalDirectory;
                 LifecycleRecovery.Current.Record("startup blocked", message);
                 System.Diagnostics.Trace.TraceError(message);
                 Console.Error.WriteLine(message);

@@ -41,13 +41,8 @@ foreach ($file in $inputs.path -match '^(PlanBDesktop|PlanB\.Cli).*\.(dll|exe)$'
 }
 
 New-Item $out -ItemType Directory | Out-Null
-$upgradeInputs = Join-Path $root 'artifacts/inno-inputs'
-if (Test-Path -LiteralPath $upgradeInputs) { throw 'A fresh artifacts/inno-inputs directory is required.' }
-New-Item -ItemType Directory -Path $upgradeInputs | Out-Null
-$upgradeCatalog = Join-Path $upgradeInputs 'UpgradeCatalog.iss'
-New-InnoUpgradeCatalog -RepositoryRoot $root -CurrentInputs $inputs -OutputPath $upgradeCatalog
 $log = Join-Path $root 'artifacts/inno.log'
-& $Compiler "/O$out" "/DStageDir=$stage" "/DReleaseVersion=$Version" "/DUpgradeCatalog=$upgradeCatalog" ./Installer/PlanBWindows.iss 2>&1 | Tee-Object -FilePath $log
+& $Compiler "/O$out" "/DStageDir=$stage" "/DReleaseVersion=$Version" ./Installer/PlanBWindows.iss 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -or (Select-String -Path $log -Pattern '^Warning:')) { throw 'Inno Setup compilation failed or emitted warnings.' }
 if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: Inno Setup ([0-9.]+)') { throw 'Missing compiler version.' }
 $tools = @{packageRoot=$packageRoot;inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
@@ -55,5 +50,5 @@ $tools.sdk = (& dotnet --version | Out-String).Trim()
 if ($LASTEXITCODE) { throw 'Cannot record SDK.' }
 $after = Get-ReleaseSource $root
 if ($after.dirty -or $after.revision -ne $source.revision) { throw 'Source changed during build.' }
-New-ReleaseManifest -PublishDirectory $stage -OutputDirectory $out -Installer "$out/Plan-B-Windows-$Version-x64.exe" `
+New-ReleaseManifest -PublishDirectory $stage -OutputDirectory $out -Installer "$out/plan-b-windows-$Version-x64.exe" `
     -Inputs $inputs -Source $source -Toolchain $tools -ReleaseVersion $Version

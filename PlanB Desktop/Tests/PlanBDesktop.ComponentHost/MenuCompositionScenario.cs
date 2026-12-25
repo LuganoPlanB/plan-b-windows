@@ -262,7 +262,7 @@ namespace PlanBDesktop.Testing
                 var original = stored.CategoryList.Where(category => category.Type != AppCategoryType.All).SelectMany(category => category).Single();
                 string appId = "catalog." + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(original.Target))).ToLowerInvariant();
                 var targets = new Targets(appId, original);
-                var about = new Command("AboutPlanB", "About Plan-B Windows");
+                var about = new Command("AboutPlanB", "About Plan B Windows");
                 var unavailable = new Command("SyntheticUnavailable", "Unavailable action"); unavailable.Metadata.Available = false;
                 var browser = new Command("OpenLocationInWindow", "Open folder") { Run = args =>
                 { Require(args.Length == 1 && args[0].name == "Path" && string.Equals((string)args[0].value, browse, StringComparison.Ordinal), "exact-pinned-folder-browser-dispatch"); return true; } };
@@ -386,7 +386,7 @@ namespace PlanBDesktop.Testing
                         Require(about.Calls == before + 1 && !tools.IsSubmenuOpen, "native-enter-dismisses-and-dispatches-once");
                         tools.IsSubmenuOpen = true; await ComponentScenario.Present(bar); rows = Rows(tools);
                         about.Metadata.Set("About the desktop", false); Require(Rows(tools).Count(row => Text(row) == "About the desktop" && !row.IsEnabled) == 2, "all-repeated-occurrences-refresh");
-                        about.Metadata.Set("About Plan-B Windows", true); Require(Rows(tools).Where(row => Text(row) == about.Metadata.Label).All(row => row.IsEnabled), "availability-restored");
+                        about.Metadata.Set("About Plan B Windows", true); Require(Rows(tools).Where(row => Text(row) == about.Metadata.Label).All(row => row.IsEnabled), "availability-restored");
                         var more = Rows(tools).Single(row => Text(row) == "More actions"); more.IsSubmenuOpen = true; await ComponentScenario.Present(bar);
                         var nestedPrograms = Rows(more).Single(row => Text(row) == "Nested Programs"); nestedPrograms.IsSubmenuOpen = true; await ComponentScenario.Present(bar);
                         Require(Rows(nestedPrograms)[0].Header is ProgramsMenu, "nested-programs-keeps-real-search-and-drag-control");

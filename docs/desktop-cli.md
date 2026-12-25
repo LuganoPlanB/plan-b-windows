@@ -1,10 +1,10 @@
-# Plan-B Windows configuration CLI
+# Plan B Windows configuration CLI
 
 The published folder includes `PlanB.Cli.exe`, a console companion. Invoke it
 directly from PowerShell. It works while the desktop is closed or running and
 never starts a desktop, imports a profile, loads plugins or executes commands.
 Keep it beside the other published files. The existing `PlanBDesktop.exe`
-startup and profile import arguments remain available.
+startup arguments remain available.
 
 ```powershell
 .\PlanB.Cli.exe commands list --json

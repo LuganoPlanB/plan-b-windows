@@ -1,10 +1,10 @@
-# Plan-B Windows documentation
+# Plan B Windows documentation
 
 ## Set up your desktop
 
 - [Customize your desktop](customization.md) starts with tested portable examples and explains editing, aliases and clearing overrides.
 - [Build and run on Windows 11](BUILDING.md) explains how to try the desktop without installing it.
-- [Preserve a v0.1.0 profile](development-profile.md) explains the explicit one-time migration and retained originals. You can [select just Programs or Stacks](development-profile.md#import-selected-files-once).
+- [Profile locations and backups](development-profile.md) explains where Plan B Windows stores its data.
 - [Recover the desktop](RECOVERY.md) walks you through starting Explorer and finding the log if the shell stops responding.
 
 ## Work on the project
@@ -13,7 +13,6 @@
 - [Architecture](ARCHITECTURE.md) traces a settings change and a folder refresh through the code.
 - [Tests and coverage](TESTING.md) covers regression tests, benchmarks and the limits of hosted desktop tests.
 - [Continuous integration](CI.md) explains what runs on a pull request and how version checks work.
-- [Candidate checklist](CANDIDATE-CHECKLIST.md) lists the evidence to collect before accepting a build.
 - [Packaging and rollback](RELEASING.md) explains how to check the files in an installer and return to a previous build.
 
 ## License

@@ -133,7 +133,7 @@ try {
     Pass 'documented public catalogs'
     # Hold the production single-instance name so a desktop cannot start during
     # the no-instance request. No endpoint, host or real profile is created.
-    $created = $false; $mutex = [Threading.Mutex]::new($true,'PlanB.Windows',[ref]$created)
+    $created = $false; $mutex = [Threading.Mutex]::new($true,'plan-b-windows',[ref]$created)
     try {
         if (!$created -or @(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count) { throw 'Reload check requires no PlanBDesktop instance' }
         Invoke-Guide 'reload' 5 | Out-Null

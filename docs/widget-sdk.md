@@ -47,7 +47,7 @@ The leaf must be exactly `widget.json`; devices, alternate streams, redirects,
 unknown fields and path/URI defaults are rejected. A sidecar cannot grant trust.
 
 To activate reviewed code, manually copy only `PlanB.SampleWidget.dll` into
-`%LOCALAPPDATA%/PlanB.Windows/Extensions/TrustedWidgets`, then explicitly launch
+`%LOCALAPPDATA%/plan-b-windows/Extensions/TrustedWidgets`, then explicitly launch
 `PlanBDesktop.exe /trustedwidgets=true`. The host also recognizes
 the local `Extensions/TrustedWidgets` directory beside its executable. It never
 recurses from the legacy extension directory into this directory. The old
@@ -60,7 +60,7 @@ The profile's `compatibility` menu-bar slot controls presentation independently:
 removing it hides external/legacy widgets but does not revoke execution trust.
 API 1 supplies schema defaults. To override them, place this independent
 data-only file at
-`%LOCALAPPDATA%/PlanB.Windows/Extensions/TrustedWidgets/config/desktop.toml`:
+`%LOCALAPPDATA%/plan-b-windows/Extensions/TrustedWidgets/config/desktop.toml`:
 
 ```toml
 schema = 1

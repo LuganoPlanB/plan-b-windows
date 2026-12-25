@@ -1,7 +1,7 @@
 # Appearance configuration
 
 The appearance compiler accepts optional `[appearance]` and `[clock]` values in
-`%APPDATA%/PlanB.Windows/config/desktop.toml`. Unspecified values retain the
+`%APPDATA%/plan-b-windows/config/desktop.toml`. Unspecified values retain the
 compiled theme and saved clock preferences. Valid edits replace one resource
 overlay on the dispatcher without replacing controls or restarting the clock.
 

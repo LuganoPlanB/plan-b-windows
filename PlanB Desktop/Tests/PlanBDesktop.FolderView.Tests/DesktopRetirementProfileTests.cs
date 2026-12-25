@@ -13,7 +13,7 @@ namespace PlanBDesktop.Tests
         private static readonly string[] Retired = {
             "EnableDesktop", "EnableDynamicDesktop", "FoldersOpenDesktopOverlay", "DesktopNavigationToolbarLocation",
             "DesktopDirectory", "DesktopLabelPosition", "DesktopIconSize", "EnableDesktopOverlayHotKey", "DesktopOverlayHotKey",
-            "DesktopBackgroundType", "BingWallpaperStyle", "CairoBackgroundImagePath", "CairoBackgroundImageStyle", "CairoBackgroundVideoPath"
+            "DesktopBackgroundType", "BingWallpaperStyle",
         };
 
         [Fact]

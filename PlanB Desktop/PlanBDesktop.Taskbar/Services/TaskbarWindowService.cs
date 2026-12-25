@@ -248,7 +248,7 @@ namespace PlanBDesktop.Taskbar.Services
             foreach (var added in current.Where(category => !_observedCategories.Contains(category)))
             { added.PropertyChanged += CategoriesChanged; _observedCategories.Add(added); }
             _categories.Update(current.Select(category => category.DisplayName).Concat(new[]
-            { "Plan-B Windows", "Windows", Common.Localization.DisplayString.sAppGrabber_Uncategorized })
+            { "Plan B Windows", "Windows", Common.Localization.DisplayString.sAppGrabber_Uncategorized })
                 .Concat(RuleConfigurationState.Current.Rules.SelectMany(rule => new[] { rule.Category, rule.Group }).Where(label => label != null)));
         }
 

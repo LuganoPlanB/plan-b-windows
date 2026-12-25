@@ -3,7 +3,7 @@
 ## Run from source on Windows 11
 
 Use x64 PowerShell 7 and the [pinned .NET 10 SDK](BUILDING.md). Keep Explorer
-running. Close Plan-B Windows with **Exit Plan-B Windows** before rebuilding.
+running. Close Plan B Windows with **Exit Plan B Windows** before rebuilding.
 From the repository root, publish a Debug build and start it explicitly:
 
 ```powershell
@@ -13,7 +13,7 @@ dotnet publish 'PlanB Desktop/PlanB Desktop/PlanB Desktop.csproj' -c Debug -f ne
 
 After editing C# or XAML, exit, rebuild, and start again. A failed build leaves
 the app closed; check the compiler output before starting the next build. The
-app uses your regular `PlanB.Windows` profile. Back up [your profile](development-profile.md)
+app uses your regular `plan-b-windows` profile. Back up [your profile](development-profile.md)
 before experimenting with storage changes. Keep startup registration off for
 temporary builds. Explorer owns the desktop throughout this loop.
 
@@ -24,7 +24,7 @@ Manager before retrying. See [desktop recovery](RECOVERY.md).
 ## Where to make a change
 
 For [data-only customization](customization.md), save files under
-`%APPDATA%\PlanB.Windows\config` and validate with `PlanB.Cli.exe`.
+`%APPDATA%\plan-b-windows\config` and validate with `PlanB.Cli.exe`.
 The live coordinator keeps the process and unaffected controls; invalid saves
 keep the last good complete generation. Appearance changes swap validated
 resources, respecting high contrast. Source changes require the manual rebuild and restart described above.
@@ -79,7 +79,7 @@ the [disposable Windows procedure](TESTING.md#hosted-display-transitions).
 
 ## Application rules
 
-Create an optional `%APPDATA%/PlanB.Windows/config/rules.toml`:
+Create an optional `%APPDATA%/plan-b-windows/config/rules.toml`:
 
 ```toml
 schema = 1

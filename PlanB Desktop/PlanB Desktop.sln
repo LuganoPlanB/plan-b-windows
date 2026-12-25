@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.8.12023.21 stable
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Plan-B Windows", "PlanB Desktop\PlanB Desktop.csproj", "{F0383E91-6ADC-4016-9E21-D3DC0FFC55FF}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Plan B Windows", "PlanB Desktop\PlanB Desktop.csproj", "{F0383E91-6ADC-4016-9E21-D3DC0FFC55FF}"
 	ProjectSection(ProjectDependencies) = postProject
 		{3BE34D36-B004-42FA-AE2C-3F4F8BD3861F} = {3BE34D36-B004-42FA-AE2C-3F4F8BD3861F}
 	EndProjectSection

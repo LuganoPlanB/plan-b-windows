@@ -8,7 +8,7 @@ using System.Windows.Media.Effects;
 namespace PlanBDesktop.Common
 {
     /// <summary>
-    /// Provides a custom message dialog for Plan-B Windows.
+    /// Provides a custom message dialog for Plan B Windows.
     /// </summary>
     public partial class PlanBMessage : Window
     {

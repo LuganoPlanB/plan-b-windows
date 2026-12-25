@@ -1,4 +1,4 @@
-# Test Plan-B Windows
+# Test Plan B Windows
 
 ## Physical console verification
 
@@ -12,17 +12,6 @@ the x64 application, runs both test suites on .NET 10, checks fresh TRX
 reports and enforces [coverage policy](../coverage-policy.json). Use
 `-Target Test` to skip the application build. See [Build and run](BUILDING.md)
 for tools and output paths.
-
-`ReleasedUpgradeRecoveryTests` runs `scripts/Test-ReleasedUpgradeRecovery.ps1`
-on Windows as part of the main suite. The script uses a fresh temporary directory
-and a unique disposable registry key. It checks contained mixed-separator paths,
-file changes before overwrite/removal, deleted/empty/retyped/edited startup
-values, complete registration snapshots, and exact published manifest bytes
-under `core.autocrlf=true`. Run it directly with a fresh `-OutputDirectory` to
-retain `results.json`. It does not install software or change the real startup
-value. Genuine-release late-failure recovery, original shortcut absence,
-subsequent edits, clean retry and uninstall require the separately authorized
-installed gate described in [recovery](RECOVERY.md#released-installer-upgrade-recovery).
 
 ## New deterministic logic
 
@@ -301,7 +290,7 @@ Local guard fixtures perform no desktop system calls; Linux syntax/linked-source
 probes do not establish native WPF or screenshot success.
 
 Give each production change a named regression test. Cover failure cases too.
-For example, profile import tests should check which menu the importer picks,
+For example, profile tests should check which menu the app loads,
 what it saves as a backup and whether a second import preserves local edits.
 
 Add new or extracted deterministic C# files to `newLogic` in
@@ -464,7 +453,7 @@ missing scenario.
 Each scale runs before and after processes for real `StacksScroller`, using the embedded `PlanB.xaml` from the supplied application.
 Synthetic files live in fresh `RUNNER_TEMP` directories. The host uses ordinary
 component constructors, controlled collaborators and disabled commands. It does
-not launch Plan-B Windows, register a shell, initialize an updater or use
+not launch Plan B Windows, register a shell, initialize an updater or use
 production credentials. Do not execute this visible host locally.
 
 `-ComponentLoadMode cold` attaches the controls during loading and retains the
@@ -739,7 +728,7 @@ off; normal primary MenuBar and Taskbar enabled. A single process remains alive
 through 1366x768 at 96 DPI / 100% text and 1920x1080 at 144 DPI / 125% text, then
 returns to the job's initial pair. Scale is lowered before shrinking resolution.
 The next scenario stops only the verified Windows Explorer process in the current
-disposable session and checks bar recovery with the same Plan-B Windows process ID.
+disposable session and checks bar recovery with the same Plan B Windows process ID.
 Cleanup stops only the process started by the test, restores Explorer visibility, display and
 text scale, and removes only the two profile directories created by this run.
 Preexisting profile directories cause rejection. Failures retain bounded stage,
@@ -1038,13 +1027,13 @@ two frameworks earned no extra lines.
 
 | Production scope | Target | Lines | Branches |
 | --- | --- | --- | --- |
-| CairoDesktop.Common | net480 | 100/7166 (1.40%) | 71/671 (10.58%) |
-| CairoDesktop.Common | net10.0-windows | 100/7166 (1.40%) | 71/671 (10.58%) |
+| Common | net480 | 100/7166 (1.40%) | 71/671 (10.58%) |
+| Common | net10.0-windows | 100/7166 (1.40%) | 71/671 (10.58%) |
 | FolderView.cs | net480 | 61/78 (78.21%) | 45/60 (75.00%) |
 | FolderView.cs | net10.0-windows | 61/78 (78.21%) | 45/60 (75.00%) |
 
 These numbers cover only the listed code. Raw reports name
-`CairoDesktop.Interop` but contain no classes for it. Tests load production Common rather than linked copies. HTML,
+`Interop` but contain no classes for it. Tests load production Common rather than linked copies. HTML,
 raw Cobertura, merged Cobertura, JSON and TRX remain under each unique run.
 Failure runs retain generated reports and CI uploads them with `always()`.
 
@@ -1055,13 +1044,3 @@ physical harness runs `VerticalLauncher` at both named scales, producing
 `vertical-launcher-Low.png`, `vertical-launcher-High.png` and matching UIA.
 See [physical desktop testing](physical-desktop-testing.md) for console and
 review requirements; full Verify and coverage policy remain acceptance gates.
-
-Installed delivery acceptance uses the exact second x64 package-check output
-with the separately authorized `InstalledRecovery` physical scenario at both
-scales. The external controller pre-seeds synthetic existing data, edits one
-real alias row, verifies malformed/missing-widget rejection and usable menus,
-then exercises explicit recovery, exit, uninstall and profile retention.
-Installation is default-off and never authorized by a build or test pass.
-See [the installed recovery contract](physical-desktop-testing.md#exact-installed-package-recovery)
-for exact review fields, package paths, cleanup boundaries and the repeatable
-`New-DesktopAcceptanceIndex.ps1` evidence format.

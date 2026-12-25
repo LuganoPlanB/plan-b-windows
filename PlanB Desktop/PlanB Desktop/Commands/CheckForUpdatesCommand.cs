@@ -32,7 +32,7 @@ namespace PlanBDesktop.Commands
     {
         public string Identifier => "CheckForUpdates";
 
-        public string Description => "Checks for Plan-B Windows updates.";
+        public string Description => "Checks for Plan B Windows updates.";
 
         public string Label => DisplayString.sPlanBMenu_CheckForUpdates;
 
