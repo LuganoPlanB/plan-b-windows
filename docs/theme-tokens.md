@@ -72,12 +72,13 @@ these approved existing keys:
 | background | MenuBarBackground, MenuBackgroundGradient, TaskbarTopBackground, TaskbarBottomBackground |
 | foreground | MenuHeaderForeground, MenuItemForeground, TaskbarItemForeground |
 | accent | MenuItemHoverGradient, MenuHeaderPressedGradient, TaskbarItemActiveBackground |
-| font | GlobalFontFamily, DialogFontFamily, DesktopFontFamily |
+| font | GlobalFontFamily, DialogFontFamily, DesktopFontFamily, MenuBarFontFamily |
 | font_size | MediumFontSize, SmallFontSize, LargeFontSize, preserving their 12:10:14 ratio |
 
 The menu bar captions, Settings, and About use the Windows message font by
 default. A configured `appearance.font` supplies the default family for these
-surfaces. A font chosen in Settings takes precedence on these surfaces.
+surfaces. A font chosen in Settings previews on the menu bar. **Apply font**
+saves the choice for the menu bar, Settings, and About.
 
 The Appearance tab also lets you set text and background colors separately for
 the menu bar and dock. Theme default uses the original theme brushes. The

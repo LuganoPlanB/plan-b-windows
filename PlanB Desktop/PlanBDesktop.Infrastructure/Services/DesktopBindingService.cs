@@ -136,15 +136,22 @@ namespace PlanBDesktop.Infrastructure.Services
                         if (!BarConfigurationState.IsRestoring)
                         {
                             LastFailure = null;
-                            if (reconsider != null) foreach (var key in unavailableLegacy.Where(pair => pair.Value == reconsider).Select(pair => pair.Key).ToArray()) unavailableLegacy.Remove(key);
+                            if (reconsider != null)
+                            {
+                                foreach (var key in unavailableLegacy.Where(pair =>
+                                    pair.Value == reconsider && desired.ContainsKey(pair.Key)).Select(pair => pair.Key).ToArray())
+                                    unavailableLegacy.Remove(key);
+                            }
                         }
                         break;
                     }
-                    catch (InvalidOperationException) when (tolerateLegacyConflicts && owner.FailedChord is { } failed &&
+                    catch (InvalidOperationException) when (owner.FailedChord is { } failed &&
+                        legacyCommands.TryGetValue(failed, out var command) &&
+                        (tolerateLegacyConflicts || (reconsider is "ToggleCalendar" or "ToggleSearch" && command == reconsider)) &&
                         !document.Entries.Any(entry => entry.Chord == failed) && desired.Remove(failed))
                     {
-                        unavailableLegacy[owner.FailedChord.Value] = legacyCommands[owner.FailedChord.Value];
-                        System.Diagnostics.Trace.TraceWarning("Legacy hotkey unavailable at startup.");
+                        unavailableLegacy[failed] = command;
+                        System.Diagnostics.Trace.TraceWarning("Legacy hotkey unavailable.");
                     }
                 }
             }

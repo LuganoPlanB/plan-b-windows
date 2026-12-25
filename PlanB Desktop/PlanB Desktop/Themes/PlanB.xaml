@@ -12,6 +12,9 @@
     <x:Static x:Key="DesktopFontFamily" Member="SystemFonts.MessageFontFamily" />
     <x:Static x:Key="DesktopFontWeight" Member="SystemFonts.MessageFontWeight" />
     <x:Static x:Key="DesktopFontStyle" Member="SystemFonts.MessageFontStyle" />
+    <x:Static x:Key="MenuBarFontFamily" Member="SystemFonts.MessageFontFamily" />
+    <x:Static x:Key="MenuBarFontWeight" Member="SystemFonts.MessageFontWeight" />
+    <x:Static x:Key="MenuBarFontStyle" Member="SystemFonts.MessageFontStyle" />
     <FontFamily x:Key="DialogFontFamily">Corbel</FontFamily>
     <FontFamily x:Key="GlobalFontFamily">Segoe UI</FontFamily>
 
@@ -632,6 +635,9 @@
     </Style>
     <Style x:Key="PlanBMenuBarMainContainerStyle"
            TargetType="{x:Type Menu}">
+        <Setter Property="FontFamily" Value="{DynamicResource MenuBarFontFamily}" />
+        <Setter Property="FontWeight" Value="{DynamicResource MenuBarFontWeight}" />
+        <Setter Property="FontStyle" Value="{DynamicResource MenuBarFontStyle}" />
         <Setter Property="OverridesDefaultStyle"
                 Value="True" />
         <Setter Property="UseLayoutRounding"
@@ -819,11 +825,13 @@
                         <!-- Role = TopLevelHeader : this is the root menu item in a menu; the Popup expands down -->
                         <Trigger Property="Role"
                                  Value="TopLevelHeader">
-                            <Setter Property="FontFamily" Value="{DynamicResource DesktopFontFamily}" />
-                            <Setter Property="FontWeight" Value="{DynamicResource DesktopFontWeight}" />
-                            <Setter Property="FontStyle" Value="{DynamicResource DesktopFontStyle}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource MenuBarFontFamily}" />
+                            <Setter Property="FontWeight" Value="{DynamicResource MenuBarFontWeight}" />
+                            <Setter Property="FontStyle" Value="{DynamicResource MenuBarFontStyle}" />
                             <Setter Property="Padding"
                                     Value="13,1,13,0" />
+                            <Setter TargetName="HeaderHost" Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
                             <Setter Property="Margin"
                                     Value="0,-2,0,0" />
                             <Setter Property="Placement"
@@ -896,20 +904,21 @@
                         <!-- Role = TopLevelItem :  this is a child menu item from the top level without any child items-->
                         <Trigger Property="Role"
                                  Value="TopLevelItem">
-                            <Setter Property="Padding"
-                                    Value="0,3,0,0" />
+                            <Setter Property="Padding" Value="13,1,13,0" />
+                            <Setter Property="Margin" Value="0,-2,0,0" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="HeaderHost" Property="VerticalAlignment" Value="Center" />
                             <Setter Property="Visibility"
                                     Value="Collapsed"
                                     TargetName="ArrowPanel" />
-                            <Setter Property="MinHeight"
-                                    Value="24" />
+                            <Setter Property="Height" Value="{DynamicResource AppearanceMenuHeaderHeight}" />
                             <Setter Property="Foreground"
                                     Value="{DynamicResource ResourceKey=MenuHeaderForeground}" />
                             <Setter Property="FontSize"
                                     Value="{DynamicResource ResourceKey=LargeFontSize}" />
-                            <Setter Property="FontFamily" Value="{DynamicResource DesktopFontFamily}" />
-                            <Setter Property="FontWeight" Value="{DynamicResource DesktopFontWeight}" />
-                            <Setter Property="FontStyle" Value="{DynamicResource DesktopFontStyle}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource MenuBarFontFamily}" />
+                            <Setter Property="FontWeight" Value="{DynamicResource MenuBarFontWeight}" />
+                            <Setter Property="FontStyle" Value="{DynamicResource MenuBarFontStyle}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -2435,8 +2444,9 @@
     <!-- Stacks -->
     <Style x:Key="PlanBStacksStyle"
            TargetType="{x:Type MenuItem}">
-        <Setter Property="FontFamily"
-                Value="{DynamicResource ResourceKey=GlobalFontFamily}" />
+        <Setter Property="FontFamily" Value="{DynamicResource MenuBarFontFamily}" />
+        <Setter Property="FontWeight" Value="{DynamicResource MenuBarFontWeight}" />
+        <Setter Property="FontStyle" Value="{DynamicResource MenuBarFontStyle}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type MenuItem}">
@@ -2546,13 +2556,15 @@
                                  Value="TopLevelHeader">
                             <Setter Property="Padding"
                                     Value="13,1,13,0" />
+                            <Setter TargetName="HeaderHost" Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
                             <Setter Property="Margin"
                                     Value="0,-2,0,0" />
                             <Setter Property="Placement"
                                     Value="Bottom"
                                     TargetName="SubMenuPopup" />
                             <Setter Property="Height"
-                                    Value="22" />
+                                    Value="{DynamicResource AppearanceMenuHeaderHeight}" />
                             <Setter Property="FontSize"
                                     Value="{DynamicResource ResourceKey=LargeFontSize}" />
                             <Setter Property="Effect"
@@ -2600,16 +2612,15 @@
                         <!-- Role = TopLevelItem :  this is a child menu item from the top level without any child items-->
                         <Trigger Property="Role"
                                  Value="TopLevelItem">
-                            <Setter Property="Padding"
-                                    Value="0,3,0,0" />
-                            <Setter Property="MinHeight"
-                                    Value="24" />
+                            <Setter Property="Padding" Value="13,1,13,0" />
+                            <Setter Property="Margin" Value="0,-2,0,0" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="HeaderHost" Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Height" Value="{DynamicResource AppearanceMenuHeaderHeight}" />
                             <Setter Property="Foreground"
-                                    Value="{DynamicResource ResourceKey=MenuItemForeground}" />
+                                    Value="{DynamicResource ResourceKey=MenuHeaderForeground}" />
                             <Setter Property="FontSize"
-                                    Value="{DynamicResource ResourceKey=MediumFontSize}" />
-                            <Setter Property="FontFamily"
-                                    Value="{DynamicResource ResourceKey=GlobalFontFamily}" />
+                                    Value="{DynamicResource ResourceKey=LargeFontSize}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -49,27 +49,46 @@ namespace PlanBDesktop.Tests
             var documentsText = new TextBlock { Text = "Documents" };
             var documents = new MenuItem { Header = documentsText };
             ((Menu)root.Child).Items.Add(documents);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            var menu = (Menu)root.Child;
+            root.Child = row;
+            row.Children.Add(menu);
+            var stacks = new PlanBDesktop.MenuBar.StacksContainer
+            {
+                DataContext = new
+                {
+                    RemovableDrives = new[] { new { DisplayName = "Drive" } },
+                    StackLocations = new[] { new { DisplayName = "Documents" }, new { DisplayName = "Downloads" } }
+                }
+            };
+            var stackHost = new Grid();
+            stackHost.Children.Add(stacks);
+            row.Children.Add(stackHost);
             Layout(root);
             var programsText = Descendants<TextBlock>(programs).First(text => text.Text == "Programs");
+            var stackNames = Descendants<TextBlock>(stacks).Where(text => text.Text is "Drive" or "Documents" or "Downloads").ToArray();
+            Assert.Equal(3, stackNames.Length);
             CheckFonts(SystemFonts.MessageFontFamily, SystemFonts.MessageFontWeight, SystemFonts.MessageFontStyle);
 
             var selectedFont = new FontFamily("Courier New");
-            root.Resources["DesktopFontFamily"] = selectedFont;
-            root.Resources["DesktopFontWeight"] = FontWeights.Bold;
-            root.Resources["DesktopFontStyle"] = FontStyles.Italic;
+            root.Resources["MenuBarFontFamily"] = selectedFont;
+            root.Resources["MenuBarFontWeight"] = FontWeights.Bold;
+            root.Resources["MenuBarFontStyle"] = FontStyles.Italic;
             Layout(root);
             CheckFonts(selectedFont, FontWeights.Bold, FontStyles.Italic);
 
-            root.Resources.Remove("DesktopFontFamily");
-            root.Resources.Remove("DesktopFontWeight");
-            root.Resources.Remove("DesktopFontStyle");
+            root.Resources.Remove("MenuBarFontFamily");
+            root.Resources.Remove("MenuBarFontWeight");
+            root.Resources.Remove("MenuBarFontStyle");
             Layout(root);
             CheckFonts(SystemFonts.MessageFontFamily, SystemFonts.MessageFontWeight, SystemFonts.MessageFontStyle);
             return Task.CompletedTask;
 
             void CheckFonts(FontFamily family, FontWeight weight, FontStyle style)
             {
-                foreach (var header in new[] { programsText, documentsText })
+                foreach (var name in stackNames)
+                    Assert.Equal(programsText.TranslatePoint(new Point(), root).Y, name.TranslatePoint(new Point(), root).Y, 1);
+                foreach (var header in stackNames.Concat(new[] { programsText, documentsText }))
                 {
                     Assert.Equal(family.Source, header.FontFamily.Source);
                     Assert.Equal(weight, header.FontWeight);

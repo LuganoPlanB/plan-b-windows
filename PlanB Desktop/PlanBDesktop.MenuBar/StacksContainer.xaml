@@ -9,6 +9,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common"
              Width="Auto"
+             VerticalAlignment="Top"
              AllowDrop="True"
              DragEnter="locationDisplay_DragEnter"
              DragOver="locationDisplay_DragOver"
@@ -26,13 +27,13 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Menu Style="{StaticResource PlanBMenuBarMainContainerStyle}" DataContext="{Binding}" Name="DrivesMenu">
+                    <Menu Style="{DynamicResource PlanBMenuBarMainContainerStyle}" DataContext="{Binding}" Name="DrivesMenu">
                         <Menu.ContextMenu>
                             <ContextMenu Opened="ContextMenu_Opened" Closed="ContextMenu_Closed">
                                 <MenuItem Header="{Binding Path=(l10n:DisplayString.sStacks_OpenInNewWindow)}" Click="Open_Click" CommandParameter="{Binding Path=Path}" />
                             </ContextMenu>
                         </Menu.ContextMenu>
-                        <MenuItem Header="{Binding Path=DisplayName, Mode=OneTime}" CommandParameter="{Binding}" Style="{StaticResource PlanBStacksStyle}" ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}" Margin="0" PreviewMouseUp="NameLabel_PreviewMouseUp" PreviewMouseDown="NameLabel_PreviewMouseDown" SubmenuOpened="MenuItem_OnSubmenuOpened">
+                        <MenuItem Header="{Binding Path=DisplayName, Mode=OneTime}" CommandParameter="{Binding}" Style="{DynamicResource PlanBStacksStyle}" ItemContainerStyle="{DynamicResource PlanBMenuItemContainerStyle}" PreviewMouseUp="NameLabel_PreviewMouseUp" PreviewMouseDown="NameLabel_PreviewMouseDown" SubmenuOpened="MenuItem_OnSubmenuOpened">
                             <MenuItem></MenuItem>
                         </MenuItem>
                     </Menu>
@@ -47,7 +48,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Menu Style="{StaticResource PlanBMenuBarMainContainerStyle}" DataContext="{Binding}" Drop="StackMenu_Drop" PreviewMouseLeftButtonDown="StackMenu_PreviewMouseLeftButtonDown" PreviewMouseMove="StackMenu_PreviewMouseMove" Name="StackMenu" PreviewMouseLeftButtonUp="StackMenu_PreviewMouseLeftButtonUp">
+                    <Menu Style="{DynamicResource PlanBMenuBarMainContainerStyle}" DataContext="{Binding}" Drop="StackMenu_Drop" PreviewMouseLeftButtonDown="StackMenu_PreviewMouseLeftButtonDown" PreviewMouseMove="StackMenu_PreviewMouseMove" Name="StackMenu" PreviewMouseLeftButtonUp="StackMenu_PreviewMouseLeftButtonUp">
                         <Menu.ContextMenu>
                             <ContextMenu Opened="ContextMenu_Opened" Closed="ContextMenu_Closed">
                                 <MenuItem Header="{Binding Path=(l10n:DisplayString.sStacks_OpenInNewWindow)}" Click="Open_Click" CommandParameter="{Binding Path=Path}" />
@@ -55,7 +56,7 @@
                                 <MenuItem Header="{Binding Path=(l10n:DisplayString.sStacks_Remove)}" Click="Remove_Click" CommandParameter="{Binding}" />
                             </ContextMenu>
                         </Menu.ContextMenu>
-                        <MenuItem Header="{Binding Path=DisplayName, Mode=OneTime}" CommandParameter="{Binding}" Style="{StaticResource PlanBStacksStyle}" ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}" Margin="0" PreviewMouseUp="NameLabel_PreviewMouseUp" PreviewMouseDown="NameLabel_PreviewMouseDown" SubmenuOpened="MenuItem_OnSubmenuOpened">
+                        <MenuItem Header="{Binding Path=DisplayName, Mode=OneTime}" CommandParameter="{Binding}" Style="{DynamicResource PlanBStacksStyle}" ItemContainerStyle="{DynamicResource PlanBMenuItemContainerStyle}" PreviewMouseUp="NameLabel_PreviewMouseUp" PreviewMouseDown="NameLabel_PreviewMouseDown" SubmenuOpened="MenuItem_OnSubmenuOpened">
                             <MenuItem></MenuItem>
                         </MenuItem>
                     </Menu>
