@@ -159,12 +159,16 @@ is required to load the upstream DLL.
 
 Desktop Search indexes file and folder names on the local drive that contains
 the current user profile, usually `C:\`. For a profile on a network share,
-it scans `C:\`. The user starts the in-memory scan with **Build search index**
-when opening Desktop Search. The index is held for the current desktop
-session. File and folder creates, deletes, and renames
-update the affected paths and newly added subtrees. Downloads and Documents
-on the profile drive use priority watchers. The app searches under the
-current user's permissions and skips reparse point subtrees.
+it scans `C:\`. **Build search index** starts the first libffssw scan. Plan B
+saves a private folder inventory in its local profile. On later launches,
+search can use the saved names while a background pass checks directory IDs
+and timestamps and relists changed directories. Search results are checked
+for current visibility before display.
+
+File and folder creates, deletes, and renames update the affected listings
+and newly added subtrees. Downloads and Documents on the profile drive use
+priority watchers. The app searches under the current user's permissions and
+skips reparse point subtrees.
 **Settings → Advanced → Open Desktop Search Log** opens the readable
 scan and watcher log, including warnings grouped by folder.
 

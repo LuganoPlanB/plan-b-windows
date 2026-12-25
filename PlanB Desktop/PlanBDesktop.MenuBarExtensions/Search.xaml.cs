@@ -30,6 +30,7 @@ namespace PlanBDesktop.MenuBarExtensions
             InitializeComponent();
 
             Host = host;
+            index.Changed += OnIndexChanged;
             searchStr.TextChanged += searchStr_TextChanged;
             PlanBSearchMenu.SubmenuClosed += (_, _) => request?.Cancel();
             ShowIndexState();
@@ -159,6 +160,15 @@ namespace PlanBDesktop.MenuBarExtensions
 
         public async void FocusSearchBox(object sender, RoutedEventArgs e)
         {
+            if (!index.IsBuilt && !index.IsBuilding)
+            {
+                btnBuildIndex.IsEnabled = false;
+                try { await index.RestoreAsync(); }
+                catch (OperationCanceledException) { return; }
+            }
+            if (Host == null || !PlanBSearchMenu.IsSubmenuOpen)
+                return;
+
             ShowIndexState();
             if (!index.IsBuilt)
             {
@@ -172,6 +182,17 @@ namespace PlanBDesktop.MenuBarExtensions
             await RefreshResultsAsync();
         }
 
+        private void OnIndexChanged()
+        {
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                if (Host == null || !PlanBSearchMenu.IsSubmenuOpen)
+                    return;
+                ShowIndexState();
+                await RefreshResultsAsync();
+            });
+        }
+
         private void FocusSearchBox()
         {
             if (Host == null || !IsLoaded) return;
@@ -181,6 +202,7 @@ namespace PlanBDesktop.MenuBarExtensions
         }
         internal void Stop()
         {
+            index.Changed -= OnIndexChanged;
             request?.Cancel();
             PlanBSearchMenu.IsSubmenuOpen = false;
             searchStr.TextChanged -= searchStr_TextChanged;

@@ -1,70 +1,64 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
-using Microsoft.Win32.SafeHandles;
 using ManagedShell.Interop;
-using System.ComponentModel;
 using PlanBDesktop.Common;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ApplicationIdentity = PlanBDesktop.Common.ApplicationIdentity;
 
 namespace PlanBDesktop.MenuBarExtensions
 {
-    internal sealed record DesktopSearchMatch(string Name, string Path);
-    internal sealed record DesktopSearchPage(IReadOnlyList<DesktopSearchMatch> Matches, bool HasMore);
-
     internal sealed class DesktopSearchIndex : IDisposable
     {
-        private const int Ok = 0;
-        private const int BufferTooSmall = 4;
-        private const int Cancelled = 5;
-        private const int Partial = 7;
-
-        private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
-        private readonly SemaphoreSlim gate = new(1, 1);
+        private readonly SemaphoreSlim writer = new(1, 1);
         private readonly CancellationTokenSource lifetime = new();
         private readonly CancellationToken stopping;
-        private readonly Timer timer;
+        private readonly Timer updates;
+        private readonly Timer saves;
         private readonly string root;
         private readonly string[] priorityFolders;
+        private readonly string cacheDirectory;
+        private readonly DesktopSearchCache cache;
         private readonly bool writeLogs;
-
-        // A more specific scope hides any older ancestor snapshot at that path.
-        // A scope can replace it with a directory snapshot or an individual entry.
-        private readonly SortedSet<string> replaced = new(Paths);
-        private readonly Dictionary<string, IndexHandle> snapshots = new(Paths);
-        private readonly Dictionary<string, DesktopSearchMatch> entries = new(Paths);
-        private readonly HashSet<string> pending = new(Paths);
-        private readonly HashSet<string> interruptedWatches = new(Paths);
+        private readonly HashSet<string> pending = new(DesktopSearchInventory.Paths);
+        private readonly HashSet<string> interruptedWatches = new(DesktopSearchInventory.Paths);
         private readonly List<FileSystemWatcher> watchers = new();
-        private volatile bool built;
+        private ImmutableDictionary<string, SearchFolder> snapshot;
+        private bool restoreAttempted;
+        private bool reconcilePending;
+        private bool savePending;
         private volatile bool building;
-        private long refreshDue;
+        private long updatesDue;
         private int updating;
         private int disposed;
 
         internal DesktopSearchIndex() : this(
-            VolumeRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
-            PriorityFolders(), true) { }
+            VolumeRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), PriorityFolders(), true,
+            Path.Combine(ApplicationIdentity.Profile.LocalDirectory, "SearchCache")) { }
 
-        internal DesktopSearchIndex(string root, IEnumerable<string> priorityFolders = null, bool writeLogs = false)
+        internal DesktopSearchIndex(string root, IEnumerable<string> priorityFolders = null, bool writeLogs = false,
+            string cacheDirectory = null)
         {
             this.root = root;
-            this.priorityFolders = priorityFolders?.Where(path => !string.IsNullOrEmpty(path) && Within(path, root))
-                .Select(Path.TrimEndingDirectorySeparator).Distinct(Paths).ToArray() ?? Array.Empty<string>();
+            this.priorityFolders = priorityFolders?.Where(path => !string.IsNullOrEmpty(path) && DesktopSearchInventory.Within(path, root))
+                .Select(Path.TrimEndingDirectorySeparator).Distinct(DesktopSearchInventory.Paths).ToArray() ?? Array.Empty<string>();
             this.writeLogs = writeLogs;
+            this.cacheDirectory = cacheDirectory;
+            cache = cacheDirectory == null ? null : new DesktopSearchCache(cacheDirectory, root);
             stopping = lifetime.Token;
-            timer = new Timer(_ => RefreshChangedFolders());
+            updates = new Timer(_ => Refresh());
+            saves = new Timer(_ => Save());
         }
 
-        internal bool IsBuilt => built;
+        internal bool IsBuilt => Volatile.Read(ref snapshot) != null;
         internal bool IsBuilding => building;
+        internal event Action Changed;
 
         internal static string VolumeRoot(string profile)
         {
@@ -79,124 +73,146 @@ namespace PlanBDesktop.MenuBarExtensions
             yield return KnownFolders.GetPath(KnownFolder.Downloads);
         }
 
-        internal async Task BuildAsync()
+        internal async Task RestoreAsync()
         {
-            await gate.WaitAsync(stopping).ConfigureAwait(false);
+            if (IsBuilt || cache == null)
+                return;
+            await writer.WaitAsync(stopping).ConfigureAwait(false);
             try
             {
-                if (built)
+                if (restoreAttempted || IsBuilt)
+                    return;
+                restoreAttempted = true;
+                await Task.Run(() =>
+                {
+                    var existing = cache.Read(stopping);
+                    if (existing == null)
+                        return;
+                    StartWatches();
+                    lock (pending) reconcilePending = true;
+                    Publish(existing);
+                    ScheduleUpdates();
+                }, stopping).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (IsCacheError(ex))
+            {
+                Warn(root, "The saved search index could not be loaded. A new build is available.");
+            }
+            finally { writer.Release(); }
+        }
+
+        internal async Task BuildAsync()
+        {
+            await writer.WaitAsync(stopping).ConfigureAwait(false);
+            try
+            {
+                if (IsBuilt)
                     return;
                 building = true;
-                await Task.Run(Build, stopping).ConfigureAwait(false);
+                await Task.Run(() =>
+                {
+                    StartWatches();
+                    try
+                    {
+                        var seed = LibffsswSearchSeed.Scan(root, cacheDirectory, IsPriority, Warn, stopping);
+                        Publish(seed);
+                        lock (pending) reconcilePending = true;
+                        ScheduleUpdates();
+                        WriteCache(seed);
+                        Info(root, "Drive index built.");
+                    }
+                    catch (Exception ex)
+                    {
+                        StopWatches();
+                        if (!stopping.IsCancellationRequested)
+                            Warn(root, $"Drive index build did not finish ({ex.GetType().Name}).");
+                        throw;
+                    }
+                }, stopping).ConfigureAwait(false);
             }
             finally
             {
                 building = false;
-                gate.Release();
-            }
-        }
-
-        private void Build()
-        {
-            try
-            {
-                Require(Native.GetAbiVersion(out uint version));
-                if (version != 2)
-                    throw new InvalidOperationException("Unsupported libffssw ABI.");
-                StartWatch(root);
-                foreach (string folder in priorityFolders)
-                    StartWatch(folder);
-
-                // Scan each top-level subtree separately so a coverage warning
-                // names the folder being scanned and a failure leaves its peers searchable.
-                var warnings = new HashSet<string>(Paths);
-                foreach (string path in Directory.EnumerateFileSystemEntries(root).OrderByDescending(IsPriority))
-                {
-                    stopping.ThrowIfCancellationRequested();
-                    ReplacePath(path, warnings);
-                }
-                LogSkippedFolders(warnings);
-
-                built = true;
-                Info(root, "Drive index built.");
-                SchedulePending();
-            }
-            catch (Exception ex)
-            {
-                if (!stopping.IsCancellationRequested)
-                    Warn(root, ex is DllNotFoundException
-                        ? "Could not load libffssw. Check that the Microsoft Visual C++ x64 Redistributable is installed."
-                        : $"Drive index build did not finish ({ex.GetType().Name}).");
-                foreach (var watcher in watchers)
-                    watcher.Dispose();
-                watchers.Clear();
-                ClearSnapshots();
-                throw;
+                writer.Release();
             }
         }
 
         internal async Task<DesktopSearchPage> SearchAsync(string term, int limit, CancellationToken cancellationToken)
         {
+            var current = Volatile.Read(ref snapshot) ?? throw new InvalidOperationException("Build the search index first.");
             stopping.ThrowIfCancellationRequested();
             using var request = CancellationTokenSource.CreateLinkedTokenSource(stopping, cancellationToken);
-            await gate.WaitAsync(request.Token).ConfigureAwait(false);
-            try
-            {
-                if (!built)
-                    throw new InvalidOperationException("Build the search index first.");
-                return await Task.Run(() =>
-                {
-                    ApplyChanges();
-                    request.Token.ThrowIfCancellationRequested();
-                    var matches = entries.Values.Where(match => match.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-                        .Concat(snapshots
-                            .SelectMany(pair => FindInScope(pair.Key, pair.Value, term, limit + 1, request.Token)))
-                        .OrderBy(match => match.Name, StringComparer.Ordinal)
-                        .ThenBy(match => match.Path, Paths)
-                        .Take(limit + 1).ToArray();
-                    return new DesktopSearchPage(matches.Take(limit).ToArray(), matches.Length > limit);
-                }, request.Token).ConfigureAwait(false);
-            }
-            finally { gate.Release(); }
+            return await Task.Run(() => DesktopSearchInventory.Find(current, root, term, limit, request.Token),
+                request.Token).ConfigureAwait(false);
+        }
+
+        private void Publish(ImmutableDictionary<string, SearchFolder> next)
+        {
+            stopping.ThrowIfCancellationRequested();
+            Volatile.Write(ref snapshot, next);
+            Changed?.Invoke();
+        }
+
+        private void StartWatches()
+        {
+            StartWatch(root);
+            foreach (string folder in priorityFolders)
+                if (!DesktopSearchInventory.Paths.Equals(folder, root))
+                    StartWatch(folder);
         }
 
         private void StartWatch(string folder)
         {
+            if (DesktopSearchInventory.ReadStamp(folder) == null)
+                return;
+
             FileSystemWatcher watcher = null;
             try
             {
-                if (!Directory.Exists(folder) || HasReparseAncestor(folder))
-                    return;
-
                 watcher = new FileSystemWatcher(folder)
                 {
                     IncludeSubdirectories = true,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
                     InternalBufferSize = 64 * 1024
                 };
-                watcher.Created += (_, e) => Queue(e.FullPath);
-                watcher.Deleted += (_, e) => Queue(e.FullPath);
-                watcher.Renamed += (_, e) => { Queue(e.OldFullPath); Queue(e.FullPath); };
+                watcher.Created += (_, e) => QueueParent(e.FullPath);
+                watcher.Deleted += (_, e) => QueueParent(e.FullPath);
+                watcher.Renamed += (_, e) => { QueueParent(e.OldFullPath); QueueParent(e.FullPath); };
                 watcher.Error += (_, _) => RecordWatchInterruption(folder);
                 watcher.EnableRaisingEvents = true;
                 watchers.Add(watcher);
             }
-            catch (Exception ex) when (IsFileAccessError(ex))
+            catch (Exception ex) when (DesktopSearchInventory.IsFileAccessError(ex) || ex is System.ComponentModel.Win32Exception)
             {
                 watcher?.Dispose();
                 Warn(folder, $"Could not watch for changes ({ex.GetType().Name}).");
             }
         }
 
-        private void Queue(string path)
+        private void StopWatches()
+        {
+            foreach (var watcher in watchers)
+                watcher.Dispose();
+            watchers.Clear();
+        }
+
+        private void QueueParent(string path)
         {
             lock (pending)
             {
-                if (stopping.IsCancellationRequested || !Within(path, root) || Paths.Equals(path, root))
+                if (stopping.IsCancellationRequested || !DesktopSearchInventory.Within(path, root) ||
+                    cacheDirectory != null && DesktopSearchInventory.Within(path, cacheDirectory))
                     return;
-                pending.Add(path);
-                if (built)
-                    SchedulePending();
+
+                string parent = Path.GetDirectoryName(path);
+                if (parent == null || !DesktopSearchInventory.Within(parent, root))
+                    return;
+
+                pending.Add(parent);
+                if (Volatile.Read(ref snapshot)?.ContainsKey(path) == true)
+                    pending.Add(path);
+                if (IsBuilt)
+                    ScheduleUpdates();
             }
         }
 
@@ -207,45 +223,50 @@ namespace PlanBDesktop.MenuBarExtensions
                 if (stopping.IsCancellationRequested)
                     return;
                 interruptedWatches.Add(folder);
-                // Only a scoped priority watcher can be reconciled without a new drive scan.
-                if (!Paths.Equals(folder, root))
-                    pending.Add(folder);
-                if (built)
-                    SchedulePending();
+                reconcilePending = true;
+                if (IsBuilt)
+                    ScheduleUpdates();
             }
         }
 
-        private void SchedulePending()
+        private bool IsPriority(string path) => priorityFolders.Any(folder =>
+            DesktopSearchInventory.Within(path, folder) || DesktopSearchInventory.Within(folder, path));
+
+        private void ScheduleUpdates()
         {
             lock (pending)
             {
-                if (stopping.IsCancellationRequested || (pending.Count == 0 && interruptedWatches.Count == 0))
+                if (stopping.IsCancellationRequested || (!reconcilePending && pending.Count == 0))
                     return;
-                int delay = pending.Any(IsPriority) ? 250 : 1200;
+                int delay = reconcilePending ? 1 : pending.Any(IsPriority) ? 250 : 1200;
                 long due = Environment.TickCount64 + delay;
-                if (refreshDue != 0 && refreshDue <= due)
+                if (updatesDue != 0 && updatesDue <= due)
                     return;
-                refreshDue = due;
-                timer.Change(delay, Timeout.Infinite);
+                updatesDue = due;
+                updates.Change(delay, Timeout.Infinite);
             }
         }
 
-        private async void RefreshChangedFolders()
+        private async void Refresh()
         {
-            lock (pending) refreshDue = 0;
+            lock (pending) updatesDue = 0;
             if (Interlocked.Exchange(ref updating, 1) != 0)
                 return;
             try
             {
-                await gate.WaitAsync(stopping).ConfigureAwait(false);
+                await writer.WaitAsync(stopping).ConfigureAwait(false);
                 try { ApplyChanges(); }
-                finally { gate.Release(); }
+                finally { writer.Release(); }
             }
             catch (OperationCanceledException) { }
+            catch (Exception ex) when (DesktopSearchInventory.IsFileAccessError(ex))
+            {
+                Warn(root, "Search index reconciliation could not finish.");
+            }
             finally
             {
                 Volatile.Write(ref updating, 0);
-                SchedulePending();
+                ScheduleUpdates();
             }
         }
 
@@ -253,166 +274,78 @@ namespace PlanBDesktop.MenuBarExtensions
         {
             string[] changes;
             string[] interruptions;
+            bool reconcile;
             lock (pending)
             {
                 changes = pending.ToArray();
                 interruptions = interruptedWatches.ToArray();
+                reconcile = reconcilePending;
                 pending.Clear();
                 interruptedWatches.Clear();
+                reconcilePending = false;
             }
             foreach (string folder in interruptions)
-                Warn(folder, "Change notification coverage was interrupted. Subsequent changes will still be processed.");
+                Warn(folder, "Change notification coverage was interrupted. Folder metadata will be checked again.");
 
-            // A parent refresh covers any pending child changes in the same batch.
-            var refreshed = new HashSet<string>(Paths);
-            var warnings = new HashSet<string>(Paths);
-            foreach (string path in changes.OrderByDescending(IsPriority).ThenBy(path => path.Length))
+            var current = Volatile.Read(ref snapshot);
+            if (current == null || !reconcile && changes.Length == 0)
+                return;
+            var previous = current;
+            if (reconcile)
+                current = DesktopSearchInventory.Reconcile(root, cacheDirectory, current, IsPriority, Warn, stopping);
+
+            var next = current.ToBuilder();
+            foreach (string folder in changes.OrderByDescending(IsPriority).ThenBy(path => path.Length))
+                DesktopSearchInventory.RefreshFolder(next, folder, root, cacheDirectory, Warn, stopping);
+
+            if (!next.ContainsKey(root))
             {
-                stopping.ThrowIfCancellationRequested();
-                if (HasAncestor(path, refreshed))
-                    continue;
-
-                if (!ReplacePath(path, warnings))
-                    refreshed.Add(path);
+                Warn(root, "The profile drive could not be reconciled.");
+                return;
             }
-            LogSkippedFolders(warnings);
+            if (next.Count == previous.Count && next.All(item =>
+                previous.TryGetValue(item.Key, out var previousFolder) && ReferenceEquals(previousFolder, item.Value)))
+                return;
+
+            Publish(next.ToImmutable());
+            lock (pending)
+            {
+                if (!stopping.IsCancellationRequested && cache != null && !savePending)
+                {
+                    savePending = true;
+                    saves.Change(TimeSpan.FromSeconds(10), Timeout.InfiniteTimeSpan);
+                }
+            }
         }
 
-        // Returns whether more-specific changes could still need independent processing.
-        private bool ReplacePath(string path, HashSet<string> warnings)
+        private async void Save()
         {
-            RemoveScope(path);
-            // In ordinal order, names beginning with the directory separator
-            // fall between a trailing backslash and the following character.
-            foreach (string child in replaced.GetViewBetween(path + '\\', path + ']')
-                .Where(child => Within(child, path)).ToArray())
-                RemoveScope(child);
-            replaced.Add(path);
-
             try
             {
-                if (HasReparseAncestor(Path.GetDirectoryName(path)))
-                    return false;
-                var attributes = File.GetAttributes(path);
-                entries[path] = new DesktopSearchMatch(Path.GetFileName(path), path);
-                if ((attributes & FileAttributes.Directory) == 0)
-                    return false;
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                await writer.WaitAsync(stopping).ConfigureAwait(false);
+                try
                 {
-                    Warn(path, "Skipped traversal of this reparse folder.");
-                    return false;
+                    lock (pending) savePending = false;
+                    var current = Volatile.Read(ref snapshot);
+                    if (current != null)
+                        WriteCache(current);
                 }
-
-                int status = Native.OpenFolder(path, (nuint)path.Length, _ => stopping.IsCancellationRequested ? 1 : 0,
-                    IntPtr.Zero, out IndexHandle snapshot, out ulong skipped);
-                if ((status == Ok || status == Partial) && !snapshot.IsInvalid)
-                {
-                    snapshots[path] = snapshot;
-                    if (status == Partial || skipped != 0)
-                        Warn(path, $"Incomplete scan. Omitted entries or directory listings: {skipped}.");
-                    return false;
-                }
-
-                snapshot.Dispose();
-                stopping.ThrowIfCancellationRequested();
-                Warn(path, $"Could not scan this folder (libffssw status {status}).");
-                return true;
+                finally { writer.Release(); }
             }
-            catch (FileNotFoundException) { return false; }
-            catch (DirectoryNotFoundException) { return false; }
-            catch (Exception ex) when (IsFileAccessError(ex))
+            catch (OperationCanceledException) { }
+        }
+
+        private void WriteCache(ImmutableDictionary<string, SearchFolder> current)
+        {
+            try { cache?.Write(current, stopping); }
+            catch (Exception ex) when (IsCacheError(ex))
             {
-                warnings.Add(Path.GetDirectoryName(path) ?? root);
-                return true;
+                Warn(root, "The search index could not be saved.");
             }
         }
 
-        private void RemoveScope(string path)
-        {
-            if (snapshots.Remove(path, out var snapshot))
-                snapshot.Dispose();
-            entries.Remove(path);
-            replaced.Remove(path);
-        }
-
-        private void LogSkippedFolders(HashSet<string> folders)
-        {
-            foreach (string folder in folders)
-                Warn(folder, "Skipped one or more entries because their attributes could not be read.");
-        }
-
-        private IEnumerable<DesktopSearchMatch> FindInScope(string folder, IndexHandle index, string term, int limit,
-            CancellationToken cancellationToken)
-        {
-            int status = Native.CreateQuery(index, term, (nuint)term.Length, 1, out QueryHandle query);
-            using (query)
-            {
-                Require(status);
-                using var registration = cancellationToken.Register(() => Native.CancelQuery(query));
-                var ids = new uint[32];
-                var pathBuffer = new StringBuilder(512);
-                int seen = 0;
-                while (seen < limit)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    status = Native.QueryNext(query, ids, (nuint)ids.Length, out nuint written);
-                    if (status == Cancelled)
-                        cancellationToken.ThrowIfCancellationRequested();
-                    Require(status);
-                    if (written == 0)
-                        yield break;
-                    for (int i = 0; i < (int)written; i++)
-                    {
-                        status = Native.PathCopy(query, ids[i], pathBuffer, (nuint)pathBuffer.Capacity, out nuint needed);
-                        if (status == BufferTooSmall)
-                        {
-                            pathBuffer.EnsureCapacity(checked((int)needed));
-                            status = Native.PathCopy(query, ids[i], pathBuffer, (nuint)pathBuffer.Capacity, out _);
-                        }
-                        Require(status);
-                        string path = Path.Join(folder, pathBuffer.ToString());
-                        if (HasMoreSpecificScope(path, folder))
-                            continue;
-                        yield return new DesktopSearchMatch(Path.GetFileName(path), path);
-                        if (++seen == limit)
-                            yield break;
-                    }
-                }
-            }
-        }
-
-        private bool HasMoreSpecificScope(string path, string folder)
-        {
-            for (string current = path; current != null && !Paths.Equals(current, folder); current = Path.GetDirectoryName(current))
-                if (replaced.Contains(current))
-                    return true;
-            return false;
-        }
-
-        private static bool HasAncestor(string path, HashSet<string> parents)
-        {
-            for (string current = Path.GetDirectoryName(path); current != null; current = Path.GetDirectoryName(current))
-                if (parents.Contains(current))
-                    return true;
-            return false;
-        }
-
-        private bool HasReparseAncestor(string path)
-        {
-            for (string current = path; current != null && Within(current, root); current = Path.GetDirectoryName(current))
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    return true;
-            return false;
-        }
-
-        private bool IsPriority(string path) => priorityFolders.Any(folder => Within(path, folder) || Within(folder, path));
-
-        private static bool Within(string path, string parent) => Paths.Equals(path, parent) ||
-            path.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar,
-                StringComparison.OrdinalIgnoreCase);
-
-        private static bool IsFileAccessError(Exception ex) =>
-            ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or Win32Exception;
+        private static bool IsCacheError(Exception ex) =>
+            DesktopSearchInventory.IsFileAccessError(ex) || ex is ArgumentException or InvalidDataException;
 
         private void Warn(string folder, string message)
         {
@@ -424,93 +357,27 @@ namespace PlanBDesktop.MenuBarExtensions
             if (writeLogs) DesktopSearchLog.Write("INFO", folder, message);
         }
 
-        private void ClearSnapshots()
-        {
-            foreach (var snapshot in snapshots.Values)
-                snapshot.Dispose();
-            snapshots.Clear();
-            replaced.Clear();
-            entries.Clear();
-        }
-
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) != 0)
                 return;
             lifetime.Cancel();
-            lock (pending) timer.Dispose();
+            lock (pending)
+            {
+                updates.Dispose();
+                saves.Dispose();
+            }
             _ = Task.Run(async () =>
             {
-                await gate.WaitAsync().ConfigureAwait(false);
+                await writer.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    foreach (var watcher in watchers)
-                        watcher.Dispose();
-                    ClearSnapshots();
+                    StopWatches();
+                    Volatile.Write(ref snapshot, null);
                     lifetime.Dispose();
                 }
-                finally { gate.Release(); }
+                finally { writer.Release(); }
             });
-        }
-
-        private static void Require(int status)
-        {
-            if (status != Ok)
-                throw new InvalidOperationException($"libffssw returned status {status}.");
-        }
-        private sealed class IndexHandle : SafeHandleZeroOrMinusOneIsInvalid
-        {
-            public IndexHandle() : base(true) { }
-            protected override bool ReleaseHandle() { Native.ReleaseIndex(handle); return true; }
-        }
-
-        private sealed class QueryHandle : SafeHandleZeroOrMinusOneIsInvalid
-        {
-            public QueryHandle() : base(true) { }
-            protected override bool ReleaseHandle() { Native.ReleaseQuery(handle); return true; }
-        }
-
-        private static class Native
-        {
-            private const string Library = "ffssw.dll";
-            private const DllImportSearchPath Locations =
-                DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32;
-
-            [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-            internal delegate int ScanCancel(IntPtr context);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_get_abi_version", CallingConvention = CallingConvention.Cdecl)]
-            internal static extern int GetAbiVersion(out uint version);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_open_folder", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-            internal static extern int OpenFolder(string root, nuint length, ScanCancel cancel, IntPtr context,
-                out IndexHandle index, out ulong skipped);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_query_create", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-            internal static extern int CreateQuery(IndexHandle index, string term, nuint length, uint mode, out QueryHandle query);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_query_next", CallingConvention = CallingConvention.Cdecl)]
-            internal static extern int QueryNext(QueryHandle query, [Out] uint[] ids, nuint capacity, out nuint written);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_query_cancel", CallingConvention = CallingConvention.Cdecl)]
-            internal static extern void CancelQuery(QueryHandle query);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_path_copy", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-            internal static extern int PathCopy(QueryHandle query, uint id, StringBuilder path, nuint capacity, out nuint needed);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_index_release", CallingConvention = CallingConvention.Cdecl)]
-            internal static extern void ReleaseIndex(IntPtr index);
-
-            [DefaultDllImportSearchPaths(Locations)]
-            [DllImport(Library, EntryPoint = "ffssw_query_release", CallingConvention = CallingConvention.Cdecl)]
-            internal static extern void ReleaseQuery(IntPtr query);
         }
     }
 }

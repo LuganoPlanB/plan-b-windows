@@ -81,5 +81,48 @@ namespace PlanBDesktop.Tests
             }
             finally { Directory.Delete(root, true); }
         }
+
+        [Fact]
+        public async Task SavedIndexOpensWithoutAnotherBuildAndReconcilesOfflineChanges()
+        {
+            string fixture = Path.Combine(Path.GetTempPath(), "planb-search-cache-" + Guid.NewGuid());
+            string root = Path.Combine(fixture, "drive");
+            string cache = Path.Combine(fixture, "cache");
+            string downloads = Path.Combine(root, "Downloads");
+            string oldPath = Path.Combine(downloads, "report-old.txt");
+            string newPath = Path.Combine(downloads, "report-new.txt");
+            string unchanged = Path.Combine(root, "unchanged-report.txt");
+            Directory.CreateDirectory(downloads);
+            File.WriteAllText(oldPath, "");
+            File.WriteAllText(unchanged, "");
+            try
+            {
+                using (var first = new DesktopSearchIndex(root, cacheDirectory: cache))
+                {
+                    await first.RestoreAsync();
+                    Assert.False(first.IsBuilt);
+                    await first.BuildAsync();
+                    Assert.True(File.Exists(Path.Combine(cache, "index.bin")));
+                }
+
+                File.Move(oldPath, newPath);
+                using var second = new DesktopSearchIndex(root, new[] { downloads }, cacheDirectory: cache);
+                await second.RestoreAsync();
+                Assert.True(second.IsBuilt);
+
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var immediate = (await second.SearchAsync("report", 8, deadline.Token)).Matches;
+                Assert.Contains(immediate, match => match.Path == unchanged);
+                Assert.DoesNotContain(immediate, match => match.Path == oldPath);
+                for (;;)
+                {
+                    var refreshed = (await second.SearchAsync("report", 8, deadline.Token)).Matches;
+                    if (refreshed.Select(match => match.Path).ToHashSet().SetEquals(new[] { unchanged, newPath }))
+                        break;
+                    await Task.Delay(50, deadline.Token);
+                }
+            }
+            finally { Directory.Delete(fixture, true); }
+        }
     }
 }
