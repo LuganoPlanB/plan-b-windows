@@ -308,6 +308,9 @@
                               Name="chkEnableAutoUpdates">
                         <Label Content="{Binding Path=(l10n:DisplayString.sSettings_General_UpdateCheck)}" />
                     </CheckBox>
+                    <Button Name="btnCheckUpdates" Click="CheckUpdates_Click" HorizontalAlignment="Left"
+                            Margin="20,0,0,8" Padding="8,4"
+                            Content="{Binding Path=(l10n:DisplayString.sPlanBMenu_CheckForUpdates)}" />
                     <TextBlock Name="txtUpdatesUnavailable"
                                Text="{Binding Path=(l10n:DisplayString.sSettings_UpdatesUnavailable)}"
                                TextWrapping="Wrap" MaxWidth="400" Margin="20,0,0,8" />

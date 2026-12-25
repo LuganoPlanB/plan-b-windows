@@ -45,6 +45,15 @@
     <DefineConstants>TRACE;ENABLEFIRSTRUN</DefineConstants>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(PlanBRelease)' == 'true' and '$(PLANB_UPDATE_PUBLIC_KEY)' != ''">
+    <AssemblyMetadata Include="PlanBUpdatePublicKey" Value="$(PLANB_UPDATE_PUBLIC_KEY)" />
+  </ItemGroup>
+
+  <Target Name="StageReleaseWinSparkle" AfterTargets="Publish"
+          Condition="'$(PlanBRelease)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64' and '$(OS)' == 'Windows_NT'">
+    <Exec Command="pwsh -NoLogo -NoProfile -NonInteractive -File &quot;$(MSBuildThisFileDirectory)../../scripts/Get-WinSparkle.ps1&quot; -OutputDirectory &quot;$(PublishDir)/.&quot;" />
+  </Target>
+
   <ItemGroup>
     <Page Remove="Themes\Flat Accent.xaml" />
   </ItemGroup>

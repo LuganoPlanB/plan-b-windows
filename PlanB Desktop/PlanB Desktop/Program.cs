@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using ApplicationIdentity = PlanBDesktop.Common.ApplicationIdentity;
 using System.IO;
+using System.Linq;
 using PlanBDesktop.Commands;
 using PlanBDesktop.Infrastructure.ObjectModel;
 using PlanBDesktop.MenuBar.Services;
@@ -166,6 +167,17 @@ namespace PlanBDesktop
 #endif
 
                     services.AddInfrastructureServices(context.Configuration);
+
+                    var updatePublicKey = System.Reflection.CustomAttributeExtensions
+                        .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(Program).Assembly)
+                        .FirstOrDefault(attribute => attribute.Key == "PlanBUpdatePublicKey")?.Value;
+                    if (!LifecycleRecovery.Current.IsRecovery && !string.IsNullOrEmpty(updatePublicKey))
+                    {
+                        services.AddSingleton<IApplicationUpdateService>(provider =>
+                            new PlanBDesktop.Infrastructure.Services.WinSparkleApplicationUpdateService(
+                                provider.GetRequiredService<ILogger<PlanBDesktop.Infrastructure.Services.WinSparkleApplicationUpdateService>>(),
+                                provider.GetRequiredService<IPlanBApplication>(), updatePublicKey));
+                    }
 
                     var extensionPaths = new[]
                     {

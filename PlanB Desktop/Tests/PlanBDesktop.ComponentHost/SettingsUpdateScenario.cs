@@ -45,6 +45,7 @@ namespace PlanBDesktop.Testing
                 service.Show();
                 window = app.Windows.Cast<Window>().Single();
                 var check = (CheckBox)window.FindName("chkEnableAutoUpdates");
+                var manualCheck = (Button)window.FindName("btnCheckUpdates");
                 var explanation = (TextBlock)window.FindName("txtUpdatesUnavailable");
                 app.Dispatcher.InvokeAsync(async () =>
                 {
@@ -57,8 +58,9 @@ namespace PlanBDesktop.Testing
                         // Even a synthetic event sent directly to the disabled control must be harmless.
                         check.IsChecked = true;
                         check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        manualCheck.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                         bool valid = check.IsVisible && !check.IsEnabled && check.IsChecked == false && explanation.IsVisible &&
-                            !command.Info.IsAvailable && manualRejected && updater.Requests == 0;
+                            manualCheck.IsVisible && !manualCheck.IsEnabled && !command.Info.IsAvailable && manualRejected && updater.Requests == 0;
                         var mode = HostedDesktopNative.Current();
                         int dpi = (int)HostedDesktopNative.GetDpiForWindow(new System.Windows.Interop.WindowInteropHelper(window).Handle);
                         if (dpi != int.Parse(options["expected-dpi"])) throw new InvalidOperationException("Settings DPI");

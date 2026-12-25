@@ -150,9 +150,9 @@ committed paths or lock files.
 
 Use Inno Setup 6.4.3 and follow the [release build and smoke test](RELEASING.md).
 
-### WinSparkle interop development
+### WinSparkle release builds
 
-Building the WinSparkle interop project for Windows x64 downloads the pinned
-upstream WinSparkle release and stages only its verified x64 DLL beside the
-interop assembly. PowerShell 7 performs the download. The app currently keeps
-WinSparkle updates disabled, so the public installer excludes the DLL.
+Publishing a versioned Windows x64 release downloads the pinned WinSparkle
+archive, verifies its checksums, and stages the x64 DLL and upstream license
+notices for Inno Setup. Development builds skip that download. Set
+`PLANB_UPDATE_PUBLIC_KEY` to enable the updater in a versioned build.
