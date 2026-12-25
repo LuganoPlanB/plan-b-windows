@@ -31,6 +31,16 @@ namespace PlanBDesktop.Common
             InitializeComponent();
         }
 
+        public void UseDesktopTypography()
+        {
+            foreach (var element in new FrameworkElement[] { TitleContent, MessageContent, OkButton })
+            {
+                element.SetResourceReference(TextBlock.FontFamilyProperty, "DesktopFontFamily");
+                element.SetResourceReference(TextBlock.FontWeightProperty, "DesktopFontWeight");
+                element.SetResourceReference(TextBlock.FontStyleProperty, "DesktopFontStyle");
+            }
+        }
+
         #region Public Properties
         /// <summary>
         /// Gets or sets the content of the message.

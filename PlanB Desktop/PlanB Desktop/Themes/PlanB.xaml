@@ -9,6 +9,9 @@
                     xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common"
                     xmlns:system="clr-namespace:System;assembly=mscorlib">
     <!-- Font resources -->
+    <x:Static x:Key="DesktopFontFamily" Member="SystemFonts.MessageFontFamily" />
+    <x:Static x:Key="DesktopFontWeight" Member="SystemFonts.MessageFontWeight" />
+    <x:Static x:Key="DesktopFontStyle" Member="SystemFonts.MessageFontStyle" />
     <FontFamily x:Key="DialogFontFamily">Corbel</FontFamily>
     <FontFamily x:Key="GlobalFontFamily">Segoe UI</FontFamily>
 
@@ -816,6 +819,9 @@
                         <!-- Role = TopLevelHeader : this is the root menu item in a menu; the Popup expands down -->
                         <Trigger Property="Role"
                                  Value="TopLevelHeader">
+                            <Setter Property="FontFamily" Value="{DynamicResource DesktopFontFamily}" />
+                            <Setter Property="FontWeight" Value="{DynamicResource DesktopFontWeight}" />
+                            <Setter Property="FontStyle" Value="{DynamicResource DesktopFontStyle}" />
                             <Setter Property="Padding"
                                     Value="13,1,13,0" />
                             <Setter Property="Margin"
@@ -900,9 +906,10 @@
                             <Setter Property="Foreground"
                                     Value="{DynamicResource ResourceKey=MenuItemForeground}" />
                             <Setter Property="FontSize"
-                                    Value="{DynamicResource ResourceKey=MediumFontSize}" />
-                            <Setter Property="FontFamily"
-                                    Value="{DynamicResource ResourceKey=GlobalFontFamily}" />
+                                    Value="{DynamicResource ResourceKey=LargeFontSize}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource DesktopFontFamily}" />
+                            <Setter Property="FontWeight" Value="{DynamicResource DesktopFontWeight}" />
+                            <Setter Property="FontStyle" Value="{DynamicResource DesktopFontStyle}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>

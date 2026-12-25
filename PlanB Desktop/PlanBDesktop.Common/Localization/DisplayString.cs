@@ -507,6 +507,11 @@ namespace PlanBDesktop.Common.Localization
 
         public static string sSettings_General_Language => getString();
 
+        public static string sSettings_General_DesktopFont => getString();
+        public static string sSettings_General_DesktopFontSystem => getString();
+        public static string sSettings_General_DesktopFontBold => getString();
+        public static string sSettings_General_DesktopFontItalic => getString();
+
         public static string sSettings_General_Theme => getString();
 
         public static string sSettings_General_ThemeTooltip => getString();

@@ -63,6 +63,7 @@ namespace PlanBDesktop.Services
 
             SetDarkMode();
             RefreshAppearance();
+            RefreshDesktopFont();
         }
 
         public void SetTheme(string theme)
@@ -220,14 +221,37 @@ namespace PlanBDesktop.Services
             }
         }
 
-        private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        private void RefreshDesktopFont()
         {
-            if (e == null || string.IsNullOrWhiteSpace(e.PropertyName) || e.PropertyName != "Theme")
+            var resources = PlanBApplication.Current.Resources;
+            var preference = _settings.DesktopFont;
+            var family = string.IsNullOrWhiteSpace(preference?.Family) ? null :
+                System.Windows.Media.Fonts.SystemFontFamilies.FirstOrDefault(font =>
+                    string.Equals(font.Source, preference.Family, StringComparison.OrdinalIgnoreCase));
+            if (family == null)
             {
+                resources.Remove("DesktopFontFamily");
+                resources.Remove("DesktopFontWeight");
+                resources.Remove("DesktopFontStyle");
                 return;
             }
 
-            SetThemeFromSettings();
+            resources["DesktopFontFamily"] = family;
+            resources["DesktopFontWeight"] = preference.Bold ? FontWeights.Bold : FontWeights.Normal;
+            resources["DesktopFontStyle"] = preference.Italic ? FontStyles.Italic : FontStyles.Normal;
+        }
+
+        private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            switch (e?.PropertyName)
+            {
+                case nameof(Settings.Theme):
+                    SetThemeFromSettings();
+                    break;
+                case nameof(Settings.DesktopFont):
+                    RefreshDesktopFont();
+                    break;
+            }
         }
 
         public void Dispose()

@@ -2,6 +2,7 @@
 // Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using PlanBDesktop.Common;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Enums;
@@ -31,6 +32,25 @@ namespace PlanBDesktop.Tests
             Assert.Null(configuration.GetProvenance(null));
             Assert.Null(configuration.GetProvenance("unknown"));
             Assert.Same(settings, configuration.Effective);
+        }
+
+        [Fact]
+        public void DesktopFontPersistsThroughSettingsConfigurationAndCanReset()
+        {
+            var profile = JsonSerializer.Deserialize<Settings>("{}");
+            Assert.Null(profile.DesktopFont);
+            string saved = null;
+            using var configuration = new SettingsConfiguration(profile, null, value => saved = JsonSerializer.Serialize(value));
+            Assert.True(configuration.Apply(new(MenuAutoHide: new(false))).Applied);
+
+            var choice = new DesktopFontPreference("Courier New", Bold: true, Italic: true);
+            profile.DesktopFont = choice;
+            Assert.Equal(choice, profile.DesktopFont);
+            Assert.Equal(choice, JsonSerializer.Deserialize<Settings>(saved).DesktopFont);
+
+            profile.DesktopFont = null;
+            Assert.Null(profile.DesktopFont);
+            Assert.Null(JsonSerializer.Deserialize<Settings>(saved).DesktopFont);
         }
 
         [Fact]

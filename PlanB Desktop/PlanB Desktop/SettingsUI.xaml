@@ -13,6 +13,9 @@
         xmlns:tray="clr-namespace:PlanBDesktop.MenuBarExtensions;assembly=PlanBDesktop.MenuBarExtensions"
         xmlns:self="clr-namespace:PlanBDesktop"
         Title="{Binding Path=(l10n:DisplayString.sPlanBMenu_PlanBSettings)}"
+        FontFamily="{DynamicResource DesktopFontFamily}"
+        FontWeight="{DynamicResource DesktopFontWeight}"
+        FontStyle="{DynamicResource DesktopFontStyle}"
         SizeToContent="WidthAndHeight"
         MaxHeight="600"
         WindowStartupLocation="CenterScreen"
@@ -27,8 +30,6 @@
                TargetType="{x:Type TabItem}">
             <Setter Property="Foreground"
                     Value="#ffffff" />
-            <Setter Property="FontFamily"
-                    Value="Segoe UI" />
             <Setter Property="FontSize"
                     Value="10" />
             <Setter Property="Template">
@@ -105,8 +106,6 @@
                TargetType="{x:Type TabItem}">
             <Setter Property="HorizontalAlignment"
                     Value="Left" />
-            <Setter Property="FontFamily"
-                    Value="Segoe UI" />
             <Setter Property="FontSize"
                     Value="12" />
             <Setter Property="Height"
@@ -168,8 +167,6 @@
                TargetType="{x:Type TextBlock}">
             <Setter Property="Foreground"
                     Value="#55ffffff" />
-            <Setter Property="FontWeight"
-                    Value="Bold" />
             <Setter Property="Margin"
                     Value="5,16,0,4" />
             <Setter Property="VerticalAlignment"
@@ -335,6 +332,23 @@
                                   IsDropDownOpen="False"
                                   IsEditable="False"
                                   SelectedValue="{Binding Path=Theme, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFont)}" />
+                        <ComboBox x:Name="DesktopFontSelect"
+                                  AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFont)}"
+                                  DisplayMemberPath="Label"
+                                  TextSearch.TextPath="Label"
+                                  SelectedValuePath="Family"
+                                  SelectionChanged="DesktopFontSelectionChanged" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox x:Name="DesktopFontBold"
+                                  Content="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFontBold)}"
+                                  Click="DesktopFontSelectionChanged" />
+                        <CheckBox x:Name="DesktopFontItalic"
+                                  Content="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFontItalic)}"
+                                  Click="DesktopFontSelectionChanged" />
                     </StackPanel>
                 </StackPanel>
             </TabItem>

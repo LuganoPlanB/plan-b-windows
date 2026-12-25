@@ -72,8 +72,12 @@ these approved existing keys:
 | background | MenuBarBackground, MenuBackgroundGradient, TaskbarTopBackground, TaskbarBottomBackground |
 | foreground | MenuHeaderForeground, MenuItemForeground, TaskbarItemForeground |
 | accent | MenuItemHoverGradient, MenuHeaderPressedGradient, TaskbarItemActiveBackground |
-| font | GlobalFontFamily, DialogFontFamily |
+| font | GlobalFontFamily, DialogFontFamily, DesktopFontFamily |
 | font_size | MediumFontSize, SmallFontSize, LargeFontSize, preserving their 12:10:14 ratio |
+
+The menu bar captions, Settings, and About use the Windows message font by
+default. A configured `appearance.font` supplies the default family for these
+surfaces. A font chosen in Settings takes precedence on these surfaces.
 
 All mapped keys have current DynamicResource consumers. Clock text inherits the
 menu header foreground. `AppearanceOpacity` and `AppearanceSpacing` are consumed

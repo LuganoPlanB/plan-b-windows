@@ -40,7 +40,13 @@ namespace PlanBDesktop.Common
             // Use the system window pair there rather than mixing WindowText
             // with Highlight, whose foreground is independently configurable.
             Colors(Accent, SystemColors.WindowBrush, "MenuItemHoverGradient", "MenuHeaderPressedGradient", "TaskbarItemActiveBackground");
-            if (Font != null) { var family = new FontFamily(Font); result.Add("GlobalFontFamily", family); result.Add("DialogFontFamily", family); }
+            if (Font != null)
+            {
+                var family = new FontFamily(Font);
+                result.Add("GlobalFontFamily", family);
+                result.Add("DialogFontFamily", family);
+                result.Add("DesktopFontFamily", family);
+            }
             if (FontSize is { } size) { result.Add("MediumFontSize", size); result.Add("SmallFontSize", size * 10 / 12); result.Add("LargeFontSize", size * 14 / 12); }
             if (Opacity != null || highContrast) result.Add("AppearanceOpacity", highContrast ? 1d : Opacity.Value);
             if (Spacing is { } spacing) result.Add("AppearanceSpacing", new Thickness(spacing, 0, spacing, 0));

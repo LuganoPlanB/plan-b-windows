@@ -53,6 +53,9 @@ namespace PlanBDesktop
         private readonly DesktopConfigurationService _configurationService;
         private readonly ApplicationAliasEditor _aliasEditor;
         private readonly SettingsControlOwnership _configurationControls = new();
+        private sealed record DesktopFontOption(string Family, string Label);
+
+        private bool _refreshingDesktopFontControls;
         private bool _configurationRefreshPending;
         private bool _refreshingConfigurationControls;
         private readonly HashSet<string> _configurationRefreshProperties = new(StringComparer.Ordinal);
@@ -86,6 +89,7 @@ namespace PlanBDesktop
             DataContext = _settings;
 
             loadThemes();
+            LoadDesktopFonts();
             loadLanguages();
             loadRadioGroups();
             loadCategories();
@@ -184,6 +188,9 @@ namespace PlanBDesktop
         {
             switch (e.PropertyName)
             {
+                case nameof(Settings.DesktopFont):
+                    RefreshDesktopFontControls();
+                    break;
                 case "MenuBarEdge":
                 case "ProgramsMenuLayout":
                 case "TaskbarMode":
@@ -196,6 +203,49 @@ namespace PlanBDesktop
                     loadRadioGroups();
                     break;
             }
+        }
+
+        private void LoadDesktopFonts()
+        {
+            var fonts = Fonts.SystemFontFamilies
+                .Select(font => font.Source)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(name => new DesktopFontOption(name, name));
+            DesktopFontSelect.ItemsSource = fonts
+                .Prepend(new DesktopFontOption("", DisplayString.sSettings_General_DesktopFontSystem))
+                .ToArray();
+            RefreshDesktopFontControls();
+        }
+
+        private void RefreshDesktopFontControls()
+        {
+            _refreshingDesktopFontControls = true;
+            try
+            {
+                var preference = _settings.DesktopFont;
+                DesktopFontSelect.SelectedItem = DesktopFontSelect.Items.OfType<DesktopFontOption>()
+                    .FirstOrDefault(option => string.Equals(option.Family, preference?.Family, StringComparison.OrdinalIgnoreCase))
+                    ?? DesktopFontSelect.Items[0];
+                bool customFont = DesktopFontSelect.SelectedIndex > 0;
+                DesktopFontBold.IsEnabled = DesktopFontItalic.IsEnabled = customFont;
+                DesktopFontBold.IsChecked = customFont && preference.Bold;
+                DesktopFontItalic.IsChecked = customFont && preference.Italic;
+            }
+            finally
+            {
+                _refreshingDesktopFontControls = false;
+            }
+        }
+
+        private void DesktopFontSelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (_refreshingDesktopFontControls || DesktopFontSelect.SelectedValue is not string family) return;
+
+            var preference = family.Length == 0 ? null :
+                new DesktopFontPreference(family, DesktopFontBold.IsChecked == true, DesktopFontItalic.IsChecked == true);
+            _settings.DesktopFont = preference;
+            RefreshDesktopFontControls();
         }
 
         private void loadRadioGroups(ISet<string> properties = null)

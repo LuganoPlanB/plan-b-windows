@@ -47,7 +47,6 @@
                           Name="ProgramsMenu"
                           AllowDrop="True"
                           ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}"
-                          TextBlock.FontWeight="SemiBold"
                           StaysOpenOnClick="True">
                     <MenuItem StaysOpenOnClick="True">
                         <MenuItem.Header>
@@ -56,8 +55,7 @@
                     </MenuItem>
                 </MenuItem>
 				<MenuItem Header="{Binding Path=(l10n:DisplayString.sPlacesMenu)}"
-						  Name="PlacesMenu"
-                          TextBlock.FontWeight="SemiBold">
+						  Name="PlacesMenu">
 					<MenuItem />
 				</MenuItem>
             </Menu>
