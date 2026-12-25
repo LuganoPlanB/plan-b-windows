@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 // Test tooling only. Mutation methods require independently reviewed physical consent.
 using System;
 using System.Collections.Generic;

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Plan B Windows configuration CLI
 
 The published folder includes `PlanB.Cli.exe`, a console companion. Invoke it

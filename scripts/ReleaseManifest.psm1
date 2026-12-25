@@ -1,4 +1,7 @@
 #requires -Version 7.0
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 $ErrorActionPreference = 'Stop'
 
 function Get-ReleaseSource([string]$RepositoryRoot) {
@@ -168,7 +171,7 @@ function New-ReleaseManifest {
         $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='planb:origins';value=($file.origins -join ',')})}
     }
     @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='Plan B Windows';version=$appVersion
-        copyright='Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'
+        copyright='Copyright (C) 2026-2027 Denis Roio, Plan B foundation'
         licenses=@(@{expression='Apache-2.0 AND GPL-3.0-or-later'})
     };tools=@{components=@(@{type='application';name='dotnet-sdk';version=$Toolchain.sdk},$compiler)}}; components=$components;dependencies=$dependencies } |
         ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'sbom.cdx.json')

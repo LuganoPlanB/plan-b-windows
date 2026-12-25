@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 // Test tooling only. Every call is gated by HostedDesktop.ps1's hosted-job checks.
 using System;
 using System.Runtime.InteropServices;

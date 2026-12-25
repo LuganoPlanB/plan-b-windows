@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
+version = 1
+
+[[annotations]]
+path = [
+    "PlanB Desktop/PlanB Desktop.sln",
+    "version.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (C) 2026-2027 Denis Roio, Plan B foundation"
+SPDX-License-Identifier = "Apache-2.0 AND GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    ".config/dotnet-tools.json",
+    "PlanB Desktop/Tests/PhysicalFixtures/DesktopTransitions.Profile.json",
+    "coverage-policy.json",
+    "global.json",
+    "samples/TrustedWidget/widget.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Copyright (C) 2026-2027 Denis Roio, Plan B foundation"
+SPDX-License-Identifier = "GPL-3.0-or-later"

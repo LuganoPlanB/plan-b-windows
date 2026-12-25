@@ -1,5 +1,6 @@
 #requires -Version 7.4
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$ResultsDirectory)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest

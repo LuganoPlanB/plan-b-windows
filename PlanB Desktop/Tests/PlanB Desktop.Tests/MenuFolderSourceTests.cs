@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 using PlanBDesktop.MenuBar;
 using System;
 using System.Diagnostics;

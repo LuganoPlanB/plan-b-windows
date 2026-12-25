@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 # Data-only manual work-period label for the existing trusted clock sample.
 # No expression evaluation. Change Work to Off explicitly when required.
 schema = 1

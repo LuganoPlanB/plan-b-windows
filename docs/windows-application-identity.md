@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Windows application identity lookup
 
 `WindowIdentityLookup` is registered as a singleton in the existing Infrastructure

@@ -1,4 +1,7 @@
 #requires -Version 7.0
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 $ErrorActionPreference = 'Stop'
 # Reuse the dependency instance: forcing its reload would remove commands
 # imported by callers when Packaging is reimported in a child scope.

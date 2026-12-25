@@ -1,3 +1,7 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+<!-- Modifications are licensed under GPL-3.0-or-later. -->
+
 # Plan B Windows
 
 Plan B Windows adds a menu bar, taskbar and Stacks folder browsing alongside
@@ -26,7 +30,7 @@ safe application names and reversible editing instructions.
 
 ## License
 
-Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation
+Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
 All original contributions to this fork, past and future, are licensed under
 the [GNU General Public License, version 3 or later](LICENSES/GPL-3.0.txt)

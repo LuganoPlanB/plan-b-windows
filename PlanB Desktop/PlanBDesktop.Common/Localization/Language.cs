@@ -1,10 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+// Modifications are licensed under GPL-3.0-or-later.
+
 using System.Collections.Generic;
 
 namespace PlanBDesktop.Common.Localization
 {
     static class Language
     {
-        private const string ForkNotice = "\nCopyright (C) 2026-2027 by Denis Roio, Plan-B foundation\nPlan B Windows: GPL-3.0-or-later";
+        private const string ForkNotice = "\nCopyright (C) 2026-2027 Denis Roio, Plan B foundation\nPlan B Windows: GPL-3.0-or-later";
 
         public static Dictionary<string, string> en_US = new Dictionary<string, string>
         {

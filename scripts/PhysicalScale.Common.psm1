@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 function Set-ReviewedPhysicalScale {
     param($Review,[int]$Dpi,[int]$TextPercent,[Diagnostics.Process]$LiveProcess,[Collections.Generic.List[object]]$AdmissionObservations)
     [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($Review.AllowScaleChanges,'physical-scale-not-authorized')

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 // Offline contracts. Pass the pinned action's dist/index.js as argv[2].
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +22,7 @@ function policy(text) {
   assert.doesNotMatch(text.slice(text.indexOf('  build:')), /^    if:/m);
   for (const match of text.matchAll(/uses: ([^\s]+)/g)) assert.match(match[1], /@[a-f0-9]{40}$/);
   const uploads = text.split(/    - name:/).filter(s => s.includes('actions/upload-artifact@'));
-  assert.equal(uploads.length, 3);
+  assert.equal(uploads.length, 2);
   for (const step of uploads) assert.match(step, /if-no-files-found: error/);
   assert.match(uploads[0], /if: always\(\)/);
   assert.match(text, /if: github.event_name == 'push'/);

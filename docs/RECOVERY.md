@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Recover the Plan B Windows desktop
 
 **If you can't reach the desktop**, press Ctrl+Shift+Esc to open Task Manager.
