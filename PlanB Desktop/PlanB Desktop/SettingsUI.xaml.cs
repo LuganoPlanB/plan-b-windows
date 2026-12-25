@@ -6,6 +6,7 @@
 using PlanBDesktop.AppGrabber;
 using PlanBDesktop.Application.Interfaces;
 using PlanBDesktop.Common;
+using PlanBDesktop.Common.Localization;
 using ManagedShell.Interop;
 using PlanBDesktop.SupportingClasses;
 using ManagedShell;
@@ -838,6 +839,21 @@ namespace PlanBDesktop
         private void btnOpenLogsFolder_OnClick(object sender, RoutedEventArgs e)
         {
             _commandService.InvokeCommand("OpenLocationInWindow", ("Path", PlanBApplication.LogsFolder));
+        }
+
+        private void OpenDesktopSearchLog_Click(object sender, RoutedEventArgs e)
+        {
+            string path = DesktopSearchLog.FilePath;
+            if (!File.Exists(path))
+            {
+                PlanBMessage.Show(DisplayString.sDesktopSearch_NoLog, DisplayString.sSearch_Title,
+                    MessageBoxButton.OK, PlanBMessageImage.Information);
+            }
+            else if (!ShellHelper.StartProcess(path))
+            {
+                PlanBMessage.Show(DisplayString.sError_FileNotFoundInfo, DisplayString.sSearch_Title,
+                    MessageBoxButton.OK, PlanBMessageImage.Error);
+            }
         }
 
         private void chkRunAtLogOn_Click(object sender, RoutedEventArgs e)

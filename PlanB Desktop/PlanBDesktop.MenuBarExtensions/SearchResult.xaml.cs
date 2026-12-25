@@ -24,7 +24,7 @@ namespace PlanBDesktop.MenuBarExtensions
         {
             if (sender is MenuItem menuItem)
             {
-                if (menuItem.CommandParameter is ManagedShell.Common.SupportingClasses.SearchResult searchObj)
+                if (menuItem.CommandParameter is DesktopSearchMatch searchObj)
                 {
                     if (!ShellHelper.StartProcess(searchObj.Path))
                     {

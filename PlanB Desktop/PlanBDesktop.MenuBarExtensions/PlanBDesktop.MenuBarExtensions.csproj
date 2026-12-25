@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="PlanBDesktop.ComponentHost" />
+    <InternalsVisibleTo Include="PlanBDesktop.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PlanBDesktop.Application\PlanBDesktop.Application.csproj" />
@@ -21,5 +22,20 @@
     <ProjectReference Include="..\PlanBDesktop.Infrastructure\PlanBDesktop.Infrastructure.csproj" />
     <ProjectReference Include="..\PlanBDesktop.Interop\PlanBDesktop.Interop.csproj" />
   </ItemGroup>
+
+  <Target Name="StageLibffssw" BeforeTargets="AssignTargetPaths"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(TargetFramework)' != '' and '$(OS)' == 'Windows_NT' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <PropertyGroup>
+      <_LibffsswStage>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)libffssw', '$(MSBuildProjectDirectory)'))</_LibffsswStage>
+    </PropertyGroup>
+    <Exec Command="pwsh -NoLogo -NoProfile -NonInteractive -File &quot;$(MSBuildThisFileDirectory)../../scripts/Get-Libffssw.ps1&quot; -OutputDirectory &quot;$(_LibffsswStage)&quot;" />
+    <ItemGroup>
+      <Content Include="$(_LibffsswStage)/ffssw.dll" Link="ffssw.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <Content Include="$(_LibffsswStage)/LICENSES/libffssw-LICENSE.txt" Link="LICENSES/libffssw-LICENSE.txt"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <Content Include="$(_LibffsswStage)/LICENSES/libffssw-NOTICE.txt" Link="LICENSES/libffssw-NOTICE.txt"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -710,6 +710,12 @@
                                 Click="btnOpenLogsFolder_OnClick"
                                 Content="{Binding Path=(l10n:DisplayString.sSettings_Advanced_OpenLogsFolder)}" />
                     </StackPanel>
+                    <Button Padding="10,4"
+                            Margin="0,6,0,0"
+                            HorizontalAlignment="Left"
+                            Name="btnOpenDesktopSearchLog"
+                            Click="OpenDesktopSearchLog_Click"
+                            Content="{Binding Path=(l10n:DisplayString.sDesktopSearch_OpenLog)}" />
                     <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Appearance)}"
                                Style="{StaticResource SettingGroupHeader}" />
                     <StackPanel Orientation="Horizontal">
