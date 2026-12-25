@@ -44,6 +44,8 @@ try {
 
 $releases = 'https://github.com/LuganoPlanB/windows/releases'
 $sparkle = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
+$publishedAt = [DateTimeOffset]::UtcNow
+$releaseDate = $publishedAt.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $output = [IO.Path]::GetFullPath($OutputPath, (Get-Location).Path)
 [void][IO.Directory]::CreateDirectory((Split-Path $output))
 $settings = [Xml.XmlWriterSettings]::new()
@@ -60,9 +62,12 @@ try {
     $xml.WriteElementString('description', 'Stable Plan B Windows releases')
     $xml.WriteStartElement('item')
     $xml.WriteElementString('title', "Plan B Windows $version")
-    $xml.WriteElementString('pubDate', [DateTime]::UtcNow.ToString('r'))
+    $xml.WriteElementString('pubDate', $publishedAt.ToString('r'))
     $xml.WriteElementString('sparkle', 'version', $sparkle, $version)
-    $xml.WriteElementString('sparkle', 'releaseNotesLink', $sparkle, "$releases/tag/$Tag")
+    # WinSparkle displays the item's description inline when no notes URL is set.
+    $xml.WriteStartElement('description')
+    $xml.WriteCData("<p>Released <strong>$releaseDate (UTC)</strong></p><p><a href=`"$releases/tag/$Tag`">Release notes</a></p>")
+    $xml.WriteEndElement()
     $xml.WriteStartElement('enclosure')
     $xml.WriteAttributeString('url', "$releases/download/$Tag/$name")
     $xml.WriteAttributeString('length', [string](Get-Item -LiteralPath $installer).Length)

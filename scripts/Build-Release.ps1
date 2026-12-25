@@ -35,6 +35,8 @@ foreach ($id in $deps.libraries.Keys) {
         $notices | Copy-Item -Destination $dest.FullName
     }
 }
+# Debug symbols stay in the build output and are not needed to install or update.
+Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.pdb' | Remove-Item
 $inputs = @(Get-PackageInputs $stage)
 if ('ffssw.dll' -cnotin $inputs.path) { throw 'Missing libffssw in the installer payload.' }
 foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0-or-later.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt','WinSparkle.dll','LICENSES\WinSparkle-COPYING.txt','LICENSES\WinSparkle-COPYING.expat.txt') {
