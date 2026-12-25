@@ -122,8 +122,14 @@ try {
     Invoke-Guide 'validate' | Out-Null
     if ((Test-Path $config) -or [Convert]::ToHexString([IO.File]::ReadAllBytes((Join-Path $quarantine 'desktop.toml'))) -cne [Convert]::ToHexString($original)) { throw 'Quarantine lost data or defaults created directory' }
     Pass 'reversible quarantine and absent defaults'
-    if (@(Invoke-Guide 'commands' | ConvertFrom-Json).Count -ne 12) { throw 'Command catalog differs' }
-    if (@(Invoke-Guide 'widgets' | ConvertFrom-Json).Count -ne 15) { throw 'Widget catalog differs' }
+    $actions = @(Invoke-Guide 'commands' | ConvertFrom-Json)
+    if ($actions.Count -ne 11 -or $actions.Id -cnotcontains 'catalog.launch' -or $actions.Id -contains 'shell.toggle-desktop-overlay') {
+        throw "Command catalog differs: $($actions.Id -join ', ')"
+    }
+    $widgets = @(Invoke-Guide 'widgets' | ConvertFrom-Json)
+    if ($widgets.Count -ne 14 -or $widgets -cnotcontains 'windows' -or $widgets -contains 'show-desktop') {
+        throw "Widget catalog differs: $($widgets -join ', ')"
+    }
     Pass 'documented public catalogs'
     # Hold the production single-instance name so a desktop cannot start during
     # the no-instance request. No endpoint, host or real profile is created.
