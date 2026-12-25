@@ -25,7 +25,7 @@ AppMutex=plan-b-windows
 WizardStyle=modern
 SetupIconFile=inst_icon.ico
 LicenseFile=License.txt
-Compression=lzma2/fast
+Compression=lzma2/ultra64
 SolidCompression=yes
 
 [Files]

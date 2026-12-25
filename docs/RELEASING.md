@@ -18,7 +18,8 @@ identity and profile. Uninstall through Installed Apps. The app keeps its
 
 The build emits the unsigned `plan-b-windows-<version>-x64.exe`, a manifest of
 that build's files, a CycloneDX SBOM and `SHA256SUMS`. Before running the
-installer, compare its SHA-256 with the checksum from the same build.
+installer, compare its SHA-256 with the checksum from the same build. The
+installer uses solid LZMA2 compression and excludes debug symbols.
 The Windows release workflow verifies the installer on Windows. When a push to
 `master` yields a new version under the conventional commit rules, it publishes
 the tested installer, manifest, SBOM and checksums to
@@ -49,5 +50,9 @@ the GitHub Release. The website workflow then deploys `updates/appcast.xml` to
 the repository's Pages site and verifies the feed at the public HTTPS URL.
 The installer stays on GitHub Releases. Its EdDSA signature is stored in the
 appcast for WinSparkle verification.
-Smoke-test **Settings → General → Check for updates** on an older configured
-install and on the current release. Develop and test with a separate key pair.
+Under **Settings → General**, turn automatic checks on or off or use **Check
+for updates** at any time. WinSparkle shows the available version and release
+date and asks before downloading the installer. The feed carries the release
+date inline, with a link to the full release notes. Updates use the compressed
+x64 installer. Smoke-test on an older configured install and on the current
+release. Develop and test with a separate key pair.
