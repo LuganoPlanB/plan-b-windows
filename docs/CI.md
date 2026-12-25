@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # What runs on GitHub
 
 [Build](../.github/workflows/build.yml) runs on pushes and pull requests to

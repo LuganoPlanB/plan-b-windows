@@ -1,4 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+﻿<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+<!-- Modifications are licensed under GPL-3.0-or-later. -->
+
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
 
   <PropertyGroup>
 	<TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>

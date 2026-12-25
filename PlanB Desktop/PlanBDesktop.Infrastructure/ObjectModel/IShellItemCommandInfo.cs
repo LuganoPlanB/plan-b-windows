@@ -1,4 +1,8 @@
-﻿using PlanBDesktop.Application.Interfaces;
+﻿// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+// Modifications are licensed under GPL-3.0-or-later.
+
+using PlanBDesktop.Application.Interfaces;
 using ManagedShell.ShellFolders;
 
 namespace PlanBDesktop.Infrastructure.ObjectModel

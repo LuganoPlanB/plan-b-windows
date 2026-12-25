@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Plan B Windows profile
 
 The local profile is stored in `%LOCALAPPDATA%\plan-b-windows` and the

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 namespace PlanBDesktop.Taskbar
 {
     // Persisted mode 0 mirrors all windows, 1 filters by screen and 2 mirrors

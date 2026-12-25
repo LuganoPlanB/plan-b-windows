@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Customize your desktop
 
 Start from a [tested example](../samples/Configuration/README.md): minimal,

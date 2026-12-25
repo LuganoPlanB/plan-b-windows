@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Feature settings and existing profiles
 
 `Settings` remains the flat JSON compatibility model and the Settings UI edit

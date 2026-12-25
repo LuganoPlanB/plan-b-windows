@@ -1,4 +1,7 @@
 #requires -Version 7.0
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 param(
     [ValidateSet('missing-sdk', 'failed-command', 'empty-discovery', 'missing-trx', 'publish-path', 'nested-artifacts', 'missing-coverage', 'unmapped-coverage', 'failed-test-report', 'invalid-profile', 'invalid-x86-profile', 'invalid-arm64-profile')]
     [string]$Scenario,

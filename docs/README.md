@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Plan B Windows documentation
 
 ## Set up your desktop
@@ -17,7 +20,7 @@
 
 ## License
 
-Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation
+Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
 Original work added to this fork, including this documentation, is licensed
 under [GNU GPLv3 or later](../LICENSES/GPL-3.0.txt). See the [license notice](../LICENSE)

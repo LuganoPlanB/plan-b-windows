@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Application name fixtures and binding migration
 
 The pure naming policy lives in `PlanBDesktop.Common/AppNameResolution.cs` and

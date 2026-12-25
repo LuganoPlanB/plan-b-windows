@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Find your way around Plan B Windows
 
 Plan B Windows is a WPF application for local Windows AMD64 sessions on .NET 10.

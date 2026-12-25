@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Application label surfaces
 
 Application presentation uses `AppNameResolver`. An exact registered AUMID wins

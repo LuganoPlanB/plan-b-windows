@@ -1,4 +1,7 @@
 #requires -Version 7.0
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 param([Parameter(Mandatory)][string]$Directory)
 $ErrorActionPreference = 'Stop'
 foreach ($name in @('index.html', 'Cobertura.xml', 'Summary.json')) {

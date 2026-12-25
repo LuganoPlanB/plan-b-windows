@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+
 # Build and test Plan B Windows Setup
 
 Use a clean checkout on Windows x64, the .NET SDK pinned in `global.json`,

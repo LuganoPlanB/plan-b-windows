@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026-2027 Denis Roio, Plan B foundation
+
 # Test-only faults are loaded through normal MEF discovery in an isolated binary copy.
 Set-StrictMode -Version Latest
 function Invoke-HostedRecovery {
