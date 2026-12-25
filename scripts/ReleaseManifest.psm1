@@ -31,7 +31,22 @@ function New-ReleaseManifest {
         $appVersion = $ReleaseVersion
     }
     if (!$Inputs.Count -or !$Source.revision -or !$Toolchain.sdk -or (!$ReleaseVersion -and !$Toolchain.innoSha256)) { throw 'Missing release provenance.' }
-    if (@($Inputs | Where-Object { $_.path -match '(^|[\\/])WinSparkle\.dll$' }).Count) { throw 'Disabled WinSparkle must not ship.' }
+    $sparkleFiles = @($Inputs | Where-Object { $_.path -match '(^|[\\/])WinSparkle\.dll$' })
+    if ($sparkleFiles.Count) {
+        $sparkle = Import-PowerShellDataFile "$PSScriptRoot/WinSparkle.psd1"
+        if ($sparkleFiles.Count -ne 1 -or $sparkleFiles[0].path -cne 'WinSparkle.dll' -or
+            $sparkleFiles[0].architecture -cne 'AMD64' -or $sparkleFiles[0].sha256 -ine $sparkle.DllSha256) {
+            throw 'Unexpected WinSparkle x64 release binary.'
+        }
+        foreach ($notice in @(
+            @{path='LICENSES/WinSparkle-COPYING.txt';sha256=$sparkle.LicenseSha256},
+            @{path='LICENSES/WinSparkle-COPYING.expat.txt';sha256=$sparkle.ExpatLicenseSha256}
+        )) {
+            if (!($Inputs | Where-Object { ($_.path -replace '\\','/') -ceq $notice.path -and $_.sha256 -ieq $notice.sha256 })) {
+                throw "Missing or unexpected WinSparkle notice: $($notice.path)"
+            }
+        }
+    }
     $depsPath = Join-Path $PublishDirectory 'PlanBDesktop.deps.json'
     $deps = Get-Content -LiteralPath $depsPath -Raw | ConvertFrom-Json -AsHashtable
     $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanBDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -145,6 +160,18 @@ function New-ReleaseManifest {
                 $origins[$leaf] += $key
             }
         }
+    }
+    if ($sparkleFiles.Count) {
+        $sparkleRef = "WinSparkle/$($sparkle.Version)"
+        $origins['WinSparkle.dll'] = @($sparkleRef)
+        $origins['WinSparkle-COPYING.txt'] = @($sparkleRef)
+        $origins['WinSparkle-COPYING.expat.txt'] = @($sparkleRef)
+        $components += @{type='library';name='WinSparkle';version=$sparkle.Version;'bom-ref'=$sparkleRef
+            licenses=@(@{expression='MIT'});hashes=@(@{alg='SHA-256';content=$sparkle.DllSha256})
+            externalReferences=@(@{type='distribution';url="https://github.com/vslavik/winsparkle/releases/download/v$($sparkle.Version)/WinSparkle-$($sparkle.Version).zip"})}
+        $dependencies += @{ref=$sparkleRef;dependsOn=@()}
+        $interop = $dependencies | Where-Object { $_.ref -like 'PlanBDesktop.Interop.WinSparkle/*' }
+        if ($interop) { $interop.dependsOn += $sparkleRef }
     }
     $files = @(foreach ($item in $Inputs) {
         $leaf = ($item.path -split '[/\\]')[-1]

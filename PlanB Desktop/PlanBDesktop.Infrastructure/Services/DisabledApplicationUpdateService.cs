@@ -5,7 +5,7 @@ using PlanBDesktop.Application.Interfaces;
 
 namespace PlanBDesktop.Infrastructure.Services
 {
-    /// <summary>Fork development builds have no distribution channel.</summary>
+    /// <summary>Automatic updates are unavailable until an update provider is configured.</summary>
     public class DisabledApplicationUpdateService : IApplicationUpdateService
     {
         public bool IsAvailable => false;

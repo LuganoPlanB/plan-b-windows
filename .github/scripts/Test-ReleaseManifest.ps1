@@ -192,7 +192,7 @@ try {
     finally { [IO.File]::WriteAllBytes($runtimeNuspec, $runtimeBytes) }
     $unknown = @($inputs) + @(@{path='unknown.dll';sha256=('d'*64);architecture='AMD64'})
     Reject 'unknown native origin rejected' { New-ReleaseManifest $publish $output $installer $unknown $source $tools } '*Missing native origin*'
-    Reject 'disabled WinSparkle rejected' { New-ReleaseManifest $publish $output $installer @(@{path='WinSparkle.dll'}) $source $tools } '*WinSparkle must not ship*'
+    Reject 'unverified WinSparkle rejected' { New-ReleaseManifest $publish $output $installer @(@{path='WinSparkle.dll';architecture='AMD64';sha256='wrong'}) $source $tools } '*Unexpected WinSparkle x64 release binary*'
     Reject 'public release blocked even with dummy signature' { Assert-PublicRelease } '*Public release disabled*'
     & {
         $releaseOutput = Join-Path $run 'public-fixture'

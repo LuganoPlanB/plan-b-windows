@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PlanBDesktop.Application\PlanBDesktop.Application.csproj" />
     <ProjectReference Include="..\PlanBDesktop.Common\PlanBDesktop.Common.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Interop.WinSparkle\PlanBDesktop.Interop.WinSparkle.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,6 +13,9 @@ Set-Location $root
 if (Test-Path $out) { throw 'A fresh artifacts/release directory is required.' }
 $source = Get-ReleaseSource $root
 if ($source.dirty) { throw 'Clean checkout required.' }
+if ($env:PLANB_UPDATE_PUBLIC_KEY -and $env:PLANB_UPDATE_PUBLIC_KEY -cnotmatch '^[A-Za-z0-9+/]{43}=$') {
+    throw 'PLANB_UPDATE_PUBLIC_KEY must contain a Base64 Ed25519 public key.'
+}
 & pwsh -NoProfile -File ./build.ps1 -Target Publish -Profile x64 -ReleaseVersion $Version
 if ($LASTEXITCODE) { throw 'Versioned publish failed.' }
 
@@ -33,7 +36,7 @@ foreach ($id in $deps.libraries.Keys) {
     }
 }
 $inputs = @(Get-PackageInputs $stage)
-foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0-or-later.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt') {
+foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0-or-later.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt','WinSparkle.dll','LICENSES\WinSparkle-COPYING.txt','LICENSES\WinSparkle-COPYING.expat.txt') {
     if ($required -notin $inputs.path) { throw "Missing $required" }
 }
 foreach ($file in $inputs.path -match '^(PlanBDesktop|PlanB\.Cli).*\.(dll|exe)$') {
@@ -47,6 +50,7 @@ $log = Join-Path $root 'artifacts/inno.log'
 if ($LASTEXITCODE -or (Select-String -Path $log -Pattern '^Warning:')) { throw 'Inno Setup compilation failed or emitted warnings.' }
 if ((Get-Content $log -Raw) -notmatch 'Compiler engine version: Inno Setup ([0-9.]+)') { throw 'Missing compiler version.' }
 $tools = @{packageRoot=$packageRoot;inno=$Matches[1];innoSha256=(Get-FileHash $Compiler).Hash}
+$tools.updatePublicKey = [string]$env:PLANB_UPDATE_PUBLIC_KEY
 $tools.sdk = (& dotnet --version | Out-String).Trim()
 if ($LASTEXITCODE) { throw 'Cannot record SDK.' }
 $after = Get-ReleaseSource $root

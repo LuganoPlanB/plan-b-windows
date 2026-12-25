@@ -87,7 +87,7 @@ namespace PlanBDesktop.Common.Localization
             { "sPlacesMenu", "Places" },
             { "sPlanBMenu_AboutPlanB", "About Plan B Windows" },
             { "sPlanBMenu_CheckForUpdates", "Check for updates" },
-            { "sSettings_UpdatesUnavailable", "Updates are unavailable in this development build." },
+            { "sSettings_UpdatesUnavailable", "Update checks are unavailable in this build. Download new versions from GitHub Releases." },
             { "sSettings_ConfigurationRejected", "Configuration was not applied. Correct the indicated file and reload." },
             { "sSettings_ConfigurationPending", "Configuration will apply after the open menu closes." },
             { "sSettings_PreferenceRejected", "The preference was not changed. Try a different selection." },

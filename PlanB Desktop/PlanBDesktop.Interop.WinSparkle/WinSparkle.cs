@@ -5,6 +5,8 @@
 
 using System.Runtime.InteropServices;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+
 namespace PlanBDesktop.Interop
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1401:P/Invokes should not be visible", Justification = "Caller in other assembly")]
@@ -35,10 +37,13 @@ namespace PlanBDesktop.Interop
         public delegate void win_sparkle_shutdown_request_callback_t();
 
         [DllImport("WinSparkle.dll", CharSet = CharSet.Ansi, CallingConvention = CallingConvention.Cdecl)]
-        public static extern long win_sparkle_set_can_shutdown_callback(win_sparkle_can_shutdown_callback_t callback);
+        public static extern void win_sparkle_set_can_shutdown_callback(win_sparkle_can_shutdown_callback_t callback);
 
         [DllImport("WinSparkle.dll", CharSet = CharSet.Ansi, CallingConvention = CallingConvention.Cdecl)]
-        public static extern long win_sparkle_set_shutdown_request_callback(win_sparkle_shutdown_request_callback_t callback);
+        public static extern void win_sparkle_set_shutdown_request_callback(win_sparkle_shutdown_request_callback_t callback);
+
+        [DllImport("WinSparkle.dll", CharSet = CharSet.Ansi, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int win_sparkle_set_eddsa_public_key(string publicKey);
 
         [DllImport("WinSparkle.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
         public static extern void win_sparkle_set_app_details(string company_name, string app_name, string app_version);

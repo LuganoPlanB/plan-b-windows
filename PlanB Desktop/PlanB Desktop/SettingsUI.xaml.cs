@@ -601,6 +601,7 @@ namespace PlanBDesktop
         private void checkUpdateConfig()
         {
             chkEnableAutoUpdates.IsEnabled = _applicationUpdateService.IsAvailable;
+            btnCheckUpdates.IsEnabled = _applicationUpdateService.IsAvailable;
             txtUpdatesUnavailable.Visibility = _applicationUpdateService.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
             if (_applicationUpdateService.IsAvailable)
             {
@@ -632,6 +633,12 @@ namespace PlanBDesktop
             }
         }
         #endregion
+
+        private void CheckUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            if (_applicationUpdateService.IsAvailable)
+                _applicationUpdateService.CheckForUpdates();
+        }
 
         private void EnableAutoUpdates_Click(object sender, RoutedEventArgs e)
         {
