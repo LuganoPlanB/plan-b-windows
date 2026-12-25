@@ -149,3 +149,10 @@ committed paths or lock files.
 ## Build an unsigned installer
 
 Use Inno Setup 6.4.3 and follow the [release build and smoke test](RELEASING.md).
+
+### WinSparkle interop development
+
+Building the WinSparkle interop project for Windows x64 downloads the pinned
+upstream WinSparkle release and stages only its verified x64 DLL beside the
+interop assembly. PowerShell 7 performs the download. The app currently keeps
+WinSparkle updates disabled, so the public installer excludes the DLL.
