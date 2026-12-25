@@ -79,6 +79,11 @@ The menu bar captions, Settings, and About use the Windows message font by
 default. A configured `appearance.font` supplies the default family for these
 surfaces. A font chosen in Settings takes precedence on these surfaces.
 
+The Appearance tab also lets you set text and background colors separately for
+the menu bar and dock. Theme default uses the original theme brushes. The
+combined gradient layers a horizontal tint over the full-width vertical
+gradient. Windows high contrast takes precedence over custom bar colors.
+
 All mapped keys have current DynamicResource consumers. Clock text inherits the
 menu header foreground. `AppearanceOpacity` and `AppearanceSpacing` are consumed
 by original menu/task bars and configured bar surfaces. Existing styles, templates,

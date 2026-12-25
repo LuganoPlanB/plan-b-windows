@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -31,6 +32,8 @@ namespace PlanBDesktop.Common
         private readonly Action layout;
         private readonly Func<double> textScale;
         private readonly Func<bool> contrast;
+        private readonly Func<(BarColorPreference Menu, BarColorPreference Dock)> barColors;
+        private (BarColorPreference Menu, BarColorPreference Dock) appliedColors, rollbackColors;
         private ResourceDictionary overlay;
         private AppearanceDocument applied;
         private AppearanceDocument rollbackDocument;
@@ -43,9 +46,11 @@ namespace PlanBDesktop.Common
         internal Action Checkpoint { get; set; } = () => { };
 
         internal AppearanceRuntime(ResourceDictionary resources, Dispatcher dispatcher, Action layout,
-            Func<double> textScale = null, Func<bool> contrast = null, bool observeSystem = true)
+            Func<double> textScale = null, Func<bool> contrast = null, bool observeSystem = true,
+            Func<(BarColorPreference Menu, BarColorPreference Dock)> barColors = null)
         {
             this.resources = resources; this.dispatcher = dispatcher; this.layout = layout;
+            this.barColors = barColors;
             this.textScale = textScale ?? ReadTextScale; this.contrast = contrast ?? (() => SystemParameters.HighContrast);
             AppearanceConfigurationState.Changed += Changed;
             AppearanceConfigurationState.RuntimeOwners++;
@@ -75,10 +80,16 @@ namespace PlanBDesktop.Common
             double nextScale = textScale();
             if (!double.IsFinite(nextScale) || nextScale < 1 || nextScale > 2.25) nextScale = 1;
             bool nextContrast = contrast();
-            if (!force && !dirtyMetrics && applied == next && scale == nextScale && highContrast == nextContrast && overlay != null && resources.MergedDictionaries.LastOrDefault() == overlay) return;
-            bool compensation = BarConfigurationState.IsRestoring && rollbackOverlay != null && next == rollbackDocument && nextScale == rollbackScale && nextContrast == rollbackContrast;
+            var nextColors = nextContrast ? default : barColors?.Invoke() ?? default;
+            if (!force && !dirtyMetrics && applied == next && appliedColors == nextColors && scale == nextScale && highContrast == nextContrast && overlay != null && resources.MergedDictionaries.LastOrDefault() == overlay) return;
+            bool compensation = BarConfigurationState.IsRestoring && rollbackOverlay != null && next == rollbackDocument && nextColors == rollbackColors && nextScale == rollbackScale && nextContrast == rollbackContrast;
             var candidate = compensation ? rollbackOverlay : next.CreateResources(nextContrast);
-            if (!compensation) candidate.Add("AppearanceTextScale", nextScale);
+            if (!compensation)
+            {
+                candidate.Add("AppearanceTextScale", nextScale);
+                ApplyBarColors(candidate, nextColors.Menu, "MenuHeaderForeground", "MenuBarBackground");
+                ApplyBarColors(candidate, nextColors.Dock, "TaskbarItemForeground", "TaskbarTopBackground", "TaskbarBottomBackground");
+            }
             foreach (string key in compensation ? Array.Empty<string>() : new[] { "SmallFontSize", "MediumFontSize", "LargeFontSize", "MediumTitleFontSize", "LargeTitleFontSize" })
             {
                 object original = candidate.Contains(key) ? candidate[key] : resources.MergedDictionaries.Reverse()
@@ -115,9 +126,23 @@ namespace PlanBDesktop.Common
                 throw;
             }
             rollbackOverlay = overlay; rollbackDocument = applied; rollbackScale = scale; rollbackContrast = highContrast;
+            rollbackColors = appliedColors;
             overlay = candidate; applied = next; scale = nextScale; highContrast = nextContrast;
+            appliedColors = nextColors;
             dirtyMetrics = false;
         }
+        private void ApplyBarColors(ResourceDictionary candidate, BarColorPreference preference, string textKey, params string[] backgroundKeys)
+        {
+            if (preference == null) return;
+            if (preference.Text is uint text) candidate[textKey] = BarColorPreference.TextBrush(text);
+            foreach (string key in backgroundKeys)
+            {
+                var theme = candidate.Contains(key) ? candidate[key] :
+                    resources.MergedDictionaries.Reverse().FirstOrDefault(d => !ReferenceEquals(d, overlay) && d.Contains(key))?[key];
+                if (preference.BackgroundBrush(theme as Brush) is Brush background) candidate[key] = background;
+            }
+        }
+
         private static double ReadTextScale()
         {
             try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", 100) is int value ? value / 100d : 1; }

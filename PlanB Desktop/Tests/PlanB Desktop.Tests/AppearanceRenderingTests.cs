@@ -79,6 +79,57 @@ namespace PlanBDesktop.Tests
         });
 
         [Fact]
+        public Task MenuAndDockColorsResolveIndependentlyAndRestoreTheTheme() => MenuSourcesTests.OnSta(() =>
+        {
+            var (root, item) = Surface();
+            var themeBackground = (Brush)root.FindResource("MenuBarBackground");
+            var themeDockBackground = (Brush)root.FindResource("TaskbarBottomBackground");
+            var themeText = (Brush)root.FindResource("MenuHeaderForeground");
+            BarColorPreference menu = null;
+            BarColorPreference dock = null;
+            bool highContrast = false;
+            using var runtime = new AppearanceRuntime(root.Resources, Dispatcher.CurrentDispatcher, () => { },
+                () => 1, () => highContrast, false, () => (menu, dock));
+            runtime.Refresh();
+            Assert.Same(themeBackground, root.FindResource("MenuBarBackground"));
+            Assert.Same(themeDockBackground, root.FindResource("TaskbarBottomBackground"));
+
+            menu = new(BarBackgroundStyle.Both, Text: 0x224466, Start: 0x000000, End: 0xFFFFFF,
+                Left: 0xFF0000, Middle: 0x00FF00, Right: 0x0000FF);
+            dock = new(BarBackgroundStyle.Solid, Text: 0xFFFF00, Start: 0x000077);
+            runtime.Refresh();
+            Layout(root);
+            Assert.Equal(Color.FromRgb(0x22, 0x44, 0x66), Assert.IsType<SolidColorBrush>(item.Foreground).Color);
+            Assert.Equal(Color.FromRgb(0x00, 0x00, 0x77), Assert.IsType<SolidColorBrush>(root.FindResource("TaskbarBottomBackground")).Color);
+            Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(root.FindResource("TaskbarItemForeground")).Color);
+
+            var combined = Assert.IsType<DrawingBrush>(root.FindResource("MenuBarBackground"));
+            var layers = Assert.IsType<DrawingGroup>(combined.Drawing).Children;
+            var vertical = Assert.IsType<LinearGradientBrush>(Assert.IsType<GeometryDrawing>(layers[0]).Brush);
+            var horizontal = Assert.IsType<LinearGradientBrush>(Assert.IsType<GeometryDrawing>(layers[1]).Brush);
+            Assert.Equal(new Point(0, 1), vertical.EndPoint);
+            Assert.Equal(Colors.Black, vertical.GradientStops[0].Color);
+            Assert.Equal(Colors.White, vertical.GradientStops[1].Color);
+            Assert.Equal(new Point(1, 0), horizontal.EndPoint);
+            Assert.Equal(0.5, horizontal.GradientStops[1].Offset);
+            Assert.Equal(Color.FromArgb(128, 0, 255, 0), horizontal.GradientStops[1].Color);
+
+            highContrast = true;
+            runtime.Refresh();
+            Assert.Same(SystemColors.WindowBrush, root.FindResource("MenuBarBackground"));
+            Assert.Same(SystemColors.WindowTextBrush, root.FindResource("TaskbarItemForeground"));
+
+            highContrast = false;
+            menu = null;
+            dock = null;
+            runtime.Refresh();
+            Assert.Same(themeBackground, root.FindResource("MenuBarBackground"));
+            Assert.Same(themeDockBackground, root.FindResource("TaskbarBottomBackground"));
+            Assert.Same(themeText, item.Foreground);
+            return Task.CompletedTask;
+        });
+
+        [Fact]
         public Task RenderedTextProbeDetectsTheLegacyFixedHeightClip() => MenuSourcesTests.OnSta(() =>
         {
             var prior = AppearanceConfigurationState.Current;

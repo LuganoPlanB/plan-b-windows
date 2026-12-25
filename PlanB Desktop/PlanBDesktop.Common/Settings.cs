@@ -175,6 +175,20 @@ namespace PlanBDesktop.Common
             set => Set(ref _desktopFont, value);
         }
 
+        private BarColorPreference _menuBarColors;
+        public BarColorPreference MenuBarColors
+        {
+            get => _menuBarColors;
+            set => Set(ref _menuBarColors, value);
+        }
+
+        private BarColorPreference _dockColors;
+        public BarColorPreference DockColors
+        {
+            get => _dockColors;
+            set => Set(ref _dockColors, value);
+        }
+
         private string _language = "";
         public string Language
         {

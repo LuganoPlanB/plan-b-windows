@@ -1,0 +1,55 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026-2027 Denis Roio, Plan B foundation -->
+<!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
+<UserControl x:Class="PlanBDesktop.BarColorEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common">
+    <UserControl.Resources>
+        <Style x:Key="ColorButton" TargetType="Button">
+            <Setter Property="Margin" Value="0,3,6,3" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="15" Height="15" Margin="0,0,6,0"
+                                    Background="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
+                                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
+                                    BorderThickness="1" />
+                            <TextBlock Text="{Binding}" MinWidth="0" Margin="0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="TextColor" Style="{StaticResource ColorButton}" Click="ChooseColor"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_TextColor}" />
+            <Button x:Name="ResetText" Click="ResetTextColor" Margin="0,3" Padding="6,3"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_ResetTextColor}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static l10n:DisplayString.sSettings_Appearance_Background}" />
+            <ComboBox x:Name="BackgroundMode" SelectionChanged="BackgroundModeChanged"
+                      AutomationProperties.Name="{x:Static l10n:DisplayString.sSettings_Appearance_Background}" />
+        </StackPanel>
+        <WrapPanel>
+            <Button x:Name="StartColor" Style="{StaticResource ColorButton}" Click="ChooseColor" />
+            <Button x:Name="EndColor" Style="{StaticResource ColorButton}" Click="ChooseColor"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_BottomColor}" />
+        </WrapPanel>
+        <WrapPanel x:Name="HorizontalColors">
+            <Button x:Name="LeftColor" Style="{StaticResource ColorButton}" Click="ChooseColor"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_LeftColor}" />
+            <Button x:Name="MiddleColor" Style="{StaticResource ColorButton}" Click="ChooseColor"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_MiddleColor}" />
+            <Button x:Name="RightColor" Style="{StaticResource ColorButton}" Click="ChooseColor"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_RightColor}" />
+            <Button x:Name="ResetMiddle" Click="ResetMiddleColor" Margin="0,3" Padding="6,3"
+                    Content="{x:Static l10n:DisplayString.sSettings_Appearance_ResetMiddleColor}" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>
