@@ -52,8 +52,12 @@ jobs:
       env:
         TAG: ${{ steps.version.outputs.next }}
         BASELINE: ${{ steps.baseline.outputs.tag }}
-        PLANB_UPDATE_PUBLIC_KEY: ${{ vars.PLANB_UPDATE_PUBLIC_KEY }}
+        PLANB_UPDATE_PUBLIC_KEY: ${{ vars.WINSPARKLE_PK }}
       run: |
+        if ($env:GITHUB_REPOSITORY -ceq 'LuganoPlanB/windows' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
+            $env:GITHUB_REF -ceq 'refs/heads/master' -and $env:TAG -cne $env:BASELINE -and !$env:PLANB_UPDATE_PUBLIC_KEY) {
+          throw 'WINSPARKLE_PK must be available to the Windows release build.'
+        }
         if ($env:TAG -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid calculated tag.' }
         $version = $Matches[1]
         $setup = "$env:RUNNER_TEMP\inno.exe"
@@ -77,8 +81,54 @@ jobs:
         compression-level: 0
 
 
-  publish:
+  sign:
     needs: setup
+    if: >-
+      github.repository == 'LuganoPlanB/windows' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.setup.outputs.artifact-id != '' &&
+      needs.setup.outputs.tag != needs.setup.outputs.baseline
+    runs-on: windows-2022
+    environment: windows-update-signing
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      appcast-sha256: ${{ steps.appcast.outputs.sha256 }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      with:
+        artifact-ids: ${{ needs.setup.outputs.artifact-id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/release-assets
+    - name: Sign the tested installer and stage the update feed
+      id: appcast
+      env:
+        RELEASE_TAG: ${{ needs.setup.outputs.tag }}
+        PLANB_UPDATE_PUBLIC_KEY: ${{ vars.WINSPARKLE_PK }}
+        WINSPARKLE_SK: ${{ secrets.WINSPARKLE_SK }}
+      run: |
+        if ([string]::IsNullOrWhiteSpace($env:WINSPARKLE_SK)) { throw 'WINSPARKLE_SK must be available to the signing job.' }
+        $work = [IO.Directory]::CreateTempSubdirectory('planb-sign-')
+        try {
+          $key = Join-Path $work.FullName 'private.key'
+          [IO.File]::WriteAllText($key, $env:WINSPARKLE_SK.Trim(), [Text.Encoding]::ASCII)
+          Remove-Item Env:WINSPARKLE_SK
+          $appcast = "$env:RUNNER_TEMP/windows-pages/updates/appcast.xml"
+          ./scripts/New-UpdateAppcast.ps1 -Tag $env:RELEASE_TAG -ReleaseDirectory "$env:RUNNER_TEMP/release-assets" `
+            -OutputPath $appcast -PublicKey $env:PLANB_UPDATE_PUBLIC_KEY -PrivateKeyFile $key
+          "sha256=$((Get-FileHash -LiteralPath $appcast -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+        } finally { $work.Delete($true) }
+    - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+      with:
+        path: ${{ runner.temp }}/windows-pages
+        retention-days: 7
+
+  publish:
+    needs: [setup, sign]
     if: >-
       github.repository == 'LuganoPlanB/windows' &&
       github.event_name == 'push' && github.ref == 'refs/heads/master' &&
@@ -103,51 +153,11 @@ jobs:
         RELEASE_TAG: ${{ needs.setup.outputs.tag }}
       run: ./scripts/Publish-Release.ps1 -Tag $env:RELEASE_TAG -Directory "$env:RUNNER_TEMP/release-assets"
 
-  appcast:
-    needs: [setup, publish]
-    if: vars.PLANB_PUBLISH_UPDATE_FEED == 'true'
-    runs-on: windows-2022
-    environment: windows-update-signing
-    permissions:
-      contents: read
-      actions: read
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      with:
-        persist-credentials: false
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-      with:
-        artifact-ids: ${{ needs.setup.outputs.artifact-id }}
-        merge-multiple: true
-        path: ${{ runner.temp }}/release-assets
-    - name: Sign the published installer for WinSparkle
-      env:
-        RELEASE_TAG: ${{ needs.setup.outputs.tag }}
-        PLANB_UPDATE_PUBLIC_KEY: ${{ vars.PLANB_UPDATE_PUBLIC_KEY }}
-        PLANB_UPDATE_PRIVATE_KEY_B64: ${{ secrets.PLANB_UPDATE_PRIVATE_KEY_B64 }}
-      run: |
-        $work = [IO.Directory]::CreateTempSubdirectory('planb-sign-')
-        try {
-          if (!$env:PLANB_UPDATE_PRIVATE_KEY_B64) { throw 'Configure the release signing key.' }
-          $key = Join-Path $work.FullName 'private.key'
-          [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:PLANB_UPDATE_PRIVATE_KEY_B64))
-          Remove-Item Env:PLANB_UPDATE_PRIVATE_KEY_B64
-          ./scripts/New-UpdateAppcast.ps1 -Tag $env:RELEASE_TAG -ReleaseDirectory "$env:RUNNER_TEMP/release-assets" `
-            -OutputPath "$env:RUNNER_TEMP/windows-pages/updates/appcast.xml" -PublicKey $env:PLANB_UPDATE_PUBLIC_KEY -PrivateKeyFile $key
-        } finally { $work.Delete($true) }
-    - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
-      with:
-        path: ${{ runner.temp }}/windows-pages
-
-  pages:
-    needs: appcast
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  website:
+    needs: [sign, publish]
+    uses: ./.github/workflows/deploy-update-website.yml
     permissions:
       pages: write
       id-token: write
-    steps:
-    - id: deployment
-      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+    with:
+      appcast-sha256: ${{ needs.sign.outputs.appcast-sha256 }}

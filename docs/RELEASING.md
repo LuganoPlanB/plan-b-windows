@@ -33,19 +33,21 @@ Enable GitHub Pages with **GitHub Actions** as the source in
 `LuganoPlanB/windows`. The project site inherits the custom domain of
 `LuganoPlanB/luganoplanb.github.io` and is served below `/windows/`.
 
-1. Generate a WinSparkle key pair once with `winsparkle-tool generate-key --file private.key`.
-   Back up the private key securely. Set the repository variable
-   `PLANB_UPDATE_PUBLIC_KEY` to the Base64 public key printed by the tool.
-2. Set `PLANB_UPDATE_PRIVATE_KEY_B64` in the `windows-update-signing` environment
-   to the Base64 encoding of the entire private key file. Restrict the signing
-   environment to releases from `master`.
-3. Configure the `github-pages` environment to permit deployments from
-   `master`, then set the repository variable `PLANB_PUBLISH_UPDATE_FEED` to
-   `true`.
+1. Set the Actions variable `WINSPARKLE_PK` to the Base64 EdDSA public key.
+   The release build embeds the key in the app, which passes it to WinSparkle
+   before initialization.
+2. Set `WINSPARKLE_SK` to the exact text of the private key file produced by
+   `winsparkle-tool generate-key --file private.key`. Use the
+   `windows-update-signing` environment and restrict it to `master`. Keep a secure
+   backup of the private key.
+3. Set the Pages publishing source to **GitHub Actions** and allow deployments
+   from `master` in the `github-pages` environment.
 
-On a new version, the workflow signs the exact tested Inno installer after
-the GitHub Release is published, verifies the signature against the public key
-recorded in the package, and deploys the appcast. The installer remains a
-GitHub Release asset. The signature is for WinSparkle verification.
+On a new version, the release workflow signs the exact tested Inno installer
+and verifies the signature against the embedded public key before publishing
+the GitHub Release. The website workflow then deploys `updates/appcast.xml` to
+the repository's Pages site and verifies the feed at the public HTTPS URL.
+The installer stays on GitHub Releases. Its EdDSA signature is stored in the
+appcast for WinSparkle verification.
 Smoke-test **Settings → General → Check for updates** on an older configured
 install and on the current release. Develop and test with a separate key pair.
