@@ -11,6 +11,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Xunit;
+using Microsoft.Win32;
 
 namespace PlanBDesktop.Tests
 {
@@ -466,9 +467,52 @@ namespace PlanBDesktop.Tests
         public void InstalledOwnershipIniRequiresExactGeneratedFilesAndNoExtras()
         {
             var payload=new[]{"PlanBDesktop.exe","LICENSES/Apache-2.0.txt"};
-            Assert.True(PhysicalInstalledPolicy.OwnershipIniMatches(new[]{"[Files]","PlanBDesktop.exe=1","LICENSES\\Apache-2.0.txt=1"},payload));
-            foreach(var lines in new[]{new[]{"[Files]","PlanBDesktop.exe=1"},new[]{"[Files]","PlanBDesktop.exe=1","LICENSES/Apache-2.0.txt=1","unknown=1"},new[]{"[Files]","PlanBDesktop.exe=1","LICENSES/Apache-2.0.txt=0"},new[]{"[Files]","PlanBDesktop.exe=1","LICENSES/Apache-2.0.txt=1","[Other]"},new[]{"[Files]","PlanBDesktop.exe=1","LICENSES/Apache-2.0.txt=1","PlanBDesktop.exe=1"}})
-                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines,payload));
+            var files=new[]{"[Files]","PlanBDesktop.exe=1","LICENSES\\Apache-2.0.txt=1"};
+            var metadata=new[]{"[Package]","Schema=1","AppHost=PlanBDesktop.exe"};
+            var lines=files.Concat(metadata).ToArray();
+            Assert.True(PhysicalInstalledPolicy.OwnershipIniMatches(lines,payload));
+            Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(files,payload));
+            foreach(string line in lines)
+            {
+                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Where(x=>x!=line),payload));
+                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.SelectMany(x=>x==line?new[]{x,x}:new[]{x}),payload));
+            }
+            foreach(string extra in new[]{"[Other]","Unknown=1","../outside=1","PlanBDesktop.exe=1","Schema=2"})
+            {
+                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(files.Append(extra).Concat(metadata),payload));
+                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Append(extra),payload));
+            }
+            foreach(string wrong in new[]{"Schema=2","AppHost=Other.exe","PlanBDesktop.exe=0"})
+                Assert.False(PhysicalInstalledPolicy.OwnershipIniMatches(lines.Select(x=>x.StartsWith(wrong.Split('=')[0]+"=",StringComparison.Ordinal)?wrong:x),payload));
+        }
+        [Fact]
+        public void InstalledOwnershipRegistryRequiresExactlyTheTwoShippingDwords()
+        {
+            string path=@"Software\PlanB-ownership-test-"+Guid.NewGuid().ToString("N");
+            try
+            {
+                using var owner=Registry.CurrentUser.CreateSubKey(path);
+                owner.SetValue("ShortcutDecided",1);
+                owner.SetValue("DesktopStartupReceiptSchema",1);
+                Assert.True(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
+                foreach(string field in owner.GetValueNames())
+                {
+                    owner.DeleteValue(field);
+                    Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
+                    foreach(object wrong in new object[]{"1",1L,0,2})
+                    {
+                        owner.SetValue(field,wrong,wrong is long ? RegistryValueKind.QWord : RegistryValueKind.Unknown);
+                        Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
+                    }
+                    owner.SetValue(field,1);
+                }
+                owner.SetValue("StartupOwned","unknown");
+                Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
+                owner.DeleteValue("StartupOwned");
+                using var child=owner.CreateSubKey("unknown");
+                Assert.False(PhysicalInstalledPolicy.OwnershipRegistrationMatches(owner));
+            }
+            finally { Registry.CurrentUser.DeleteSubKeyTree(path,false); }
         }
         [Theory]
         [InlineData("DesktopIntegrated")]

@@ -161,6 +161,13 @@
 
 ; Per-user Run ownership. Never reacquire a value changed after installation.
 !macro AcquireValue LABEL KEY VALUE
+  ; Settings already owns this opt-in. Do not record a second receipt or
+  ; reacquire a command that the user changed or deleted after opt-in.
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "DesktopStartupOwned", i 0x1000ffff, p 0, p 0, p 0)i.r1'
+  ${If} $1 != 2
+  ${AndIf} $1 != 3
+    Goto acquire_${LABEL}_end
+  ${EndIf}
   ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned"
   ${If} $0 == ""
     System::Call 'advapi32::RegGetValueW(i 0x80000001, w "${KEY}", w "${VALUE}", i 0x10000006, *i.r2, p 0, *i.r6)i.r1'
