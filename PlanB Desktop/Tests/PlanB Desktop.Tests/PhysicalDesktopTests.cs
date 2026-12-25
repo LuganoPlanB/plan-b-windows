@@ -446,7 +446,7 @@ namespace PlanBDesktop.Tests
             {var proof=InstalledOwned();typeof(InstalledCleanupState).GetProperty(field).SetValue(proof,false);Assert.False(PhysicalInstalledPolicy.CanRemoveSyntheticProfile(proof));}
             review.AllowPerUserInstallation=false;Assert.False(PhysicalInstalledPolicy.CanUninstall(review,InstalledOwned()));
         }
-        private static System.Collections.Generic.List<object> InstalledPayload()=>new[]{"PlanBDesktop.exe","PlanBDesktop.dll","PlanBDesktop.deps.json","PlanBDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"}.Select(path=>(object)new{path,sha256=new string('a',64),architecture=path.EndsWith(".exe")?"AMD64":"data"}).ToList();
+        private static System.Collections.Generic.List<object> InstalledPayload()=>new[]{"PlanBDesktop.exe","PlanBDesktop.dll","PlanBDesktop.deps.json","PlanBDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0-or-later.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"}.Select(path=>(object)new{path,sha256=new string('a',64),architecture=path.EndsWith(".exe")?"AMD64":"data"}).ToList();
         private static JsonElement InstalledFiles(object files)=>JsonSerializer.SerializeToElement(files);
         [Fact]
         public void InstalledPayloadRejectsUnsafeAliasedOrHookedInputs()

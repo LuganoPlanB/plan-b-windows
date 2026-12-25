@@ -1,4 +1,5 @@
-rem SPDX-License-Identifier: Apache-2.0
+rem SPDX-FileCopyrightText: 2019 Cairo Development Team and community contributors
+rem SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-or-later
 rem Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 rem Modifications are licensed under GPL-3.0-or-later.
 

@@ -72,7 +72,7 @@ try {
         }
     }
     Pass 'documentation links and anchors'
-    foreach ($license in @('LICENSE','LICENSES/GPL-3.0.txt','LICENSES/Apache-2.0.txt','LICENSES/Tomlyn-BSD-2-Clause.txt')) {
+    foreach ($license in @('LICENSE','LICENSES/GPL-3.0-or-later.txt','LICENSES/Apache-2.0.txt','LICENSES/Tomlyn-BSD-2-Clause.txt')) {
         if (!(Test-Path -LiteralPath (Join-Path (Split-Path $cli) $license))) { throw 'Missing packaged license notice' }
     }
     Pass 'packaged existing licenses; no new dependencies'

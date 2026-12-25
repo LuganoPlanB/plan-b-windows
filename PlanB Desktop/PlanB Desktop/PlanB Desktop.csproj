@@ -1,4 +1,5 @@
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2019 Cairo Development Team and community contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-or-later -->
 <!-- Copyright (C) 2026-2027 Denis Roio, Plan B foundation -->
 <!-- Modifications are licensed under GPL-3.0-or-later. -->
 
@@ -30,6 +31,7 @@
   <ItemGroup>
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSES\*.txt" Link="LICENSES\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\notices\Tomlyn-BSD-2-Clause.txt" Link="LICENSES\Tomlyn-BSD-2-Clause.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="PlanBDesktop.Tests" />
     <InternalsVisibleTo Include="PlanBDesktop.ComponentHost" />
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />

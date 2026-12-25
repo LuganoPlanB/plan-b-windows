@@ -45,10 +45,10 @@ check('publication remains disabled', () => {
   const text = fs.readFileSync(path.join(root, '.github/workflows/winget.yml'), 'utf8');
   assert.match(text, /permissions: \{\}/); assert.match(text, /if: \$\{\{ false \}\}/);
 });
-check('monthly NuGet and Actions maintenance', () => {
+check('monthly NuGet, Actions and REUSE maintenance', () => {
   const text = fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8');
-  for (const ecosystem of ['nuget', 'github-actions']) assert.ok(text.includes(`package-ecosystem: "${ecosystem}"`));
-  assert.equal((text.match(/interval: "monthly"/g) || []).length, 2);
+  for (const ecosystem of ['nuget', 'github-actions', 'pip']) assert.ok(text.includes(`package-ecosystem: "${ecosystem}"`));
+  assert.equal((text.match(/interval: "monthly"/g) || []).length, 3);
 });
 const bundle = fs.readFileSync(process.argv[2]);
 assert.equal(crypto.createHash('sha256').update(bundle).digest('hex'), 'd88420e5c20a37bfa3ce8732d3a29998dded4feded9cd265514df81ff3553c91');

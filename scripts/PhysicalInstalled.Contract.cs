@@ -77,7 +77,7 @@ namespace PlanBDesktop.Testing.Physical
                 string path=item.GetProperty("path").GetString()?.Replace('\\','/'),hash=item.GetProperty("sha256").GetString();
                 PhysicalDesktopPolicy.Require(SafePayloadPath(path) && !ForbiddenPayload(path) && PhysicalDesktopPolicy.Hash(hash,64) && result.TryAdd(path,hash),"installed-payload-path-or-hash");
             }
-            foreach(string required in new[]{"PlanBDesktop.exe","PlanBDesktop.dll","PlanBDesktop.deps.json","PlanBDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"})
+            foreach(string required in new[]{"PlanBDesktop.exe","PlanBDesktop.dll","PlanBDesktop.deps.json","PlanBDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0-or-later.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"})
                 PhysicalDesktopPolicy.Require(result.ContainsKey(required),"installed-payload-required-file");
             foreach(string app in new[]{"PlanBDesktop.exe","PlanB.Cli.exe"})PhysicalDesktopPolicy.Require(files.EnumerateArray().Single(x=>x.GetProperty("path").GetString().Replace('\\','/')==app).GetProperty("architecture").GetString()=="AMD64","installed-apphost-amd64");
             return result;

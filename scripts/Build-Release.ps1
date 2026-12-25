@@ -33,7 +33,7 @@ foreach ($id in $deps.libraries.Keys) {
     }
 }
 $inputs = @(Get-PackageInputs $stage)
-foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt') {
+foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0-or-later.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt') {
     if ($required -notin $inputs.path) { throw "Missing $required" }
 }
 foreach ($file in $inputs.path -match '^(PlanBDesktop|PlanB\.Cli).*\.(dll|exe)$') {
