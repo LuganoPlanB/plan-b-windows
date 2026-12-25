@@ -3,8 +3,11 @@
 // Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 // Modifications are licensed under GPL-3.0-or-later.
 
-using PlanBDesktop.Common;
+using System;
+using ManagedShell.Common.Helpers;
+using ManagedShell.UWPInterop;
 using ManagedShell.WindowsTasks;
+using PlanBDesktop.Common;
 
 namespace PlanBDesktop.AppGrabber
 {
@@ -52,13 +55,14 @@ namespace PlanBDesktop.AppGrabber
 
         public ApplicationInfo GetQuickLaunchApplicationInfo(ApplicationWindow window)
         {
-            if (!string.IsNullOrEmpty(window.AppUserModelID))
+            var aumid = GetWindowApplicationId(window);
+            if (!string.IsNullOrEmpty(aumid))
                 foreach (ApplicationInfo app in _appGrabber.QuickLaunch)
-                    if (app.Target == window.AppUserModelID) return app;
+                    if (app.Target == aumid) return app;
             // it would be nice to cache this, but need to handle case of user adding/removing app via various means after first access
             foreach (ApplicationInfo ai in _appGrabber.QuickLaunch)
             {
-                if (StableTaskIdentity.Matches(ai.Target, window.WinFileName, window.AppUserModelID))
+                if (StableTaskIdentity.Matches(ai.Target, window.WinFileName, aumid))
                 {
                     return ai;
                 }
@@ -84,6 +88,29 @@ namespace PlanBDesktop.AppGrabber
         public void AddToQuickLaunch(ApplicationInfo app)
         {
             CatalogEditor.For(_appGrabber).Pin(app);
+        }
+
+        private static string GetWindowApplicationId(ApplicationWindow window) =>
+            GetWindowApplicationId(window.AppUserModelID, () => ShellHelper.GetAppUserModelIdForHandle(window.Handle));
+
+        internal static string GetWindowApplicationId(string windowId, Func<string> readProcessId) =>
+            string.IsNullOrEmpty(windowId) ? readProcessId() : windowId;
+
+        public void AddWindowToQuickLaunch(ApplicationWindow window) =>
+            AddWindowToQuickLaunch(GetWindowApplicationId(window), window.WinFileName, window.IsUWP, id =>
+            {
+                var registered = StoreAppHelper.AppList.GetAppByAumid(id);
+                return registered == null ? null : ApplicationInfo.FromStoreApp(registered);
+            });
+
+        internal void AddWindowToQuickLaunch(string aumid, string image, bool isUwp, Func<string, ApplicationInfo> findRegistered)
+        {
+            // A packaged desktop app can own its window without ApplicationFrameHost.
+            var registered = string.IsNullOrEmpty(aumid) ? null : findRegistered(aumid);
+            if (registered != null)
+                AddToQuickLaunch(registered);
+            else if (!isUwp && !string.IsNullOrEmpty(image))
+                AddToQuickLaunch(false, image);
         }
 
         public void Dispose() => settings.PropertyChanged -= Settings_PropertyChanged;

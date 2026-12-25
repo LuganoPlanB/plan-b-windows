@@ -86,6 +86,27 @@ namespace PlanBDesktop.Tests
         });
 
         [Fact]
+        public void PinningPackagedDesktopWindowRetainsItsActivationId() => Run((path, _) =>
+        {
+            const string id = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
+            using var catalog = new AppGrabberService(path);
+            using var quickLaunch = new QuickLaunchManager(catalog, new PlanBDesktop.Common.Settings());
+            var processAppId = QuickLaunchManager.GetWindowApplicationId(null, () => id);
+            quickLaunch.AddWindowToQuickLaunch(processAppId, @"C:\Program Files\WindowsApps\WindowsTerminal\WindowsTerminal.exe",
+                false, registeredId =>
+                {
+                    Assert.Equal(id, registeredId);
+                    return new ApplicationInfo { Name = "Terminal", Path = "appx:" + id, Target = id, AllowRunAsAdmin = true };
+                });
+
+            var pin = Assert.Single(CategoryList.Deserialize(path).GetSpecialCategory(AppCategoryType.QuickLaunch)
+                .Where(app => app.Target == id));
+            Assert.True(pin.IsStoreApp);
+            Assert.True(catalog.LaunchProgramWithOutcome(pin, (_, _, _) => throw new InvalidOperationException("Tried a file launch"),
+                aumid => { Assert.Equal(id, aumid); return true; }, () => throw new InvalidOperationException("Activation failed")));
+        });
+
+        [Fact]
         public void BatchAddsUseLegacyDuplicateRulesAndOneSave() => Run((path, list) =>
         {
             int saves = 0;

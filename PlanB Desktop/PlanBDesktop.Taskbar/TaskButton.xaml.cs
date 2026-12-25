@@ -139,7 +139,7 @@ namespace PlanBDesktop.Taskbar
             if (action == TaskInputAction.PinWindow)
             {
                 if (Context?.Catalog.QuickLaunchManager.GetQuickLaunchApplicationInfo(window) == null)
-                    Context?.Catalog.QuickLaunchManager.AddToQuickLaunch(window.IsUWP, window.IsUWP ? window.AppUserModelID : window.WinFileName);
+                    Context?.Catalog.QuickLaunchManager.AddWindowToQuickLaunch(window);
             }
             else TaskInputNative.Invoke(action, window);
         }
