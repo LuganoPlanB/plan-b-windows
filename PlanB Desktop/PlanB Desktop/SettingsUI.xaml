@@ -766,7 +766,7 @@
                             </TextBox.Text>
                         </TextBox>
                     </StackPanel>
-                    <TextBlock Text="Explorer manages the Windows desktop. Plan-B Windows runs alongside it."
+                    <TextBlock Text="Explorer manages the Windows desktop. Plan B Windows runs alongside it."
                                TextWrapping="Wrap" Margin="5,12"
                                AutomationProperties.AutomationId="CompanionInformation" />
                 </StackPanel>

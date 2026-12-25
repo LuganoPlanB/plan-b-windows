@@ -3,12 +3,11 @@
 param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Directory)
 $ErrorActionPreference = 'Stop'
 $Directory = (Resolve-Path -LiteralPath $Directory).Path
-$installer = Join-Path $Directory "Plan-B-Windows-$Version-x64.exe"
-$target = "$env:LOCALAPPDATA\Programs\PlanB.Windows"
-$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Plan-B Windows.lnk'
-$legacy = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PlanB.Windows'
-$key = "${legacy}_is1"
-foreach ($path in $target,$link,$legacy,$key) {
+$installer = Join-Path $Directory "plan-b-windows-$Version-x64.exe"
+$target = "$env:LOCALAPPDATA\Programs\plan-b-windows"
+$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Plan B Windows.lnk'
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plan-b-windows_is1'
+foreach ($path in $target,$link,$key) {
     if (Test-Path -LiteralPath $path) { throw "Requires a clean test account. Found $path" }
 }
 function Invoke-Setup($Path) {
@@ -30,7 +29,9 @@ if ($manifest.version -cne $Version -or (Get-FileHash $installer).Hash -cne $man
 try {
     foreach ($pass in 1,2) {
         Invoke-Setup $installer
-        if ((Get-ItemProperty $key).DisplayVersion -cne $Version) { throw 'Installed Apps version mismatch.' }
+        $registration = Get-ItemProperty $key
+        if ($registration.DisplayVersion -cne $Version -or $registration.DisplayName -cne 'Plan B Windows' -or
+            $registration.InstallLocation.TrimEnd('\') -ine $target) { throw 'Installed Apps identity or location mismatch.' }
         $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
         if ($shortcut.TargetPath -ne "$target\PlanBDesktop.exe") { throw 'Start menu shortcut mismatch.' }
         foreach ($file in 'PlanBDesktop.exe','PlanB.Cli.exe','PlanBDesktop.dll','PlanB.Cli.dll') {

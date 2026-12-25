@@ -6,34 +6,6 @@ namespace PlanBDesktop.AppGrabber
 {
     public partial class CategoryList
     {
-        public static void ValidateProfile(byte[] bytes) => ReadProfile(bytes, out _);
-
-        public static bool IsMigrationCandidate(byte[] bytes)
-        {
-            try
-            {
-                var list = ReadProfile(bytes, out var document);
-                var sourceCategories = document.DocumentElement.SelectNodes("Category").Cast<XmlElement>().ToArray();
-                if (!sourceCategories.Any(c => c.GetAttribute("Type") == "2") ||
-                    !sourceCategories.Any(c => c.GetAttribute("Type") == "3")) return false;
-                var categories = list.Where(c => c.Type != AppCategoryType.All).ToArray();
-                var apps = categories.SelectMany(c => c).ToArray();
-                return (apps.Length > 0 || categories.Any(c => c.Type == AppCategoryType.Standard)) &&
-                    apps.All(app => app.IsStoreApp ? PlanBDesktop.Common.AppNameText.TryKey(app.Target, false, out _) :
-                        System.IO.Path.IsPathFullyQualified(app.Path) && ApplicationTargetSyntax.IsApplication(app));
-            }
-            catch (Exception ex) when (ex is XmlException || ex is NotSupportedException || ex is ArgumentException) { return false; }
-        }
-
-        private static CategoryList ReadProfile(byte[] bytes, out XmlDocument document)
-        {
-            using var stream = new System.IO.MemoryStream(bytes, false);
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            document = new XmlDocument { XmlResolver = null };
-            document.Load(reader);
-            return ParseXml(document.OuterXml);
-        }
-
         public void Serialize(string ConfigFile) {
             string xml = ToXml();
             ParseXml(xml);

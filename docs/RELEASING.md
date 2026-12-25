@@ -1,141 +1,20 @@
-# Check a Plan-B Windows package
+# Build and test Plan B Windows Setup
 
-## Public unsigned x64 installer
-
-The Release candidate workflow uses ietf-tools/semver-action to compare
-conventional commits with the highest reachable stable vX.Y.Z tag.
-The initial v0.0.0 baseline precedes the desktop feature commits. It has
-no downloadable release. A feature advances the minor version and a fix
-advances the patch. An unchanged version gets tested without uploading.
-The workflow has read-only repository access. Only publish a successful
-master artifact after Build passes on the same commit.
-
-For a local rehearsal on a **clean disposable Windows x64 account** with
-PowerShell 7, the SDK from global.json and Inno Setup 6.4.3, run
+Use a clean checkout on Windows x64, the .NET SDK pinned in `global.json`,
+PowerShell 7 and Inno Setup 6.4.3.
 
 ```powershell
-./scripts/Build-Release.ps1 -Version 0.1.0 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+./scripts/Build-Release.ps1 -Version 0.1.0 -Compiler 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
 ./scripts/Test-ReleaseSetup.ps1 -Version 0.1.0 -Directory artifacts/release
 ```
 
-The test installs twice, checks the installed hashes, Start menu shortcut,
-Installed Apps entry and CLI, then uninstalls. Setup uses the current user's
-LocalAppData Programs directory. Exit Plan-B Windows before upgrading.
-Remove NSIS previews through Installed Apps before switching. Complete the
-[preview login recovery](RECOVERY.md#remove-a-preview-shell-registration-before-upgrading)
-before replacing their files. Starting Explorer alone does not repair sign-in.
-Setup leaves profiles alone and refuses unsafe legacy shell registrations.
+Setup installs for the current user under `%LOCALAPPDATA%\Programs\plan-b-windows`.
+Installed Apps and the Start menu show **Plan B Windows**. It uses a fresh
+identity and profile. Uninstall through Installed Apps. The app keeps its
+[profile files](development-profile.md) outside the installation directory.
 
-Download the setup-vX.Y.Z artifact into an empty directory. Check the source
-revision and version in release-manifest.json, review the dependency licenses
-in sbom.cdx.json, and run `sha256sum -c SHA256SUMS`. Publish the installer,
-manifest, SBOM and checksums together as a GitHub Release targeting that
-exact revision. Identify it as unsigned and include a link to the tagged
-source. Checksums detect corruption and do not authenticate the publisher.
-There is no automatic updater or WinGet submission.
-
-## Development packages
-
-The 1.0 development builds are unsigned. They use a separate user profile
-and have no update channel. `Assert-PublicRelease` rejects publication.
-Keep these builds for testing. Don't tag, publish, submit to WinGet or
-supply production keys.
-
-## Build and keep the evidence
-
-On Windows AMD64, use the [pinned SDK and NSIS 3.10 or newer](BUILDING.md).
-
-```powershell
-./build.ps1 -Target Verify
-./.github/scripts/Test-ReleaseManifest.ps1
-./.github/scripts/Test-Package.ps1
-```
-
-The final command packages twice, checks clean staging and verifies manifests.
-For one package use `./build.ps1 -Target Package -Profile x64`. Each run writes
-`artifacts/runs/<run>/packages/`; repeated-package tests write
-`artifacts/package-checks/<test>/pass-<n>/runs/<run>/packages/`. Retain the
-installer with `package.json`, `release-manifest.json`, `sbom.cdx.json` and
-`SHA256SUMS`, plus the build summary and compiler logs. CI uploads these as
-diagnostic package evidence even after failure; the installer upload runs only
-after successful packaging. These unsigned packages are for isolated
-development testing only.
-
-## Trace the files in an installer
-
-`release-manifest.json` ties all staged input hashes and architecture checks to
-the Git revision, source-file hash inventory (including uncommitted inputs),
-runtime configuration, actual SDK information, NSIS version and compiler hash.
-Dirty sources are labeled explicitly. NSIS output can still vary by machine and build time.
-
-The release installer includes dependency notices from the restored packages.
-Both installers include [LICENSE](../LICENSE) and the texts in `LICENSES`.
-Keep them with the application. Check the application license expression and
-each dependency separately.
-
-The CycloneDX 1.6 SBOM records the dependency graph selected by the published
-`PlanBDesktop.deps.json`, with NuGet package versions, download URLs and supplied
-package content hashes. Every native input must map to a dependency entry or
-the SDK-generated apphost; an unknown native DLL fails packaging. Runtime-pack
-native DLLs map to the versioned Microsoft .NET runtime NuGet package. Licenses
-and repository metadata are read from each restored package's actual nuspec,
-whose digest is recorded; missing runtime-pack metadata fails packaging.
-Their exact shipped bytes are hashed independently in the release
-manifest. Upstream runtime sources and license are at
-https://github.com/dotnet/runtime and https://github.com/dotnet/wpf (Windows
-Desktop runtime); Microsoft .NET distributions also include third-party notices,
-which must be reviewed before any public release. The apphost is generated by
-the recorded .NET SDK, whose sources are at https://github.com/dotnet/sdk.
-NuGet dependencies with unreviewed licenses carry an explicit NOASSERTION
-property; a development SBOM is not legal approval for redistribution.
-Legacy nuspec `licenseUrl` values are preserved as named license references,
-without guessing an SPDX identifier. Bundled top-level license, copying and
-notice files (including `dotnet_library_license.txt` and `ThirdPartyNotices.txt`)
-are hashed when present. Native dependencies must retain a license
-reference; the real package checks specifically guard the legacy SNI library.
-
-The legacy standalone WinSparkle interop project is outside the shipping app
-graph. Its bundled DLLs are not release inputs. Packaging explicitly rejects
-any `WinSparkle.dll`, so an unused updater cannot silently return to packages.
-Existing dependency files and upstream attribution are retained.
-
-## Check a package before running it
-
-Replace both placeholders with the paths from the same build.
-
-```powershell
-Import-Module ./scripts/ReleaseManifest.psm1 -Force
-Assert-ReleaseManifest -OutputDirectory <packages-directory> -PublishDirectory <matching-publish-directory>
-```
-
-This recomputes installer, SBOM, manifest and every publish-input hash. Get the
-expected SHA256SUMS through a trusted channel. Someone who can replace both
-the package and its checksums could otherwise hide a change.
-Tests reject changed installers, native inputs and SBOMs, missing provenance,
-unknown native origins and updater DLLs. A test-only ephemeral dummy HMAC
-provider exercises signing and tamper rejection on synthetic bytes. It never
-signs a package and grants no public-release authority.
-
-## Before enabling signed releases
-
-Review dependency licenses and native binaries. Approve the update channel,
-signing provider and credentials. Authenticode must
-be verified against the approved publisher and trust chain, signatures applied
-before final hash generation, and the final signed revision rerun through all
-gates. Those capabilities are intentionally unavailable today. The 1.0
-development line requires Windows AMD64 and .NET 10. Its version number
-does not imply a signed build or a public release.
-
-## Return to an earlier build
-
-Keep the last verified development installer and its complete
-evidence. Exit Plan-B Windows and check for a settings warning. Back up
-[your profile](development-profile.md) and [restore Explorer](RECOVERY.md).
-Uninstall using the owning user; the installer restores only unchanged shell
-and startup values it owns. Then reinstall the earlier verified development
-package. Preserve current profile backups and recover settings through the
-documented store backups; do not overwrite newer formats with older readers.
-Keep upstream profiles and unrelated files untouched. Reboot and fresh sign-in,
-docking, monitor disconnect/reconnect, RDP and ARM64 remain deferred and
-unverified. Rollback instructions do not authorize testing on the operator's
-desktop.
+The build emits the unsigned `plan-b-windows-<version>-x64.exe`, a manifest of
+that build's files, a CycloneDX SBOM and `SHA256SUMS`. Before running the
+installer, compare its SHA-256 with the checksum from the same build.
+The release workflow verifies the installer on Windows and uploads the unsigned
+candidate with its metadata. Publication is a separate manual step.

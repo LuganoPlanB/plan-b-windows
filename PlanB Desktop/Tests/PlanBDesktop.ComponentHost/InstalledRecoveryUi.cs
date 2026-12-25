@@ -163,9 +163,9 @@ namespace PlanBDesktop.Testing
         internal async Task OpenPrograms()=>await Expand(await Ready(id:"ProgramsMenu",type:ControlType.MenuItem),true);
         internal async Task OpenPlanB()=>await Expand(await Ready(id:"PlanBMenu",type:ControlType.MenuItem),true);
         internal async Task OpenSettings()
-        {await OpenPlanB();await Invoke(await Ready(name:"Plan-B Windows Settings",type:ControlType.MenuItem));await Ready(name:"Plan-B Windows Settings",type:ControlType.Window);}
+        {await OpenPlanB();await Invoke(await Ready(name:"Plan B Windows Settings",type:ControlType.MenuItem));await Ready(name:"Plan B Windows Settings",type:ControlType.Window);}
         internal async Task CloseSettings()
-        {var settings=await Ready(name:"Plan-B Windows Settings",type:ControlType.Window);await ActionGuard(settings);((WindowPattern)settings.GetCurrentPattern(WindowPattern.Pattern)).Close();await wait(()=>Find(name:"Plan-B Windows Settings",type:ControlType.Window)==null,"installed-settings-closed");}
+        {var settings=await Ready(name:"Plan B Windows Settings",type:ControlType.Window);await ActionGuard(settings);((WindowPattern)settings.GetCurrentPattern(WindowPattern.Pattern)).Close();await wait(()=>Find(name:"Plan B Windows Settings",type:ControlType.Window)==null,"installed-settings-closed");}
         private async Task MoveOwnedScroll(AutomationElement viewport,ScrollPattern scroll,Action move,Func<double,bool> reached,string id)
         {
             guard();PhysicalDesktopPolicy.Require(viewport.Current.ProcessId==current().Id && viewport.Current.IsEnabled &&
@@ -286,9 +286,9 @@ namespace PlanBDesktop.Testing
         }
         internal async Task ExitNormal()
         {
-            await OpenPlanB();await Invoke(await Ready(name:"Exit Plan-B Windows...",type:ControlType.MenuItem));
+            await OpenPlanB();await Invoke(await Ready(name:"Exit Plan B Windows...",type:ControlType.MenuItem));
             // Real confirmation; never pass a serialized confirmation or hold Shift.
-            await Invoke(await Ready(name:"Exit Plan-B Windows",type:ControlType.Button));
+            await Invoke(await Ready(name:"Exit Plan B Windows",type:ControlType.Button));
         }
         internal object Capture(AutomationElement element,string name,Action<Rectangle> scopeCheck=null,Rectangle? approvedCrop=null)
         {

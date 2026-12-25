@@ -330,7 +330,7 @@ namespace PlanBDesktop.Tests
             Assert.NotEqual(failed, conflict);
             Assert.InRange(failed.Length, 20, 300);
             Assert.InRange(conflict.Length, 20, 300);
-            Assert.Contains("Plan-B Windows", conflict);
+            Assert.Contains("Plan B Windows", conflict);
             Assert.Empty(Fixtures.AppNamePrivacyFixtures.FindLeaks(new[] { failed, conflict }));
             Assert.DoesNotContain("C:\\", failed + conflict);
             Assert.DoesNotContain("synthetic.exe", failed + conflict);

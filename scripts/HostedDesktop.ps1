@@ -32,8 +32,7 @@ param(
     [switch]$NavigationWidgets,
     [switch]$TaskWidgets,
     [switch]$HorizontalBars,
-    [string]$ReviewedSourceTree,
-    [string]$Installer
+    [string]$ReviewedSourceTree
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -61,11 +60,9 @@ $context = @{
 Assert-HostedDesktopContext -Context $context -TrustedRepository $TrustedRepository -ReviewedHeadSha $ReviewedHeadSha -ApprovedPullRequest $ApprovedPullRequest -ApprovedHeadRef $ApprovedHeadRef -ApprovedBaseRef $ApprovedBaseRef -ReviewedSystemTest:$ReviewedSystemTest
 if ($TaskbarNames -or $ProgramsRecovery -or $LauncherNames -or $TraySettingsNames -or $TaskInteractions -or $SettingsLiveReload -or $AliasRefresh -or $AliasEditor -or $MenuComposition -or $MenuExtrasHost -or $NavigationWidgets -or $TaskWidgets -or $HorizontalBars) {
     if ($ReviewedSourceTree -cnotmatch '^[a-f0-9]{40}$') { throw 'Task names mode requires an independently reviewed source tree.' }
-    if ((@($TaskbarNames,$ProgramsRecovery,$LauncherNames,$TraySettingsNames,$TaskInteractions,$SettingsLiveReload,$AliasRefresh,$AliasEditor,$MenuComposition,$MenuExtrasHost,$NavigationWidgets,$TaskWidgets,$HorizontalBars).Where({ $_ }).Count -ne 1) -or $Installer -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
+    if ((@($TaskbarNames,$ProgramsRecovery,$LauncherNames,$TraySettingsNames,$TaskInteractions,$SettingsLiveReload,$AliasRefresh,$AliasEditor,$MenuComposition,$MenuExtrasHost,$NavigationWidgets,$TaskWidgets,$HorizontalBars).Where({ $_ }).Count -ne 1) -or $RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $BeforeBin -or $IncludeCandidateCold -or $ComponentLoadMode -ne 'cold' -or
         -not $ComponentHost -or -not $AfterBin -or -not (Test-Path -LiteralPath $ComponentHost -PathType Leaf) -or
         -not (Test-Path -LiteralPath (Join-Path $AfterBin 'PlanBDesktop.dll') -PathType Leaf)) { throw 'Task names mode requires a compiled host and reviewed candidate binaries only.' }
-} elseif ($Installer) {
-    if ($RecoveryScenarios -or $DisplayTransitions -or $SettingsUpdates -or $ComponentHost -or $AfterBin -or $BeforeBin -or !(Test-Path -LiteralPath $Installer -PathType Leaf)) { throw 'Installer mode requires only a reviewed installer.' }
 } elseif ($RecoveryScenarios) {
     if ($DisplayTransitions -or $SettingsUpdates -or $ComponentHost -or $BeforeBin -or $IncludeCandidateCold -or -not $AfterBin -or
         -not $RecoveryFixture -or -not (Test-Path -LiteralPath $RecoveryFixture -PathType Leaf) -or
@@ -203,12 +200,6 @@ try {
     $textPercent = if ($Scale -eq 'Low') { 100 } else { 125 }
     $after = Wait-DesktopObservation $width $height $dpi $textPercent
     $report.after = $after
-    if ($Installer) {
-        $stage = 'installer'
-        Import-Module (Join-Path $PSScriptRoot 'HostedInstaller.psm1') -Force
-        $observeCallback = ${function:Get-DesktopObservation}.GetNewClosure()
-        $report.installer = Invoke-HostedInstaller -Installer $Installer -OutputDirectory $OutputDirectory -Scale $Scale -Observe $observeCallback -HostContext $context -Approval @{ TrustedRepository=$TrustedRepository; ReviewedHeadSha=$ReviewedHeadSha; ApprovedPullRequest=$ApprovedPullRequest; ApprovedHeadRef=$ApprovedHeadRef; ApprovedBaseRef=$ApprovedBaseRef; ReviewedSystemTest=[bool]$ReviewedSystemTest }
-    }
     if ($RecoveryScenarios) {
         $stage = 'recovery'
         Import-Module (Join-Path $PSScriptRoot 'HostedRecovery.psm1') -Force

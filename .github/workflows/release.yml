@@ -50,6 +50,7 @@ jobs:
         $dir = "$env:RUNNER_TEMP\inno"
         $process = Start-Process $setup -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$dir`"" -Wait -PassThru
         if ($process.ExitCode) { throw 'Compiler installation failed.' }
+        ./scripts/Sync-ApplicationIdentity.ps1 -Check
         ./scripts/Build-Release.ps1 -Version $version -Compiler "$dir\ISCC.exe"
         ./scripts/Test-ReleaseSetup.ps1 -Version $version -Directory artifacts/release
         "Tested unsigned $env:TAG from $env:GITHUB_SHA against $env:BASELINE" >> $env:GITHUB_STEP_SUMMARY

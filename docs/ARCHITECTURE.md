@@ -1,6 +1,6 @@
-# Find your way around Plan-B Windows
+# Find your way around Plan B Windows
 
-Plan-B Windows is a WPF application for local Windows AMD64 sessions on .NET 10.
+Plan B Windows is a WPF application for local Windows AMD64 sessions on .NET 10.
 Paths below start at the repository root. The assembly and project paths stay
 stable because extensions and WPF resources use them.
 
@@ -9,7 +9,7 @@ stable because extensions and WPF resources use them.
 | `PlanB Desktop/PlanB Desktop/` | Application entry (`Program.cs`), WPF application lifecycle, Settings UI and themes. `SettingsUI.xaml` binds to the injected settings object. `SettingsUI.xaml.cs` also coordinates UI services and immediate presentation changes. |
 | `PlanB Desktop/PlanBDesktop.Application/` | Interfaces consumed by the application and service implementations. Keep external effects behind the existing contracts when a test needs isolation. |
 | `PlanB Desktop/PlanBDesktop.Infrastructure/` | Dependency injection, command-line options, shell/window/extension/update services. `Services/WindowManager.cs` owns display orchestration. `DisplayChangeState.cs` bounds reentrant requests. `LifecycleShutdown.cs` coordinates shutdown. |
-| `PlanB Desktop/PlanBDesktop.Common/` | Shared settings, profile identity, localization, folder views and persistence. `ApplicationIdentity.cs` defines separate profile roots and explicit import. `Settings.cs`, `SettingsFile.cs` and `SettingsStore.cs` provide validation and serialized atomic persistence. `StacksManager.cs` and `StacksPersistence.cs` retain stack locations. |
+| `PlanB Desktop/PlanBDesktop.Common/` | Shared settings, profile identity, localization, folder views and persistence. `ApplicationIdentity.cs` defines the local and roaming profile roots. `Settings.cs`, `SettingsFile.cs` and `SettingsStore.cs` provide validation and serialized atomic persistence. `StacksManager.cs` and `StacksPersistence.cs` retain stack locations. |
 | `PlanB Desktop/PlanBDesktop.AppGrabber/` | Application categories and shortcuts. `AppGrabberService.cs` uses the persistence helpers in this project for XML validation and recovery. |
 | `PlanB Desktop/PlanBDesktop.MenuBar/`, `PlanB Desktop/PlanBDesktop.Taskbar/` | WPF stacks/menu and taskbar surfaces. `StacksScroller.xaml.cs` consumes shared folder views. Explorer owns the desktop. |
 | ManagedShell NuGet dependency | Shell objects, shell notifications, app bars and Windows integration. Keep COM work on its owning thread. Do not move shell access into a background sort comparer. Versions are selected in `Directory.Packages.props` and recorded in project lock files. |
@@ -18,14 +18,12 @@ stable because extensions and WPF resources use them.
 ## Product identity and extensions
 
 `ApplicationIdentity.cs` defines the name you see in the UI and the ID
-`PlanB.Windows` used by the installer, session lock, startup entry and profile.
-After editing the constants, run `pwsh -NoProfile -File scripts/Sync-ApplicationIdentity.ps1`.
-Add `-Check` to check the generated include without changing it.
+`plan-b-windows` used by the installer, session lock, startup entry and profile.
+Run `pwsh -NoProfile -File scripts/Sync-ApplicationIdentity.ps1 -Check` to verify the Inno Setup identity.
 
 Extensions that supply file or folder commands must implement
 `IShellItemCommandInfo` or `IShellFolderCommandInfo`. Rebuild extensions
-using the earlier interface names before loading them. [Profile import](development-profile.md)
-leaves extensions behind.
+using the earlier interface names before loading them.
 
 ## Menu bar and taskbar
 

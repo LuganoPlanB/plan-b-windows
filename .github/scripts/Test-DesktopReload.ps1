@@ -57,7 +57,7 @@ function Stop-Instance{
     }finally{if(!$hostProcess.HasExited){$hostProcess.Kill($true);$hostProcess.WaitForExit()};$hostProcess.Dispose();$script:hostProcess=$null}
 }
 function Malformed([string]$Mode){
-    $name='PlanB.Windows.reload.'+[Diagnostics.Process]::GetCurrentProcess().SessionId
+    $name='plan-b-windows.reload.'+[Diagnostics.Process]::GetCurrentProcess().SessionId
     $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous,[Security.Principal.TokenImpersonationLevel]::Anonymous)
     try{
         $pipe.Connect(3000)

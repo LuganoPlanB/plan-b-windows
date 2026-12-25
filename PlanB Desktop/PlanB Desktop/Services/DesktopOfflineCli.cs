@@ -18,8 +18,7 @@ using ApplicationIdentity = PlanBDesktop.Common.ApplicationIdentity;
 namespace PlanBDesktop.Services
 {
     // Console transport only. No host, plugin loader, Settings.Instance, profile
-    // WPF Application or action target is constructed. Explicit profile import
-    // alone uses the application mutex and selected profile files.
+    // WPF Application or action target is constructed.
     public static class DesktopOfflineCli
     {
         private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -37,8 +36,6 @@ namespace PlanBDesktop.Services
             }
             try
             {
-                if (args?.Length >= 2 && args[0] == "profile" && args[1] == "import")
-                    return ProfileImportCli.Run(args, ApplicationIdentity.Profile, output, error);
                 if (args != null && args.Length is 2 or 3 && args[0] == "config" && args[1] == "reload" && (args.Length == 2 || args[2] == "--json"))
                 {
                     var result = DesktopReloadClient.RequestAsync().GetAwaiter().GetResult();

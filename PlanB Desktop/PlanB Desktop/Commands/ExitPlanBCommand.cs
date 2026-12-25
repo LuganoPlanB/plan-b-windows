@@ -45,7 +45,7 @@ namespace PlanBDesktop.Commands
     {
         public string Identifier => "ExitPlanB";
 
-        public string Description => "Opens the Exit Plan-B Windows window.";
+        public string Description => "Opens the Exit Plan B Windows window.";
 
         public string Label => DisplayString.sPlanBMenu_ExitPlanB;
 

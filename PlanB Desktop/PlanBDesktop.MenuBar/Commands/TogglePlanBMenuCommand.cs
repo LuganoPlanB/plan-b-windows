@@ -63,7 +63,7 @@ namespace PlanBDesktop.MenuBar.Commands
     {
         public string Identifier => "TogglePlanBMenu";
 
-        public string Description => "Toggles the Plan-B Windows menu.";
+        public string Description => "Toggles the Plan B Windows menu.";
 
         public string Label => DisplayString.sCommand_TogglePlanBMenu;
 

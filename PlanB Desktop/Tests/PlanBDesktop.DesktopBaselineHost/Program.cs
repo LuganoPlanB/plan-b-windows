@@ -31,7 +31,7 @@ namespace PlanBDesktop.Testing
                 };
                 // Immutable v0.1.0 assembly identity supplied only by this
                 // isolated historical host; the shipping runtime has no alias.
-                return DesktopComparisonWorkload.RunPhysical(options, "CairoDesktop");
+                return DesktopComparisonWorkload.RunPhysical(options, "PlanBDesktop");
             }
             catch (Exception error)
             {

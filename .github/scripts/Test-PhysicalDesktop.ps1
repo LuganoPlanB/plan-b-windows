@@ -52,7 +52,7 @@ $files=@(Get-ChildItem -LiteralPath $workspace -Recurse -File|Where-Object{$_.Fu
 $data=@{schema=1;runId=$runId;expiresUtc=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');machineName='synthetic-machine';userSid='synthetic-principal';sessionId=7;
     workspace=$workspace;head=(Git @('rev-parse','HEAD'));tree=(Git @('rev-parse','HEAD^{tree}'));baseCommit=(Git @('rev-parse','HEAD'));
     host='host/PlanBDesktop.ComponentHost.dll';binaries='bin';dotnetPath=$dotnet;dotnetSha256=(Get-FileHash -LiteralPath $dotnet).Hash;sdkVersion=$version;
-    outputDirectory=(Join-Path $workspace "artifacts/physical-desktop/$runId");profileLocalDirectory=(Join-Path $workspace 'local/PlanB.Windows');profileRoamingDirectory=(Join-Path $workspace 'roaming/PlanB.Windows');
+    outputDirectory=(Join-Path $workspace "artifacts/physical-desktop/$runId");profileLocalDirectory=(Join-Path $workspace 'local/plan-b-windows');profileRoamingDirectory=(Join-Path $workspace 'roaming/plan-b-windows');
     scenario='HorizontalBars';scale='Low';timeoutSeconds=60;allowResolutionChanges=$false;baseline=@{width=1920;height=1200;dpi=120;textPercent=100;frequency=60;bitsPerPixel=32;orientation=0};files=$files}
 $reviewFile=Join-Path $ResultsDirectory 'synthetic-review.json'
 [IO.File]::WriteAllText($reviewFile,($data|ConvertTo-Json -Depth 10))

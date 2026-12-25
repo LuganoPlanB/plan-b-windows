@@ -37,7 +37,7 @@ namespace PlanBDesktop.Commands
     {
         public string Identifier => "AboutPlanB";
 
-        public string Description => "Opens the About Plan-B Windows window.";
+        public string Description => "Opens the About Plan B Windows window.";
 
         public string Label => DisplayString.sPlanBMenu_AboutPlanB;
 

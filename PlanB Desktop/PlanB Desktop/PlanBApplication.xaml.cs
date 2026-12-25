@@ -146,7 +146,7 @@ namespace PlanBDesktop
             // -1 is the Windows pseudo-handle for this process only. Avoid managed
             // ProcessExit handlers, which may themselves be stuck extension code.
             if (!TerminateProcess(new IntPtr(-1), exitCode))
-                Environment.FailFast("Unable to terminate Plan-B Windows after its shutdown deadline.");
+                Environment.FailFast("Unable to terminate Plan B Windows after its shutdown deadline.");
         }
 
         private void WaitForHostStop()
@@ -192,17 +192,17 @@ namespace PlanBDesktop
             if (_recoveryWindow != null) { _recoveryWindow.Activate(); return; }
             Host?.Services.GetService<IThemeService>()?.SetTheme("Default");
             var panel = new StackPanel { Margin = new Thickness(20) };
-            panel.Children.Add(new TextBlock { Text = "Plan-B Windows recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
-            panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Explorer remains in control of Windows. Open diagnostics or close Plan-B Windows.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
+            panel.Children.Add(new TextBlock { Text = "Plan B Windows recovery", FontSize = 24, Margin = new Thickness(0,0,0,12) });
+            panel.Children.Add(new TextBlock { Text = "Optional extensions and custom themes are bypassed on recovery startup. Your settings and files are retained. Explorer remains in control of Windows. Open diagnostics or close Plan B Windows.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
             var diagnostics = new Button { Content = "Open diagnostics", Margin = new Thickness(0,0,0,10), MinHeight = 36 };
             AutomationProperties.SetAutomationId(diagnostics, "RecoveryDiagnostics");
             diagnostics.Click += (_, _) => Process.Start(new ProcessStartInfo(PlanBApplicationDataFolder) { UseShellExecute = true });
             panel.Children.Add(diagnostics);
-            var close = new Button { Content = "Close Plan-B Windows", MinHeight = 36 };
+            var close = new Button { Content = "Close Plan B Windows", MinHeight = 36 };
             AutomationProperties.SetAutomationId(close, "RecoveryExit");
             close.Click += (_, _) => ExitPlanB();
             panel.Children.Add(close);
-            _recoveryWindow = new Window { Title = "Plan-B Windows recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
+            _recoveryWindow = new Window { Title = "Plan B Windows recovery", Width = 480, SizeToContent = SizeToContent.Height, Content = panel,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize };
             AutomationProperties.SetAutomationId(_recoveryWindow, "RecoveryWindow");
             _recoveryWindow.Closed += (_, _) => _recoveryWindow = null;
@@ -219,8 +219,8 @@ namespace PlanBDesktop
             {
                 if (LifecycleRecovery.Current?.IsRecovery == true) ShowRecovery();
                 else if (e.Exception.Message.StartsWith("UCEERR_RENDERTHREADFAILURE", StringComparison.Ordinal)) RestartPlanB();
-                else if (MessageBox.Show("Something went wrong. Restart Plan-B Windows? Diagnostics are in " + PlanBApplicationDataFolder,
-                    "Plan-B Windows error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) RestartPlanB();
+                else if (MessageBox.Show("Something went wrong. Restart Plan B Windows? Diagnostics are in " + PlanBApplicationDataFolder,
+                    "Plan B Windows error", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) RestartPlanB();
             }
             finally { _errorVisible = false; }
         }

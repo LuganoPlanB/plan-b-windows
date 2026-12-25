@@ -12,8 +12,8 @@ function Invoke-HostedDisplayTransitions {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $report = [ordered]@{ status='failed'; observations=@(); transitions=@(); screenshots=@(); stage='profile'; diagnostics=@() }
     $app = $null; $ownedLocal = $false; $ownedRoaming = $false
-    $local = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'PlanB.Windows'
-    $roaming = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'PlanB.Windows'
+    $local = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'plan-b-windows'
+    $roaming = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'plan-b-windows'
     $initial = & $Observe
     $oldAwareness = [HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($oldAwareness -eq [IntPtr]::Zero) { throw 'Physical observation awareness unavailable.' }

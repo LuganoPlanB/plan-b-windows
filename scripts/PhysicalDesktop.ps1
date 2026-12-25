@@ -12,7 +12,7 @@ if ($Operation -eq 'Probe') {
     return
 }
 $review = Read-ReviewedPhysical $ReviewFile $ReviewSha256
-[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($review.Scenario -ne 'InstalledRecovery' -or $review.AllowPerUserInstallation, 'physical-installation-not-authorized')
+[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($review.Scenario -ne 'InstalledRecovery', 'physical-installed-preview-retired')
 $before = Assert-ReviewedConsole $review -Clean -Target
 $mutex = [Threading.Mutex]::new($false, 'Local\PlanB.PhysicalDesktopTest')
 $locked = $false; $child = $null; $ownedOutput = $false
@@ -81,11 +81,11 @@ try {
 } catch { $record.failure = Get-PhysicalFailureCode $_.Exception }
 finally {
     $cleanup = [Collections.Generic.List[string]]::new()
-    if ($review.Scenario -in @('LiveTheme','DesktopTransitions','InstalledRecovery') -and $child -and -not $child.HasExited -and $ownedOutput) {
+    if ($review.Scenario -in @('LiveTheme','DesktopTransitions') -and $child -and -not $child.HasExited -and $ownedOutput) {
         try {
-            $abortName=if($review.Scenario -eq 'LiveTheme'){'live-theme-abort.json'}elseif($review.Scenario -eq 'InstalledRecovery'){'installed-recovery-abort.json'}else{'desktop-transitions-abort.json'}
+            $abortName=if($review.Scenario -eq 'LiveTheme'){'live-theme-abort.json'}else{'desktop-transitions-abort.json'}
             Write-PhysicalReceipt $review $abortName @{reviewDigest=$review.Digest;pid=$child.Id;startTicksUtc=$child.StartTime.ToUniversalTime().Ticks}
-            $abortWait=if($review.Scenario -eq 'InstalledRecovery'){115000}else{10000}
+            $abortWait=10000
             $record.abortAcknowledged=$child.WaitForExit($abortWait)
             if($child.HasExited){$record.childExit=$child.ExitCode}
         } catch { $cleanup.Add('live-child-abort-signal') }

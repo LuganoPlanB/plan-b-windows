@@ -134,38 +134,17 @@ jobs:
       shell: pwsh
       run: ./.github/scripts/Test-ReleaseManifest.ps1
 
-    - name: Package twice and verify clean inputs
+    - name: Publish CLI and desktop inputs
       shell: pwsh
-      run: ./.github/scripts/Test-Package.ps1
+      run: ./build.ps1 -Target Publish -Profile x64
 
     - name: Check customization guide against packaged CLI
       shell: pwsh
       run: ./.github/scripts/Test-ConfigurationGuide.ps1 -Executable './PlanB Desktop/PlanB Desktop/bin/Release/net10.0-windows/publish-x64/PlanB.Cli.exe' -EvidenceDirectory artifacts/configuration-guide
 
-    - name: Upload build artifacts
-      if: success()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-      with:
-        name: "Installer ${{ matrix.installer }}"
-        path: artifacts/package-checks/**/packages/*.exe
-        if-no-files-found: error
-
-    - name: Upload package evidence
+    - name: Upload configuration guide evidence
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
-        name: "Package evidence ${{ matrix.installer }}"
-        path: |
-          artifacts/configuration-guide/**
-          artifacts/package-checks/**/checks.json
-          artifacts/package-checks/**/summary.json
-          artifacts/package-checks/**/package.json
-          artifacts/package-checks/**/command-*.log
-          artifacts/package-checks/**/nsis.log
-          artifacts/package-checks/**/PackageFiles.nsh
-          artifacts/package-input-checks/**/checks.json
-          artifacts/release-manifest-checks/**/checks.json
-          artifacts/package-checks/**/release-manifest.json
-          artifacts/package-checks/**/sbom.cdx.json
-          artifacts/package-checks/**/SHA256SUMS
-        if-no-files-found: error
+        name: Configuration guide
+        path: artifacts/configuration-guide/**

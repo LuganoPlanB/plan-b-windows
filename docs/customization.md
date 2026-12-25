@@ -15,24 +15,24 @@ $config = (Resolve-Path '.\samples\Configuration\combined').Path
 $export = Join-Path (Get-Location) 'selected-aliases.toml'
 ```
 
-An installed copy normally lives in `%LOCALAPPDATA%\Programs\PlanB.Windows`.
-An upgrade can reuse the prior HKCU `Software\PlanB.Windows` `Install_Dir`;
+An installed copy normally lives in `%LOCALAPPDATA%\Programs\plan-b-windows`.
+An upgrade can reuse the prior HKCU `Software\plan-b-windows` `Install_Dir`;
 locate the actual application folder rather than assuming the default. Keep
 `PlanB.Cli.exe` beside its published dependencies. Existing users can select
 their installed companion and live configuration as follows (these assignments
 only locate paths; they do not edit files):
 
 ```powershell
-$install = Join-Path $env:LOCALAPPDATA 'Programs\PlanB.Windows'
-$registration = Get-ItemProperty -LiteralPath 'HKCU:\Software\PlanB.Windows' -ErrorAction SilentlyContinue
+$install = Join-Path $env:LOCALAPPDATA 'Programs\plan-b-windows'
+$registration = Get-ItemProperty -LiteralPath 'HKCU:\Software\plan-b-windows' -ErrorAction SilentlyContinue
 if ($registration.Install_Dir) { $install = $registration.Install_Dir }
 $cli = (Resolve-Path -LiteralPath (Join-Path $install 'PlanB.Cli.exe')).Path
-$config = Join-Path $env:APPDATA 'PlanB.Windows\config'
+$config = Join-Path $env:APPDATA 'plan-b-windows\config'
 $export = Join-Path $env:TEMP ('selected-aliases-' + [Guid]::NewGuid().ToString('N') + '.toml')
 ```
 
 The source setup selects the checked-in combined example directory. The installed
-setup selects your live `%APPDATA%\PlanB.Windows\config` directory. Validation
+setup selects your live `%APPDATA%\plan-b-windows\config` directory. Validation
 reads whichever directory `$config` names; export writes the explicit aliases
 from that directory to the **new** `$export` file. The catalog commands list
 public definitions without reading either profile:
@@ -67,14 +67,14 @@ can be nonportable. See [CLI details](desktop-cli.md).
 ## Edit and return to defaults
 
 Back up both [profile folders](development-profile.md) before changing files.
-The live configuration directory is `%APPDATA%\PlanB.Windows\config`, containing
+The live configuration directory is `%APPDATA%\plan-b-windows\config`, containing
 optional `desktop.toml`, `aliases.toml`, `menus.toml`, `keybindings.toml`,
 `rules.toml` and a selected `themes\name.toml`. Copy the chosen example's contents
 into this directory only after reviewing and backing up existing files; merge
 keys instead of overwriting unrelated edits. Never copy a sample over
 `PlanBAppConfig.xml` or `PlanBSettings.json`.
 
-Built-in values, saved `%LOCALAPPDATA%\PlanB.Windows\PlanBSettings.json` preferences
+Built-in values, saved `%LOCALAPPDATA%\plan-b-windows\PlanBSettings.json` preferences
 and explicit TOML fields apply in that order. Explicit or derived TOML ownership
 disables the corresponding Settings control. Remove a field to restore its saved
 preference; `schema = 1` alone owns no individual setting. Removing `menus.toml`

@@ -9,19 +9,6 @@ namespace PlanBDesktop.Tests
 {
     public class CompanionRuntimeTests
     {
-        [Theory]
-        [InlineData("--import-upstream-profile")]
-        [InlineData("--import-preview-profile")]
-        [InlineData("--import-profile")]
-        public void RemovedGuiImportsHaveActionableNonRecoveryGuidance(string argument)
-        {
-            string diagnostic = Program.ProfileArgumentDiagnostic(new[] { argument });
-            Assert.Contains("PlanB.Cli.exe profile import", diagnostic);
-            Assert.Contains("--programs <absolute-source-file>", diagnostic);
-            Assert.Contains("--settings", diagnostic);
-            Assert.DoesNotContain("/recovery=true", diagnostic);
-            Assert.Null(Program.ProfileArgumentDiagnostic(Array.Empty<string>()));
-        }
         [Fact]
         public void PresentExplorerStartsWithoutDelay()
         {

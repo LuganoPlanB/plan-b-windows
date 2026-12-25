@@ -45,7 +45,7 @@ namespace PlanBDesktop.Tests
                 "OpenWindowsSettings", "extensions", "separator", "ShowRunDialog", "StartTaskManager", "separator", "ExitPlanB", "separator",
                 "Sleep", "Hibernate", "Restart", "ShutDown", "separator", "Lock", "LogOff" },
                 tree.Menus[0].Items.Select(i => i.Kind switch { MenuReferenceKind.Separator => "separator", MenuReferenceKind.Extensions => "extensions", _ => i.Target }));
-            Assert.Equal("Plan-B Windows", tree.Menus[0].Caption.Resolve(_ => throw new Exception()));
+            Assert.Equal("Plan B Windows", tree.Menus[0].Caption.Resolve(_ => throw new Exception()));
             Assert.Equal("Programme", tree.Menus[1].Caption.Resolve(key => key == "sProgramsMenu" ? "Programme" : throw new Exception()));
             Assert.Equal("Orte", tree.Menus[2].Caption.Resolve(key => key == "sPlacesMenu" ? "Orte" : throw new Exception()));
             Assert.Equal("programs", tree.Menus[1].Source);

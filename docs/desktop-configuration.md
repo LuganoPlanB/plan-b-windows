@@ -227,7 +227,7 @@ sources truncated at 2,048 entries are reported separately without paths or raw
 exception text. Reads are bounded to eight concurrent metadata requests per call.
 Cancellation rejects late results and waits for admitted reads to settle.
 
-Optional configuration lives in `%APPDATA%/PlanB.Windows/config/desktop.toml`.
+Optional configuration lives in `%APPDATA%/plan-b-windows/config/desktop.toml`.
 Missing files use existing preferences. Reading never creates, rewrites or repairs
 a file. Syntax errors preserve the original bytes. Saving an approved file
 reloads it after edits settle. **Reload configuration** in Settings retries the

@@ -15,10 +15,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>PlanBDesktop</RootNamespace>
     <AssemblyName>PlanBDesktop</AssemblyName>
-    <AssemblyTitle>Plan-B Windows</AssemblyTitle>
+    <AssemblyTitle>Plan B Windows</AssemblyTitle>
     <Company>Plan-B foundation</Company>
     <Authors>Denis Roio, Plan-B foundation</Authors>
-    <Product>Plan-B Windows</Product>
+    <Product>Plan B Windows</Product>
     <Copyright>Copyright © 2022 Cairo Development Team&#xA;Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation</Copyright>
 	<LangVersion>12</LangVersion>
   </PropertyGroup>
