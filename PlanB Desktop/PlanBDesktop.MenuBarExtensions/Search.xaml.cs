@@ -4,11 +4,12 @@
 // Modifications are licensed under GPL-3.0-or-later.
 
 using PlanBDesktop.Application.Interfaces;
-using ManagedShell.Common.Helpers;
+using PlanBDesktop.Common.Localization;
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -16,55 +17,130 @@ namespace PlanBDesktop.MenuBarExtensions
 {
     public partial class Search : UserControl
     {
+        private const int InitialLimit = 8;
+        private const int MoreResults = 32;
+        private readonly DesktopSearchIndex index;
+        private CancellationTokenSource request;
+        private int limit = InitialLimit;
         internal IMenuBar Host;
 
-        public Search(IMenuBar host, ObjectDataProvider provider)
+        internal Search(IMenuBar host, DesktopSearchIndex index)
         {
+            this.index = index;
             InitializeComponent();
 
             Host = host;
-
-            SetSearchProvider(provider);
+            searchStr.TextChanged += searchStr_TextChanged;
+            PlanBSearchMenu.SubmenuClosed += (_, _) => request?.Cancel();
+            ShowIndexState();
         }
 
-        internal void SetSearchProvider(ObjectDataProvider provider)
+        private void ShowIndexState()
         {
-            if (provider == null)
+            bool ready = index.IsBuilt;
+            btnBuildIndex.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+            btnBuildIndex.IsEnabled = !index.IsBuilding;
+            searchStr.IsEnabled = ready;
+            btnClearSearch.IsEnabled = ready;
+        }
+
+        private async void BuildIndex_Click(object sender, RoutedEventArgs e)
+        {
+            if (index.IsBuilt || index.IsBuilding)
+                return;
+            btnBuildIndex.IsEnabled = false;
+            SetStatus(DisplayString.sDesktopSearch_Building);
+            try
             {
+                await index.BuildAsync();
+                if (Host != null)
+                {
+                    ShowIndexState();
+                    SetStatus("");
+                    FocusSearchBox();
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
+                InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
+            {
+                if (Host != null)
+                {
+                    ShowIndexState();
+                    SetStatus(DisplayString.sDesktopSearch_Unavailable);
+                }
+            }
+        }
+
+        private async void searchStr_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            limit = InitialLimit;
+            lstSearchResults.ItemsSource = null;
+            await RefreshResultsAsync(debounce: true);
+        }
+
+        private async Task RefreshResultsAsync(bool debounce = false)
+        {
+            request?.Cancel();
+            btnViewResults.Visibility = Visibility.Collapsed;
+            string term = searchStr.Text.Trim();
+            if (Host == null || !index.IsBuilt || term.Length == 0)
+            {
+                SetStatus("");
                 return;
             }
 
-            PlanBSearchMenu.DataContext = provider;
-
-            Binding bSearchText = new Binding("SearchText")
+            var current = new CancellationTokenSource();
+            request = current;
+            SetStatus(DisplayString.sDesktopSearch_Searching);
+            try
             {
-                Mode = BindingMode.Default,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
-            };
+                if (debounce)
+                    await Task.Delay(TimeSpan.FromMilliseconds(150), current.Token);
+                var page = await index.SearchAsync(term, limit, current.Token);
+                if (current.IsCancellationRequested || Host == null)
+                    return;
 
-            Binding bSearchResults = new Binding("Results")
-            {
-                Mode = BindingMode.OneWay,
-                IsAsync = true
-            };
-
-            searchStr.SetBinding(TextBox.TextProperty, bSearchText);
-            lstSearchResults.SetBinding(ListView.ItemsSourceProperty, bSearchResults);
-
-            PlanBSearchMenu.Visibility = Visibility.Visible;
-        }
-
-        private void btnViewResults_Click(object sender, RoutedEventArgs e)
-        {
-            ShellHelper.StartProcess("search:query=" + searchStr.Text);
-        }
-
-        private void searchStr_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-        {
-            if (e.Key == Key.Return)
-            {
-                ShellHelper.StartProcess("search:query=" + searchStr.Text);
+                lstSearchResults.ItemsSource = page.Matches;
+                btnViewResults.Visibility = page.HasMore ? Visibility.Visible : Visibility.Collapsed;
+                SetStatus(page.Matches.Count == 0 ? DisplayString.sDesktopSearch_NoMatches : "");
             }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException)
+            {
+                if (!current.IsCancellationRequested && Host != null)
+                    SetStatus(DisplayString.sDesktopSearch_Unavailable);
+            }
+            finally
+            {
+                if (ReferenceEquals(request, current))
+                    request = null;
+                current.Dispose();
+            }
+        }
+
+        private void SetStatus(string status)
+        {
+            searchStatus.Text = status;
+            searchStatus.Visibility = status.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private async void btnViewResults_Click(object sender, RoutedEventArgs e) => await ShowMoreAsync();
+
+        private async Task ShowMoreAsync()
+        {
+            if (btnViewResults.Visibility != Visibility.Visible)
+                return;
+            limit += MoreResults;
+            await RefreshResultsAsync();
+        }
+
+        private async void searchStr_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != Key.Return)
+                return;
+            e.Handled = true;
+            await ShowMoreAsync();
         }
 
         private void searchStr_PreviewLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -81,9 +157,19 @@ namespace PlanBDesktop.MenuBarExtensions
             FocusSearchBox(sender, e);
         }
 
-        public void FocusSearchBox(object sender, RoutedEventArgs e)
+        public async void FocusSearchBox(object sender, RoutedEventArgs e)
         {
-            searchStr.Dispatcher.BeginInvoke(new Action(FocusSearchBox), DispatcherPriority.Render);
+            ShowIndexState();
+            if (!index.IsBuilt)
+            {
+                if (index.IsBuilding)
+                    SetStatus(DisplayString.sDesktopSearch_Building);
+                else
+                    btnBuildIndex.Focus();
+                return;
+            }
+            _ = searchStr.Dispatcher.BeginInvoke(new Action(FocusSearchBox), DispatcherPriority.Render);
+            await RefreshResultsAsync();
         }
 
         private void FocusSearchBox()
@@ -95,19 +181,14 @@ namespace PlanBDesktop.MenuBarExtensions
         }
         internal void Stop()
         {
+            request?.Cancel();
             PlanBSearchMenu.IsSubmenuOpen = false;
-            BindingOperations.ClearBinding(searchStr, TextBox.TextProperty);
-            BindingOperations.ClearBinding(lstSearchResults, ListView.ItemsSourceProperty);
-            PlanBSearchMenu.DataContext = null;
+            searchStr.TextChanged -= searchStr_TextChanged;
+            lstSearchResults.ItemsSource = null;
         }
 
         internal void ToggleSearch()
         {
-            if (PlanBSearchMenu.Visibility != Visibility.Visible)
-            {
-                return;
-            }
-
             PlanBSearchMenu.IsSubmenuOpen = !PlanBSearchMenu.IsSubmenuOpen;
         }
     }

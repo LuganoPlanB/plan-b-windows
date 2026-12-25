@@ -173,6 +173,29 @@ function New-ReleaseManifest {
         $interop = $dependencies | Where-Object { $_.ref -like 'PlanBDesktop.Interop.WinSparkle/*' }
         if ($interop) { $interop.dependsOn += $sparkleRef }
     }
+    $ffsswInputs = @($Inputs | Where-Object { $_.path -match '(^|[\\/])ffssw\.dll$' })
+    if ($ffsswInputs.Count) {
+        $ffssw = Import-PowerShellDataFile "$PSScriptRoot/Libffssw.psd1"
+        if ($ffsswInputs.Count -ne 1 -or $ffsswInputs[0].path -cne 'ffssw.dll' -or
+            $ffsswInputs[0].architecture -cne 'AMD64') { throw 'Unexpected libffssw x64 payload.' }
+        $ffsswRef = "libffssw/$($ffssw.Version)"
+        foreach ($asset in $ffssw.Files) {
+            $actual = @($Inputs | Where-Object { ($_.path -replace '\\','/') -ceq $asset.Path })
+            if ($actual.Count -ne 1 -or $actual[0].sha256 -ine $asset.Sha256) {
+                throw "Missing or unverified libffssw release file: $($asset.Path)"
+            }
+            $origins[(Split-Path $asset.Path -Leaf)] = @($ffsswRef)
+        }
+        $components += @{type='library';name='libffssw';version=$ffssw.Version;'bom-ref'=$ffsswRef
+            licenses=@(@{expression='GPL-3.0-or-later'});hashes=@(@{alg='SHA-256';content=$ffsswInputs[0].sha256})
+            externalReferences=@(
+                @{type='distribution';url="https://github.com/LuganoPlanB/libffssw/releases/download/v$($ffssw.Version)/libffssw-$($ffssw.Version)-windows-x64.zip"},
+                @{type='vcs';url="https://github.com/LuganoPlanB/libffssw/tree/$($ffssw.Revision)"}
+            )}
+        $dependencies += @{ref=$ffsswRef;dependsOn=@()}
+        $searchProject = $dependencies | Where-Object { $_.ref -like 'PlanBDesktop.MenuBarExtensions/*' }
+        if ($searchProject) { $searchProject.dependsOn += $ffsswRef }
+    }
     $files = @(foreach ($item in $Inputs) {
         $leaf = ($item.path -split '[/\\]')[-1]
         $origin = @($origins[$leaf] | Where-Object { $_ } | Sort-Object -Unique)

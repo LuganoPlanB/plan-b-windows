@@ -36,6 +36,7 @@ foreach ($id in $deps.libraries.Keys) {
     }
 }
 $inputs = @(Get-PackageInputs $stage)
+if ('ffssw.dll' -cnotin $inputs.path) { throw 'Missing libffssw in the installer payload.' }
 foreach ($required in 'PlanBDesktop.exe','PlanBDesktop.dll','PlanB.Cli.exe','PlanB.Cli.dll','LICENSE','LICENSES\GPL-3.0-or-later.txt','LICENSES\Apache-2.0.txt','LICENSES\Tomlyn-BSD-2-Clause.txt','WinSparkle.dll','LICENSES\WinSparkle-COPYING.txt','LICENSES\WinSparkle-COPYING.expat.txt') {
     if ($required -notin $inputs.path) { throw "Missing $required" }
 }

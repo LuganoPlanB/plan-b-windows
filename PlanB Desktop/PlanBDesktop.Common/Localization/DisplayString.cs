@@ -423,6 +423,14 @@ namespace PlanBDesktop.Common.Localization
         public static string sMenuBar_OpenVolumeMixer => getString();
 
         public static string sSearch_Title => getString();
+        public static string sDesktopSearch_Searching => getString();
+        public static string sDesktopSearch_NoMatches => getString();
+        public static string sDesktopSearch_Unavailable => getString();
+        public static string sDesktopSearch_ShowMore => getString();
+        public static string sDesktopSearch_BuildIndex => getString();
+        public static string sDesktopSearch_Building => getString();
+        public static string sDesktopSearch_OpenLog => getString();
+        public static string sDesktopSearch_NoLog => getString();
 
         public static string sSearch_ViewAllResults => getString();
 

@@ -10,7 +10,6 @@
              xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common">
     <Menu Style="{StaticResource PlanBMenuBarMainContainerStyle}">
         <MenuItem x:Name="PlanBSearchMenu"
-                  Visibility="Collapsed"
                   Style="{StaticResource PlanBMenuItemPlanBSearchMenuStyle}"
                   ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}"
                   SubmenuOpened="FocusSearchBox">
@@ -63,10 +62,27 @@
                     </StackPanel.Style>
                 </StackPanel>
                 <DockPanel>
+                    <Button Name="btnBuildIndex"
+                            DockPanel.Dock="Top"
+                            Margin="15,4"
+                            Padding="8,4"
+                            HorizontalAlignment="Left"
+                            Click="BuildIndex_Click"
+                            Content="{Binding Path=(l10n:DisplayString.sDesktopSearch_BuildIndex)}" />
                     <Button Style="{StaticResource PlanBSearchResultsButtonStyle}"
                             Name="btnViewResults"
+                            DockPanel.Dock="Bottom"
+                            Visibility="Collapsed"
                             Click="btnViewResults_Click"
-                            Content="{Binding Path=(l10n:DisplayString.sSearch_ViewAllResults)}" />
+                            Content="{Binding Path=(l10n:DisplayString.sDesktopSearch_ShowMore)}" />
+                    <TextBlock Name="searchStatus"
+                               DockPanel.Dock="Top"
+                               Margin="15,4"
+                               MaxWidth="320"
+                               Visibility="Collapsed"
+                               Foreground="{DynamicResource SearchResultSubtext}"
+                               TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
                     <ListView BorderThickness="0"
                               Background="{x:Null}"
                               MinHeight="0"

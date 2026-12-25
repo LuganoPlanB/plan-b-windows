@@ -5,13 +5,12 @@
 
 <UserControl x:Class="PlanBDesktop.MenuBarExtensions.SearchResult"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <MenuItem Click="MenuItem_OnClick"
               HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch"
               CommandParameter="{Binding}"
-              ToolTip="{Binding Path=PathDisplay}"
+              ToolTip="{Binding Path=Path}"
               Header="{Binding}">
         <MenuItem.HeaderTemplate>
             <ItemContainerTemplate>
@@ -19,7 +18,7 @@
                             Margin="0"
                             HorizontalAlignment="Stretch">
                     <Image
-                        Source="{Binding Path=Icon, Mode=OneWay, FallbackValue={StaticResource NullIcon}, TargetNullValue={StaticResource NullIcon}}"
+                        Source="{StaticResource NullIcon}"
                         Height="32"
                         Width="32"
                         Margin="0,0,10,0" />
@@ -32,22 +31,12 @@
                                    TextTrimming="CharacterEllipsis"
                                    HorizontalAlignment="Left"
                                    Width="268" />
-                        <StackPanel Orientation="Horizontal"
-                                    MaxWidth="268">
-                            <TextBlock Foreground="{DynamicResource ResourceKey=SearchResultSubtext}"
-                                       FontSize="{DynamicResource ResourceKey=MediumFontSize}"
-                                       FontFamily="{DynamicResource ResourceKey=GlobalFontFamily}"
-                                       Text="{Binding Path=(l10n:DisplayString.sSearch_LastModified)}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,0,3,0"
-                                       HorizontalAlignment="Left" />
-                            <TextBlock Foreground="{DynamicResource ResourceKey=SearchResultSubtext}"
-                                       FontSize="{DynamicResource ResourceKey=MediumFontSize}"
-                                       FontFamily="{DynamicResource ResourceKey=GlobalFontFamily}"
-                                       Text="{Binding Path=DateModified}"
-                                       TextTrimming="CharacterEllipsis"
-                                       HorizontalAlignment="Left" />
-                        </StackPanel>
+                        <TextBlock Foreground="{DynamicResource ResourceKey=SearchResultSubtext}"
+                                   FontSize="{DynamicResource ResourceKey=MediumFontSize}"
+                                   FontFamily="{DynamicResource ResourceKey=GlobalFontFamily}"
+                                   Text="{Binding Path=Path}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Width="268" />
                     </StackPanel>
                 </StackPanel>
             </ItemContainerTemplate>

@@ -150,6 +150,24 @@ committed paths or lock files.
 
 Use Inno Setup 6.4.3 and follow the [release build and smoke test](RELEASING.md).
 
+### Desktop Search
+
+Windows x64 builds download the pinned libffssw SDK and verify the archive
+and packaged files. Inno Setup includes the DLL and its license notices.
+The [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+is required to load the upstream DLL.
+
+Desktop Search indexes file and folder names on the local drive that contains
+the current user profile, usually `C:\`. For a profile on a network share,
+it scans `C:\`. The user starts the in-memory scan with **Build search index**
+when opening Desktop Search. The index is held for the current desktop
+session. File and folder creates, deletes, and renames
+update the affected paths and newly added subtrees. Downloads and Documents
+on the profile drive use priority watchers. The app searches under the
+current user's permissions and skips reparse point subtrees.
+**Settings → Advanced → Open Desktop Search Log** opens the readable
+scan and watcher log, including warnings grouped by folder.
+
 ### WinSparkle release builds
 
 Publishing a versioned Windows x64 release downloads the pinned WinSparkle
