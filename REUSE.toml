@@ -94,20 +94,3 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026-2027 Denis Roio, Plan B foundation"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
-
-[[annotations]]
-path = [
-    "Dependencies/WinSparkle/x64/WinSparkle.dll",
-    "Dependencies/WinSparkle/x86/WinSparkle.dll",
-]
-precedence = "aggregate"
-SPDX-FileCopyrightText = ["2009-2023 Vaclav Slavik", "OpenSSL Project and Eric Young", "wxWidgets contributors", "Expat contributors"]
-SPDX-License-Identifier = "LicenseRef-WinSparkle-0.8.1"
-
-[[annotations]]
-path = [
-    "Dependencies/WinSparkle/ARM64/WinSparkle.dll",
-]
-precedence = "aggregate"
-SPDX-FileCopyrightText = ["2009-2024 Vaclav Slavik", "OpenSSL Project and Eric Young", "wxWidgets contributors", "Expat contributors"]
-SPDX-License-Identifier = "LicenseRef-WinSparkle-0.8.1"

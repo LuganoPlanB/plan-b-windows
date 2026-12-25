@@ -10,10 +10,10 @@
     <Platforms>x64</Platforms>
   </PropertyGroup>
 
-  <ItemGroup>
-    <Content Include="..\..\Dependencies\WinSparkle\x64\WinSparkle.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
+  <Target Name="StageWinSparkle" AfterTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(OS)' == 'Windows_NT' and '$(Platform)' == 'x64'
+                     and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64')">
+    <Exec Command="pwsh -NoLogo -NoProfile -NonInteractive -File &quot;$(MSBuildThisFileDirectory)../../scripts/Get-WinSparkle.ps1&quot; -OutputDirectory &quot;$(TargetDir).&quot;" />
+  </Target>
 
 </Project>
