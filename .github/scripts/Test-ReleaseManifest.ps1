@@ -194,6 +194,64 @@ try {
     Reject 'unknown native origin rejected' { New-ReleaseManifest $publish $output $installer $unknown $source $tools } '*Missing native origin*'
     Reject 'disabled WinSparkle rejected' { New-ReleaseManifest $publish $output $installer @(@{path='WinSparkle.dll'}) $source $tools } '*WinSparkle must not ship*'
     Reject 'public release blocked even with dummy signature' { Assert-PublicRelease } '*Public release disabled*'
+    & {
+        $releaseOutput = Join-Path $run 'public-fixture'
+        New-Item -ItemType Directory -Path $releaseOutput | Out-Null
+        $publicInstaller = Join-Path $releaseOutput 'plan-b-windows-1.0.0-x64.exe'
+        Copy-Item -LiteralPath $installer -Destination $publicInstaller
+        $null = New-ReleaseManifest $publish $releaseOutput $publicInstaller $inputs $source $tools -ReleaseVersion '1.0.0'
+
+        $publisher = Join-Path $root 'scripts/Publish-Release.ps1'
+        $environment = @{
+            GITHUB_ACTIONS='true'; GITHUB_EVENT_NAME='push'; GITHUB_REPOSITORY='LuganoPlanB/windows'
+            GITHUB_REF='refs/heads/master'; GITHUB_SHA=$source.revision
+        }
+        $savedEnvironment = @{}
+        foreach ($name in $environment.Keys) {
+            $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+            [Environment]::SetEnvironmentVariable($name, $environment[$name])
+        }
+        # The local function shadows the GitHub CLI. These tests never publish.
+        $requests = [Collections.Generic.List[object]]::new()
+        $lookup = 'missing'
+        function gh {
+            $requests.Add(@($args))
+            if ($args[0] -eq 'api' -and $lookup -eq 'missing') {
+                $global:LASTEXITCODE = 1
+                'gh: Not Found (HTTP 404)'
+            } else {
+                $global:LASTEXITCODE = 0
+            }
+        }
+        try {
+            $env:GITHUB_EVENT_NAME = 'pull_request'
+            Reject 'pull request cannot publish' { & $publisher -Tag v1.0.0 -Directory $releaseOutput } '*master push*'
+            $env:GITHUB_EVENT_NAME = 'push'
+            $env:GITHUB_SHA = 'b' * 40
+            Reject 'another commit cannot publish the candidate' { & $publisher -Tag v1.0.0 -Directory $releaseOutput } '*version and commit*'
+            $env:GITHUB_SHA = $source.revision
+            Check 'publisher accepts only the tested installer and its metadata' {
+                if ($requests.Count) { throw 'Rejected publication invoked GitHub' }
+                & $publisher -Tag v1.0.0 -Directory $releaseOutput
+                if ($requests.Count -ne 2 -or $requests[1][0] -cne 'release' -or
+                    $requests[1][1] -cne 'create' -or $requests[1][2] -cne 'v1.0.0' -or
+                    $requests[1][8] -cne 'LuganoPlanB/windows' -or $requests[1][10] -cne $source.revision) {
+                    throw 'Unexpected publication command'
+                }
+                $assets = @($requests[1][3..6] | ForEach-Object { Split-Path -Leaf $_ })
+                if (Compare-Object @('plan-b-windows-1.0.0-x64.exe','release-manifest.json','sbom.cdx.json','SHA256SUMS') $assets) {
+                    throw 'Unexpected publication assets'
+                }
+            }
+            $requests.Clear()
+            $lookup = 'existing'
+            Reject 'publisher refuses an existing tag' { & $publisher -Tag v1.0.0 -Directory $releaseOutput } '*already exists*'
+            if ($requests.Count -ne 1) { throw 'Publisher attempted to replace an existing release' }
+        } finally {
+            foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name]) }
+            $global:LASTEXITCODE = 0
+        }
+    }
     # Test-only ephemeral dummy provider. It signs fixture bytes, never packages.
     $dummy = [Security.Cryptography.HMACSHA256]::new([byte[]](1..32))
     try {

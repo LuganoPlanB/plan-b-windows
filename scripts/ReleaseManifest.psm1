@@ -182,7 +182,7 @@ function New-ReleaseManifest {
     return @{manifest=(Join-Path $OutputDirectory 'release-manifest.json');sbom=(Join-Path $OutputDirectory 'sbom.cdx.json');checksums=(Join-Path $OutputDirectory 'SHA256SUMS')}
 }
 
-function Assert-ReleaseManifest([string]$OutputDirectory, [string]$PublishDirectory) {
+function Assert-ReleaseArtifacts([string]$OutputDirectory) {
     $manifest = Get-Content -LiteralPath (Join-Path $OutputDirectory 'release-manifest.json') -Raw | ConvertFrom-Json
     $installerName = [string]$manifest.installer.path
     if ($installerName -cnotmatch '^[A-Za-z0-9._-]+\.exe$') { throw 'Invalid installer identity.' }
@@ -200,6 +200,11 @@ function Assert-ReleaseManifest([string]$OutputDirectory, [string]$PublishDirect
     if (!$manifest.source.revision -or !$manifest.toolchain.sdk -or !$manifest.toolchain.innoSha256 -or !$manifest.files.Count) { throw 'Missing release provenance.' }
     if ($manifest.signing.status -ne 'unsigned') { throw 'Unexpected signing status.' }
     if ($manifest.publicReleaseAllowed) { Assert-PublicRelease $manifest }
+    return $manifest
+}
+
+function Assert-ReleaseManifest([string]$OutputDirectory, [string]$PublishDirectory) {
+    $manifest = Assert-ReleaseArtifacts $OutputDirectory
     $recorded = @($manifest.files.path | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
     $actual = @(Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File -Force | ForEach-Object { [IO.Path]::GetRelativePath($PublishDirectory, $_.FullName).Replace('\', '/') } | Sort-Object)
     if (@($recorded | Sort-Object -Unique).Count -ne $recorded.Count -or (Compare-Object $actual $recorded)) { throw 'Package input inventory mismatch.' }
@@ -218,4 +223,4 @@ function Assert-PublicRelease($Manifest) {
     throw 'Public release disabled: expected a clean, versioned Inno Setup build.'
 }
 
-Export-ModuleMember -Function Get-ReleaseSource, New-ReleaseManifest, Assert-ReleaseManifest, Assert-PublicRelease
+Export-ModuleMember -Function Get-ReleaseSource, New-ReleaseManifest, Assert-ReleaseManifest, Assert-ReleaseArtifacts, Assert-PublicRelease

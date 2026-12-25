@@ -19,5 +19,9 @@ identity and profile. Uninstall through Installed Apps. The app keeps its
 The build emits the unsigned `plan-b-windows-<version>-x64.exe`, a manifest of
 that build's files, a CycloneDX SBOM and `SHA256SUMS`. Before running the
 installer, compare its SHA-256 with the checksum from the same build.
-The release workflow verifies the installer on Windows and uploads the unsigned
-candidate with its metadata. Publication is a separate manual step.
+The Windows release workflow verifies the installer on Windows. When a push to
+`master` yields a new version under the conventional commit rules, it publishes
+the tested installer, manifest, SBOM and checksums to
+[GitHub Releases](https://github.com/LuganoPlanB/windows/releases).
+Pull requests and manual runs can build release candidates for inspection.
+A push without a version bump leaves the current release in place.
