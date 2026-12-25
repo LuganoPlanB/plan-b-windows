@@ -176,14 +176,14 @@ function Publish-App($row) {
     Restore-App $row
     # Stage a fresh publish tree before replacing the fixed input directory.
     $staging = Join-Path $run "publish/$($row.profile)"
-    Invoke-DotNet @('publish', $app, '-c', 'Release', '-f', $row.framework, '--no-restore',
+    Invoke-DotNet @('publish', $app, '-c', 'Release', '-f', $row.framework, '--no-restore', '-p:Optimize=true',
         '-p:RestoreLockedMode=true', '-p:EnableNETAnalyzers=true', '-p:RunAnalyzers=true', '-p:RunAnalyzersDuringBuild=true',
         "-p:PublishProfile=$($row.profile)", "-p:Platform=$($row.platform)",
         "-p:PublishDir=$staging/", '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
     # Publish independently. The GUI already owns the shared dependency set;
     # copy only the companion entry files, never a second set of GUI files.
     $cliStaging = Join-Path $run "cli-publish/$($row.profile)"
-    Invoke-DotNet @('publish', $cli, '-c', 'Release', '-f', $row.framework, '--no-restore',
+    Invoke-DotNet @('publish', $cli, '-c', 'Release', '-f', $row.framework, '--no-restore', '-p:Optimize=true',
         '--self-contained', 'true', '-p:PublishReadyToRun=true', "-p:PublishDir=$cliStaging/",
         '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
     $guiDeps = Get-Content -LiteralPath (Join-Path $staging 'PlanBDesktop.deps.json') -Raw | ConvertFrom-Json -AsHashtable

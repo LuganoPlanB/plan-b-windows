@@ -131,6 +131,15 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     if ($case -eq 'publish-path') {
         if ($code -ne 0 -or $summaries.Count -ne 1) { throw "Publish path fixture failed. See $log" }
         $published = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
+        $publishes = @($published.commands | Where-Object { $_.arguments[0] -eq 'publish' })
+        if ($publishes.Count -ne 2) { throw 'Expected one GUI publish and one CLI publish.' }
+        foreach ($command in $publishes) {
+            $arguments = $command.arguments
+            if ($arguments[[Array]::IndexOf($arguments, '-c') + 1] -cne 'Release' -or
+                $arguments -cnotcontains '-p:Optimize=true') {
+                throw 'GUI and CLI publish must use optimized Release builds.'
+            }
+        }
         if (!$published.succeeded -or !(Test-Path -LiteralPath (Join-Path $published.publishDirectory 'PlanBDesktop.exe')) -or
             !(Test-Path -LiteralPath (Join-Path $published.publishDirectory '.fixture-asset'))) { throw 'Publish path fixture lost files.' }
         $checks += @{ scenario = $case; exit = $code; summary = $summaries[0].FullName; log = $log }
