@@ -13,6 +13,17 @@ reports and enforces [coverage policy](../coverage-policy.json). Use
 `-Target Test` to skip the application build. See [Build and run](BUILDING.md)
 for tools and output paths.
 
+`ReleasedUpgradeRecoveryTests` runs `scripts/Test-ReleasedUpgradeRecovery.ps1`
+on Windows as part of the main suite. The script uses a fresh temporary directory
+and a unique disposable registry key. It checks contained mixed-separator paths,
+file changes before overwrite/removal, deleted/empty/retyped/edited startup
+values, complete registration snapshots, and exact published manifest bytes
+under `core.autocrlf=true`. Run it directly with a fresh `-OutputDirectory` to
+retain `results.json`. It does not install software or change the real startup
+value. Genuine-release late-failure recovery, original shortcut absence,
+subsequent edits, clean retry and uninstall require the separately authorized
+installed gate described in [recovery](RECOVERY.md#released-installer-upgrade-recovery).
+
 ## New deterministic logic
 
 `FolderCommandTests` checks that location commands and Stacks open folders in
@@ -32,7 +43,7 @@ the actual published companion. Its 15 checks execute 14 marked CLI invocations
 from the customization guide, retain stdout/stderr/exit/time and command hashes,
 and verify links, existing licenses and the source-level recovery contract.
 Markdown commands must match a fixed allowlist and use fixed argument dispatch.
-The no-instance reload holds the production mutex and requires no CairoDesktop
+The no-instance reload holds the production mutex and requires no PlanBDesktop
 process before and after the expected exit 5; it never creates a desktop host.
 That source check does not claim a live recovery-window or installed behavior test.
 
@@ -41,11 +52,11 @@ and compiler, portable exports, source-byte preservation, private trivia removal
 explicit metadata discovery and selection. Its deliberate raw-source export
 control must fail the canary assertions. `DesktopOfflineCli.cs` retains the 80%
 line floor. Run `.github/scripts/Test-DesktopCli.ps1` with the actual published
-`PlanB.Cli.exe`, a built test-only `CairoDesktop.CliFixture.exe` and a fresh
+`PlanB.Cli.exe`, a built test-only `PlanBDesktop.CliFixture.exe` and a fresh
 evidence directory. Its 28 cases run redirected commands both offline and with
 a synthetic process hosting applied production configuration and the production
 instance mutex. It does not create desktop windows or claim whole-shell testing.
-Build the fixture from `Cairo Desktop/Tests/CairoDesktop.CliFixture` with locked
+Build the fixture from `PlanB Desktop/Tests/PlanBDesktop.CliFixture` with locked
 restore; it accepts only a synthetic configuration root and exits on stdin stop.
 Package checks also verify the published companion and its AMD64 runtime.
 
@@ -377,7 +388,7 @@ Run focused regressions and collect their coverage with the following command.
 Choose fresh results and build directories for each verification.
 
 ```powershell
-dotnet test 'Cairo Desktop/Tests/CairoDesktop.FolderView.Tests/CairoDesktop.FolderView.Tests.csproj' `
+dotnet test 'PlanB Desktop/Tests/PlanBDesktop.FolderView.Tests/PlanBDesktop.FolderView.Tests.csproj' `
   -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 `
   --filter FullyQualifiedName~FolderView --collect 'XPlat Code Coverage' `
   --settings coverage.runsettings --logger trx `
@@ -403,10 +414,10 @@ Use read-only repository permission, no secrets and no persisted Git credentials
 See GitHub's [hosted runner description](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)
 and [security guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
-The operator supplies `CAIRO_BEFORE_BIN` and `CAIRO_AFTER_BIN` from reviewed
+The operator supplies `PLANB_BEFORE_BIN` and `PLANB_AFTER_BIN` from reviewed
 production builds. Select the pre-snapshot FolderView source and the candidate
 explicitly. Build both with the same supported .NET 10 AMD64 configuration, SDK,
-ManagedShell package and embedded `Cairo.xaml` theme. Keep source revisions, selected
+ManagedShell package and embedded `PlanB.xaml` theme. Keep source revisions, selected
 Git blobs and per-version DLL hashes with the job evidence. Historical runtime
 and architecture profiles must not be restored or built for this comparison.
 The source pair must remain fixed throughout both scale jobs.
@@ -416,11 +427,11 @@ reviewed reference build, and compile one portable host against the candidate.
 The host resolves each supplied production directory in its own process.
 
 ```powershell
-dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' `
+dotnet build 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/PlanBDesktop.ComponentHost.csproj' `
   -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 `
-  -p:RestoreLockedMode=true "-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" `
+  -p:RestoreLockedMode=true "-p:PlanBComponentBin=$env:PLANB_AFTER_BIN" `
   --artifacts-path artifacts/component-host
-$componentHost = Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/CairoDesktop.ComponentHost.dll'
+$componentHost = Join-Path $env:GITHUB_WORKSPACE 'artifacts/component-host/bin/PlanBDesktop.ComponentHost/release_net10.0-windows_win-x64/PlanBDesktop.ComponentHost.dll'
 pwsh -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 `
   -Scale Low -Phase Create -ReviewedSystemTest `
   -TrustedRepository '<approved-owner/repository>' `
@@ -429,7 +440,7 @@ pwsh -NoProfile -NonInteractive -STA -File scripts/HostedDesktop.ps1 `
   -ApprovedHeadRef '<approved-head-branch>' `
   -ApprovedBaseRef '<approved-base-branch>' `
   -ComponentHost $componentHost `
-  -BeforeBin $env:CAIRO_BEFORE_BIN -AfterBin $env:CAIRO_AFTER_BIN `
+  -BeforeBin $env:PLANB_BEFORE_BIN -AfterBin $env:PLANB_AFTER_BIN `
   -ComponentLoadMode stable -IncludeCandidateCold
 ```
 
@@ -450,7 +461,7 @@ If the run ID or reviewed source changes, repeat Low/Create and High/Verify as a
 new pair. An isolated numeric result or an earlier screenshot cannot replace a
 missing scenario.
 
-Each scale runs before and after processes for real `StacksScroller`, using the embedded `Cairo.xaml` from the supplied application.
+Each scale runs before and after processes for real `StacksScroller`, using the embedded `PlanB.xaml` from the supplied application.
 Synthetic files live in fresh `RUNNER_TEMP` directories. The host uses ordinary
 component constructors, controlled collaborators and disabled commands. It does
 not launch Plan-B Windows, register a shell, initialize an updater or use
@@ -549,7 +560,7 @@ Windows guests. The existing display, text, marker, source pin, output and clean
 guards apply. Do not execute this visible fixture on an operator desktop.
 
 Build the candidate with `./build.ps1 -Target Build -Profile x64`, then build the
-component host with the `CairoComponentBin` argument in the component procedure.
+component host with the `PlanBComponentBin` argument in the component procedure.
 Invoke the existing `scripts/HostedDesktop.ps1` command there with
 `-TaskInteractions -ReviewedSourceTree <reviewed-delivery-tree>` and candidate
 `-ComponentHost` and `-AfterBin` only. Keep the independently reviewed verification
@@ -588,7 +599,7 @@ Use fresh Low/Create and High/Verify jobs in the same run. The source check excl
 only the separate verification workflow `.github/workflows/taskbar-names-verify.yml`.
 Never run this visible host on an operator desktop.
 
-The host imports a synthetic upstream menu through the production importer and
+The host imports an explicitly selected synthetic menu through the production file importer and
 opens the actual Programs menu and App Grabber editor. It checks cancel, a native
 sharing refusal during atomic replacement, rollback, one outcome notification,
 retry and a newly constructed catalog reading the saved file. It supplies a
@@ -700,7 +711,7 @@ reject x86 and ARM64 profile parameters before any dotnet invocation.
 
 ## Display state regressions
 
-Run `Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj` in Release,
+Run `PlanB Desktop/Tests/PlanB Desktop.Tests/PlanB Desktop.Tests.csproj` in Release,
 net10.0-windows, x64, win-x64 with `--filter FullyQualifiedName~WindowManager`
 and the same coverage collector, settings, TRX and fresh artifacts directories
 as the focused example above. Twelve named facts exercise throw/retry, nested
@@ -714,7 +725,7 @@ the L9 hosted display scenarios remain a separate required gate. RDP is deferred
 ## Hosted display transitions
 
 Use the reviewed candidate application build with `scripts/HostedDesktop.ps1
--DisplayTransitions -AfterBin $env:CAIRO_AFTER_BIN` and all existing explicit
+-DisplayTransitions -AfterBin $env:PLANB_AFTER_BIN` and all existing explicit
 repository, pinned head, approved draft PR and branch arguments. Do not pass a
 component host or reference binaries. Run Low/Create then High/Verify in separate
 fresh `windows-2022` AMD64 jobs in the same run; the existing marker proves the
@@ -722,7 +733,7 @@ second job did not reuse the first machine. The opt-in is rejected before native
 actions on operator desktops and non-hosted jobs. No shell registration, updater,
 installation, production profile or RDP test is performed.
 
-Each job starts the actual `CairoDesktop.exe` with a fresh disposable
+Each job starts the actual `PlanBDesktop.exe` with a fresh disposable
 development profile: first-run tour, notification tray and menu shadow
 off; normal primary MenuBar and Taskbar enabled. A single process remains alive
 through 1366x768 at 96 DPI / 100% text and 1920x1080 at 144 DPI / 125% text, then
@@ -892,7 +903,7 @@ Run `DesktopTransitions` through the independently reviewed
 physical runner at both Low and High, with fresh review IDs and a timeout of at
 most 1200 seconds per run. These exercise the approved console, not a fresh guest.
 Each review pins `syntheticProfileManifest` in `files`; use the corresponding
-`Cairo Desktop/Tests/PhysicalFixtures/DesktopTransitions.Profile.json`.
+`PlanB Desktop/Tests/PhysicalFixtures/DesktopTransitions.Profile.json`.
 
 `DesktopTransitions` reuses the integrated production service graph in
 ComponentHost. Default, combined, and recovered default layouts each undergo a
@@ -930,8 +941,9 @@ taskbar, layout, widget and native appbar services. Task inventory and one
 registered counting command are synthetic; this does not prove executable
 startup, installed recovery or guest isolation.
 
-The fixture imports a categorized synthetic upstream profile through the actual
-import API, retains its backups, checks the nine executable labels and packaged
+The fixture imports explicitly selected synthetic settings, Stacks and categorized
+Programs files through the production validated file importer, retains its migration
+backups, checks the nine executable labels and packaged
 alias, and reloads 50 generations. Each generation records actual HWND/PID,
 geometry claims, native handler counts, views, metadata operations, private and
 managed memory, and dispatcher latency. The optional internal metadata observer
@@ -1001,7 +1013,7 @@ checkout of the original base. Keep every original production file unchanged.
 Build the original app normally, then build:
 
 ```powershell
-dotnet build 'Cairo Desktop/Tests/CairoDesktop.DesktopBaselineHost/CairoDesktop.DesktopBaselineHost.csproj' `
+dotnet build 'PlanB Desktop/Tests/PlanBDesktop.DesktopBaselineHost/PlanBDesktop.DesktopBaselineHost.csproj' `
   -c Release -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true `
   --artifacts-path artifacts/physical-baseline-host
 ```

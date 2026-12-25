@@ -64,7 +64,7 @@ function Get-HostedComponentScenarios {
 function Get-HostedMarkerName {
     param([string]$RunId)
     if ($RunId -notmatch '^\d+$') { throw 'A numeric hosted run identity is required.' }
-    "CairoHosted-$RunId.marker"
+    "PlanBHosted-$RunId.marker"
 }
 
 function Write-HostedMarker {

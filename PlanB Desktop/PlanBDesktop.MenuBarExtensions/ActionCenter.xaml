@@ -1,0 +1,22 @@
+﻿<UserControl x:Class="PlanBDesktop.MenuBarExtensions.ActionCenter"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common">
+    <Menu Style="{StaticResource PlanBMenuBarMainContainerStyle}">
+        <MenuItem x:Name="miOpenActionCenter"
+                  Style="{StaticResource PlanBMenuItemButtonMenuStyle}"
+                  ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}"
+                  Click="miOpenActionCenter_Click"
+                  MouseEnter="miOpenActionCenter_MouseEnter"
+                  MouseLeave="miOpenActionCenter_MouseLeave"
+                  ToolTip="{Binding Path=(l10n:DisplayString.sMenuBar_OpenActionCenter)}"
+                  ToolTipService.Placement="Bottom">
+            <MenuItem.Header>
+                <Image Name="ActionCenterIcon"
+                       Source="{DynamicResource ActionCenterIcon}"
+                       Width="38"
+                       Height="22" />
+            </MenuItem.Header>
+        </MenuItem>
+    </Menu>
+</UserControl>

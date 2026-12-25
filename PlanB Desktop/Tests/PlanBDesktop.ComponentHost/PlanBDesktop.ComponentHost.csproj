@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <Platforms>x64</Platforms>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <ApplicationManifest>../../PlanB Desktop/app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../samples/TrustedWidget/TrustedWidget.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.AppGrabber.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.Common.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.MenuBar.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.MenuBarExtensions.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.AppBar.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.WindowsTray.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.Application.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.Infrastructure.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/PlanBDesktop.Taskbar.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.WindowsTasks.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.Interop.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/Microsoft.Extensions.Hosting.Abstractions.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/Microsoft.Extensions.Hosting.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/Microsoft.Extensions.DependencyInjection.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/Microsoft.Extensions.DependencyInjection.Abstractions.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.ShellFolders.dll" Private="false" />
+    <Reference Include="$(PlanBComponentBin)/ManagedShell.Common.dll" Private="false" />
+    <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalInstalled.Contract.cs" Link="PhysicalInstalled.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
+    <Compile Include="../PlanB Desktop.Tests/Fixtures/AppNamePrivacyFixtures.cs" Link="AppNamePrivacyFixtures.cs" />
+    <Compile Include="../PlanB Desktop.Tests/Fixtures/SelectedProfileImport.cs" Link="SelectedProfileImport.cs" />
+    <Compile Include="../PlanB Desktop.Tests/Fixtures/RenderedAppearanceProbe.cs" Link="RenderedAppearanceProbe.cs" />
+  </ItemGroup>
+  <Target Name="ValidateComponentReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(PlanBComponentBin)/PlanBDesktop.dll') or !Exists('$(PlanBComponentBin)/PlanBDesktop.MenuBar.dll')" Text="PlanBComponentBin must name a reviewed production AMD64 build directory." />
+  </Target>
+  <Target Name="CopyPublicWidgetSample" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <MSBuild Projects="../../../samples/TrustedWidget/TrustedWidget.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="_PublicWidgetSample" />
+    </MSBuild>
+    <Copy SourceFiles="@(_PublicWidgetSample)" DestinationFolder="$(OutDir)sdk-sample" />
+    <Copy SourceFiles="../../../samples/TrustedWidget/widget.json" DestinationFolder="$(OutDir)sdk-sample" />
+  </Target>
+</Project>

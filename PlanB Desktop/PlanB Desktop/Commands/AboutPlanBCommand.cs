@@ -1,0 +1,48 @@
+﻿using PlanBDesktop.Application.Interfaces;
+using PlanBDesktop.Application.Structs;
+using PlanBDesktop.Common;
+using PlanBDesktop.Common.Localization;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+
+namespace PlanBDesktop.Commands
+{
+    public class AboutPlanBCommand : IPlanBCommand
+    {
+        public IPlanBCommandInfo Info => _info;
+
+        private readonly AboutPlanBCommandInfo _info = new AboutPlanBCommandInfo();
+
+        public bool Execute(params (string name, object value)[] parameters)
+        {
+            System.Reflection.Assembly assembly = System.Reflection.Assembly.GetExecutingAssembly();
+            FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assembly.Location);
+            string version = VersionLabel(fvi.ProductVersion, fvi.FileVersion);
+
+            PlanBMessage.Show(
+                DisplayString.sAbout_Version + " " + version
+                + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()),
+                Common.ApplicationIdentity.DisplayName, PlanBMessageImage.Default);
+
+            return true;
+        }
+
+        internal static string VersionLabel(string product, string file) =>
+            Version.TryParse(product, out var version) && version.Build >= 0 && version.Revision < 0 &&
+            file == product + ".0" ? product : file + " - " + DisplayString.sAbout_PreRelease;
+    }
+
+    public class AboutPlanBCommandInfo : IPlanBCommandInfo
+    {
+        public string Identifier => "AboutPlanB";
+
+        public string Description => "Opens the About Plan-B Windows window.";
+
+        public string Label => DisplayString.sPlanBMenu_AboutPlanB;
+
+        public bool IsAvailable => true;
+
+        public IReadOnlyCollection<PlanBCommandParameter> Parameters => null;
+    }
+}

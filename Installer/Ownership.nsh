@@ -106,6 +106,59 @@
   legacy_shell_safe:
 !macroend
 
+; Settings acquires this separate receipt only when creating an absent Run
+; value in the recognized current preview cohort. Identical pre-existing values
+; never become owned merely because they target this application.
+!macro CheckDesktopStartupReceipt
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\${FORK_ID}\Ownership", w "DesktopStartupOwned", i 0x10000002, *i.r4, p 0, *i.r6)i.r5'
+  ${If} $5 == 2
+  ${OrIf} $5 == 3
+    Goto desktop_receipt_checked
+  ${EndIf}
+  ${If} $5 != 0
+  ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+    Goto desktop_receipt_invalid
+  ${EndIf}
+  ClearErrors
+  ReadRegDWORD $0 HKCU "Software\${FORK_ID}\Ownership" "DesktopStartupReceiptSchema"
+  IfErrors desktop_receipt_invalid
+  StrCmp $0 1 0 desktop_receipt_invalid
+  ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "DesktopStartupOwned"
+  IfErrors desktop_receipt_invalid
+  StrCpy $1 '$\"$INSTDIR\PlanBDesktop.exe$\"'
+  StrCmpS $0 $1 desktop_receipt_checked desktop_receipt_invalid
+  desktop_receipt_invalid:
+  SetErrorLevel 5
+  Abort "Startup ownership needs recovery. Keep the installation and its registrations. No files were removed. See RECOVERY.md."
+  desktop_receipt_checked:
+!macroend
+
+!macro RemoveDesktopStartupReceipt
+  ClearErrors
+  ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "DesktopStartupOwned"
+  IfErrors desktop_receipt_removed
+  System::Call 'advapi32::RegGetValueW(i 0x80000001, w "Software\Microsoft\Windows\CurrentVersion\Run", w "${FORK_ID}", i 0x10000002, *i.r4, p 0, *i.r6)i.r5'
+  ${If} $5 == 2
+  ${OrIf} $5 == 3
+  ${OrIf} $5 == 1630
+    Goto desktop_receipt_removed
+  ${EndIf}
+  ${If} $5 != 0
+  ${OrIf} $6 > ${NSIS_MAX_STRLEN}
+    Goto desktop_receipt_remove_failed
+  ${EndIf}
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  IfErrors desktop_receipt_remove_failed
+  StrCmpS $0 $1 0 desktop_receipt_removed
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  IfErrors desktop_receipt_remove_failed
+  Goto desktop_receipt_removed
+  desktop_receipt_remove_failed:
+  SetErrorLevel 5
+  Abort "The owned startup value could not be inspected or removed. Keep the installation and retry after recovery."
+  desktop_receipt_removed:
+!macroend
+
 ; Per-user Run ownership. Never reacquire a value changed after installation.
 !macro AcquireValue LABEL KEY VALUE
   ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned"
@@ -128,7 +181,7 @@
       Goto acquire_${LABEL}_end
     ${EndIf}
     IfErrors acquire_${LABEL}_failed
-    StrCpy $0 '$\"$INSTDIR\CairoDesktop.exe$\"'
+    StrCpy $0 '$\"$INSTDIR\PlanBDesktop.exe$\"'
     WriteRegStr HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned" "$0"
     WriteRegStr HKCU "${KEY}" "${VALUE}" "$0"
     IfErrors acquire_${LABEL}_failed
@@ -165,7 +218,7 @@
   ClearErrors
   ReadRegStr $0 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Owned"
   IfErrors restore_${LABEL}_failed
-  StrCpy $1 '$\"$INSTDIR\CairoDesktop.exe$\"'
+  StrCpy $1 '$\"$INSTDIR\PlanBDesktop.exe$\"'
   StrCmpS $0 $1 0 restore_${LABEL}_failed
   ClearErrors
   ReadRegDWORD $2 HKCU "Software\${FORK_ID}\Ownership" "${LABEL}Type"

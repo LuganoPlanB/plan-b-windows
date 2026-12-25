@@ -78,14 +78,14 @@ function Invoke-HostedDisplayTransitions {
         New-Item -ItemType Directory -Path $local | Out-Null; $ownedLocal = $true
         New-Item -ItemType Directory -Path $roaming | Out-Null; $ownedRoaming = $true
         @{ IsFirstRun=$false;  EnableMenuBar=$true; EnableTaskbar=$true; EnableSysTray=$false; EnableMenuBarMultiMon=$false; EnableTaskbarMultiMon=$false; EnableMenuBarAutoHide=$false; EnableMenuBarShadow=$false; TaskbarMode=0 } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $local 'settings.json')
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $local 'PlanBSettings.json')
         $capacity = [HostedDesktopNative]::DisplayCapacity()
         $report.capacity = @{source='GetDisplayConfigBufferSizes estimates, not enumerated connector inventory';activePaths=$capacity[0]; allPathBufferCapacity=$capacity[1]; monitors=[HostedDesktopNative]::GetSystemMetrics(80)}
         $report.docking = @{status='unavailable'; reason='No controllable physical docking fixture on hosted runner'; activePaths=$capacity[0]; allPathBufferCapacity=$capacity[1]}
         $report.reconnect = @{status='unavailable'; reason='No controllable physical connector on hosted runner'; activePaths=$capacity[0]; allPathBufferCapacity=$capacity[1]}
         if ($capacity[0] -ne 1) { throw 'Automatic single-screen procedure cannot claim multi-monitor results.' }
         $report.stage = 'launch'
-        $app = Start-Process -FilePath (Join-Path $AfterBin 'CairoDesktop.exe') -PassThru
+        $app = Start-Process -FilePath (Join-Path $AfterBin 'PlanBDesktop.exe') -PassThru
         $script:displayExpectedDpi = $dpi
         Capture-Bars 'dpi-before'
         $report.stage = 'live-dpi'

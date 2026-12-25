@@ -29,9 +29,9 @@ function New-ReleaseManifest {
     }
     if (!$Inputs.Count -or !$Source.revision -or !$Toolchain.sdk -or (!$ReleaseVersion -and !$Toolchain.nsisSha256)) { throw 'Missing release provenance.' }
     if (@($Inputs | Where-Object { $_.path -match '(^|[\\/])WinSparkle\.dll$' }).Count) { throw 'Disabled WinSparkle must not ship.' }
-    $depsPath = Join-Path $PublishDirectory 'CairoDesktop.deps.json'
+    $depsPath = Join-Path $PublishDirectory 'PlanBDesktop.deps.json'
     $deps = Get-Content -LiteralPath $depsPath -Raw | ConvertFrom-Json -AsHashtable
-    $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'CairoDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json -AsHashtable
+    $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanBDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json -AsHashtable
     if ($runtime.runtimeOptions.tfm -ne 'net10.0') { throw 'Manifest requires .NET 10.' }
     $target = $deps.targets[$deps.runtimeTarget.name]
     if (!$target) { throw 'Missing dependency runtime target.' }
@@ -98,7 +98,7 @@ function New-ReleaseManifest {
         $isRuntime = $library.type -eq 'runtimepack' -or $name -like 'runtimepack.*'
         $packageName = $name -replace '^runtimepack\.', ''
         $component = @{ type = 'library'; name = $name; version = $version; 'bom-ref' = $key
-            properties = @(@{name='cairo:dependency-type';value=[string]$library.type}) }
+            properties = @(@{name='planb:dependency-type';value=[string]$library.type}) }
         if ($library.type -eq 'project') {
             $component.externalReferences = @(@{ type='vcs'; url="https://github.com/LuganoPlanB/plan-b-windows/tree/$($Source.revision)" })
         } elseif ($library.type -in @('package', 'runtimepack')) {
@@ -111,20 +111,20 @@ function New-ReleaseManifest {
                 if ($license.type -eq 'expression') { $component.licenses = @(@{expression=[string]$license.'#text'}) }
                 elseif ($nuspec.package.metadata.licenseUrl) {
                     $component.licenses = @(@{license=@{name='Legacy package license reference';url=[string]$nuspec.package.metadata.licenseUrl}})
-                    $component.properties += @{name='cairo:license-review';value='Legacy URL retained; license terms require review before public distribution'}
-                } else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review package license file before public distribution'} }
+                    $component.properties += @{name='planb:license-review';value='Legacy URL retained; license terms require review before public distribution'}
+                } else { $component.properties += @{name='planb:license-review';value='NOASSERTION; review package license file before public distribution'} }
                 $packageDirectory = Split-Path $nuspecPath
                 foreach ($licenseFile in Get-ChildItem -LiteralPath $packageDirectory -File | Where-Object { $_.Name -match 'license|copying|notice' }) {
-                    $component.properties += @{name="cairo:license-file:$($licenseFile.Name):sha256";value=(Get-FileHash -LiteralPath $licenseFile.FullName).Hash}
+                    $component.properties += @{name="planb:license-file:$($licenseFile.Name):sha256";value=(Get-FileHash -LiteralPath $licenseFile.FullName).Hash}
                 }
-                $component.properties += @{name='cairo:nuspec-sha256';value=(Get-FileHash -LiteralPath $nuspecPath).Hash}
+                $component.properties += @{name='planb:nuspec-sha256';value=(Get-FileHash -LiteralPath $nuspecPath).Hash}
                 $repository = $nuspec.package.metadata.repository
                 if ($repository.url) { $component.externalReferences += @{type='vcs';url=[string]$repository.url;comment="commit $($repository.commit)"} }
             } elseif ($isRuntime) { throw "Missing runtime pack license metadata: $packageName/$version" }
-            else { $component.properties += @{name='cairo:license-review';value='NOASSERTION; review NuGet license before public distribution'} }
+            else { $component.properties += @{name='planb:license-review';value='NOASSERTION; review NuGet license before public distribution'} }
             $hasNativeAssets = $target[$key].native.Count -gt 0 -or @($target[$key].runtimeTargets.Values | Where-Object { $_.assetType -eq 'native' }).Count -gt 0
             if ($hasNativeAssets -and !$component.licenses.Count) { throw "Missing native license reference: $key" }
-            if ($library.sha512) { $component.properties += @{name='cairo:nuget-content-hash';value=[string]$library.sha512} }
+            if ($library.sha512) { $component.properties += @{name='planb:nuget-content-hash';value=[string]$library.sha512} }
         } else { throw "Unsupported dependency provenance: $key" }
         $components += $component
         $requires = @(foreach ($dependency in $target[$key].dependencies.Keys) {
@@ -146,7 +146,7 @@ function New-ReleaseManifest {
     $files = @(foreach ($item in $Inputs) {
         $leaf = ($item.path -split '[/\\]')[-1]
         $origin = @($origins[$leaf] | Where-Object { $_ } | Sort-Object -Unique)
-        if ($item.path -in @('CairoDesktop.exe', 'PlanB.Cli.exe')) { $origin = @("dotnet-sdk-apphost/$($Toolchain.sdk)") }
+        if ($item.path -in @('PlanBDesktop.exe', 'PlanB.Cli.exe')) { $origin = @("dotnet-sdk-apphost/$($Toolchain.sdk)") }
         if ($item.architecture -eq 'AMD64' -and !$origin.Count) { throw "Missing native origin: $($item.path)" }
         if (!$origin.Count) { $origin = @("source/$($Source.revision)") }
         @{ path=$item.path; sha256=$item.sha256; architecture=$item.architecture; origins=$origin }
@@ -165,7 +165,7 @@ function New-ReleaseManifest {
     }
     $manifest | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'release-manifest.json')
     foreach ($file in $files) {
-        $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='cairo:origins';value=($file.origins -join ',')})}
+        $components += @{type='file';name=$file.path;'bom-ref'="file/$($file.path)";hashes=@(@{alg='SHA-256';content=$file.sha256});properties=@(@{name='planb:origins';value=($file.origins -join ',')})}
     }
     @{ bomFormat='CycloneDX'; specVersion='1.6'; version=1; metadata=@{component=@{type='application';name='Plan-B Windows';version=$appVersion
         copyright='Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'

@@ -31,7 +31,7 @@ try {
     $expectedNsis = (& $compiler /VERSION | Out-String).Trim().TrimStart('v')
     $packages = @()
     foreach ($iteration in 1..2) {
-        $destination = Join-Path $root 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64'
+        $destination = Join-Path $root 'PlanB Desktop/PlanB Desktop/bin/Release/net10.0-windows/publish-x64'
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $destination 'STALE-SENTINEL.txt') -Value 'must not ship'
         & (Join-Path $root 'build.ps1') -Target Package -Profile x64 -NsisPath $NsisPath -ArtifactsDirectory (Join-Path $output "pass-$iteration")
@@ -54,10 +54,10 @@ try {
         Assert ($cliEntry.Count -eq 1 -and $cliEntry[0].architecture -eq 'AMD64' -and $cliEntry[0].sha256 -ceq $cliHash -and
             $cliEntry[0].origins -contains "dotnet-sdk-apphost/$($release.toolchain.sdk)") "pass $iteration published CLI hash and apphost provenance"
         $cliProject = @($sbom.components | Where-Object { $_.type -eq 'library' -and $_.name -eq 'PlanB.Cli' })
-        $guiProject = @($sbom.components | Where-Object { $_.type -eq 'library' -and $_.name -eq 'CairoDesktop' })
+        $guiProject = @($sbom.components | Where-Object { $_.type -eq 'library' -and $_.name -eq 'PlanBDesktop' })
         Assert ($cliProject.Count -eq 1 -and $guiProject.Count -eq 1 -and !$cliProject[0].purl -and !$guiProject[0].purl -and
             @($cliProject[0].externalReferences | Where-Object { $_.type -eq 'vcs' -and $_.url -eq "https://github.com/LuganoPlanB/plan-b-windows/tree/$($release.source.revision)" }).Count -eq 1) "pass $iteration CLI and GUI project provenance"
-        Assert (@($sbom.components | Where-Object { $_.name -eq 'CairoDesktop.Reference' -or $_.purl -like 'pkg:nuget/CairoDesktop.Reference@*' }).Count -eq 0) "pass $iteration no compiler alias package"
+        Assert (@($sbom.components | Where-Object { $_.name -eq 'PlanBDesktop.Reference' -or $_.purl -like 'pkg:nuget/PlanBDesktop.Reference@*' }).Count -eq 0) "pass $iteration no compiler alias package"
         $cliEdge = @($sbom.dependencies | Where-Object ref -eq $cliProject[0].'bom-ref')
         Assert ($cliEdge.Count -eq 1 -and @($cliEdge[0].dependsOn).Count -eq 3 -and
             @($cliEdge[0].dependsOn | Where-Object { $_ -eq $guiProject[0].'bom-ref' }).Count -eq 1 -and
@@ -72,7 +72,7 @@ try {
         Assert (@($release.files | Where-Object path -eq 'Tomlyn.dll').Count -eq 1) "pass $iteration Tomlyn release inventory"
         $sni = @($sbom.components | Where-Object name -eq 'runtime.win-x64.runtime.native.System.Data.SqlClient.sni')
         Assert ($sni.Count -eq 1 -and $sni[0].licenses[0].license.url -eq 'http://go.microsoft.com/fwlink/?LinkId=329770') "pass $iteration native SNI legacy license retained"
-        $sniLicense = @($sni[0].properties | Where-Object name -eq 'cairo:license-file:dotnet_library_license.txt:sha256')
+        $sniLicense = @($sni[0].properties | Where-Object name -eq 'planb:license-file:dotnet_library_license.txt:sha256')
         Assert ($sniLicense.Count -eq 1 -and $sniLicense[0].value -eq 'F1DB688D8481C91A452FABCEA5060A23DA9EA5088329B58C478A040E2E426297') "pass $iteration native SNI license file verified"
         Assert (!(Test-Path (Join-Path $destination 'STALE-SENTINEL.txt'))) "pass $iteration removes stale publish file"
         Assert (@($package.inputs | Where-Object { $_.path -like '*STALE*' }).Count -eq 0) "pass $iteration excludes stale package input"
@@ -83,7 +83,7 @@ try {
         Assert ($info.FileDescription -eq 'Plan-B Windows installer') "pass $iteration installer description"
         $credit = 'Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation'
         Assert ($info.LegalCopyright.Contains('Copyright (c) 2022 Cairo Development Team') -and $info.LegalCopyright.Contains($credit)) "pass $iteration installer attribution"
-        $app = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $summary.publishDirectory 'CairoDesktop.dll'))
+        $app = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $summary.publishDirectory 'PlanBDesktop.dll'))
         Assert ($app.ProductName -eq 'Plan-B Windows' -and $app.LegalCopyright.Contains($credit)) "pass $iteration product and attribution"
         Assert ($sbom.metadata.component.name -eq 'Plan-B Windows' -and $sbom.metadata.component.licenses[0].expression -eq 'Apache-2.0 AND GPL-3.0-or-later') "pass $iteration application licenses"
         foreach ($notice in 'LICENSE', 'LICENSES/Apache-2.0.txt', 'LICENSES/GPL-3.0.txt', 'LICENSES/Tomlyn-BSD-2-Clause.txt') {
@@ -93,7 +93,7 @@ try {
         Assert ((Get-FileHash (Join-Path $root 'LICENSE')).Hash -eq (Get-FileHash (Join-Path $root 'Installer/License.txt')).Hash) "pass $iteration installer license matches"
         $compilerLog = Join-Path (Split-Path $package.installer) 'nsis.log'
         Assert (!(Select-String -LiteralPath $compilerLog -Pattern '^\s*warning\s+\d+:' -Quiet)) "pass $iteration zero compiler warnings"
-        Assert (@($package.inputs | Where-Object { $_.path -eq 'CairoDesktop.pdb' }).Count -eq 1) "pass $iteration Development symbols retained"
+        Assert (@($package.inputs | Where-Object { $_.path -eq 'PlanBDesktop.pdb' }).Count -eq 1) "pass $iteration Development symbols retained"
         Assert (@($package.inputs | Where-Object { $_.architecture -eq 'AMD64' }).Count -gt 0) "pass $iteration native AMD64 inputs"
         Assert (@($package.inputs | Where-Object { $_.architecture -and $_.architecture -notin @('AMD64', 'AnyCPU-IL') }).Count -eq 0) "pass $iteration PE architecture inventory"
         $packages += $package

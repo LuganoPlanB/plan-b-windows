@@ -6,14 +6,14 @@ $run = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory, $root)) "matrix-fi
 $profiles = @('x64')
 $projects = @(git -C $root ls-files --cached --others --exclude-standard '*.csproj')
 if ($LASTEXITCODE -ne 0) { throw 'Project discovery failed.' }
-$sdkProjects = @($projects | Where-Object { $_ -like 'Cairo Desktop/*' -and ([xml](Get-Content (Join-Path $root $_) -Raw)).Project.Sdk })
-$solution = Get-Content (Join-Path $root 'Cairo Desktop/Cairo Desktop.sln') -Raw
-$solutionProjects = @([regex]::Matches($solution, '= "[^"]+", "([^"]+\.csproj)"') | ForEach-Object { 'Cairo Desktop/' + $_.Groups[1].Value.Replace('\', '/') })
+$sdkProjects = @($projects | Where-Object { $_ -like 'PlanB Desktop/*' -and ([xml](Get-Content (Join-Path $root $_) -Raw)).Project.Sdk })
+$solution = Get-Content (Join-Path $root 'PlanB Desktop/PlanB Desktop.sln') -Raw
+$solutionProjects = @([regex]::Matches($solution, '= "[^"]+", "([^"]+\.csproj)"') | ForEach-Object { 'PlanB Desktop/' + $_.Groups[1].Value.Replace('\', '/') })
 if (!$solutionProjects.Count -or @($solutionProjects | Where-Object { $_ -notin $sdkProjects }).Count) { throw 'Supported solution contains an unsupported project.' }
 # Include maintained SDK projects outside the solution, including new benchmarks.
 $locks = @($sdkProjects | ForEach-Object { ([IO.Path]::GetDirectoryName($_).Replace('\', '/')) + '/packages.lock.json' } | Sort-Object -Unique)
 function Assert-Matrix([string]$Directory) {
-    $publish = Join-Path $Directory 'Cairo Desktop/Cairo Desktop/Properties/PublishProfiles'
+    $publish = Join-Path $Directory 'PlanB Desktop/PlanB Desktop/Properties/PublishProfiles'
     $actual = @(Get-ChildItem $publish -Filter '*.pubxml' | ForEach-Object BaseName | Sort-Object)
     if ($actual.Count -ne $profiles.Count -or (Compare-Object $profiles $actual)) { throw 'Invalid publish profile inventory.' }
     $wrappers = @(Get-ChildItem (Join-Path $Directory 'Installer') -Filter 'PlanBWindows_*.nsi' | ForEach-Object { $_.BaseName -replace '^PlanBWindows_', '' } | Sort-Object)
@@ -48,7 +48,7 @@ function Assert-Matrix([string]$Directory) {
 }
 Assert-Matrix $root
 New-Item -ItemType Directory -Path $run -Force | Out-Null
-$files = @('build.ps1', 'coverage-policy.json') + $locks + @(Get-ChildItem "$root/Cairo Desktop/Cairo Desktop/Properties/PublishProfiles" -Filter '*.pubxml' | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName) }) + @(Get-ChildItem "$root/Installer" -Filter 'PlanBWindows_*.nsi' | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName) })
+$files = @('build.ps1', 'coverage-policy.json') + $locks + @(Get-ChildItem "$root/PlanB Desktop/PlanB Desktop/Properties/PublishProfiles" -Filter '*.pubxml' | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName) }) + @(Get-ChildItem "$root/Installer" -Filter 'PlanBWindows_*.nsi' | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName) })
 $checks = @(@{scenario='shipping-matrix';passed=$true})
 $expectedFailures = @{
     'missing-profile'='Invalid publish profile inventory.'; 'extra-profile'='Invalid publish profile inventory.'
@@ -59,7 +59,7 @@ $expectedFailures = @{
 foreach ($case in $expectedFailures.Keys | Sort-Object) {
     $fixture = Join-Path $run $case
     foreach ($path in $files) { $destination = Join-Path $fixture $path; New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null; Copy-Item -LiteralPath (Join-Path $root $path) -Destination $destination }
-    $publish = Join-Path $fixture 'Cairo Desktop/Cairo Desktop/Properties/PublishProfiles'
+    $publish = Join-Path $fixture 'PlanB Desktop/PlanB Desktop/Properties/PublishProfiles'
     switch ($case) {
         missing-profile { Remove-Item -LiteralPath (Join-Path $publish 'x64.pubxml') }
         extra-profile { Copy-Item -LiteralPath (Join-Path $publish 'x64.pubxml') -Destination (Join-Path $publish 'retired.pubxml') }

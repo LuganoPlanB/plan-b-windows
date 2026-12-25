@@ -26,21 +26,21 @@ $summary = [ordered]@{
     target = $Target; profile = $Profile; startedAt = [DateTime]::UtcNow.ToString('o')
     succeeded = $false; sdk = $null; commands = @(); tests = @(); coverage = @(); publishDirectory = $null
 }
-$app = 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj'
-$cli = 'Cairo Desktop/PlanB.Cli/PlanB.Cli.csproj'
+$app = 'PlanB Desktop/PlanB Desktop/PlanB Desktop.csproj'
+$cli = 'PlanB Desktop/PlanB.Cli/PlanB.Cli.csproj'
 $matrix = @(
     @{ profile = 'x64'; platform = 'x64'; framework = 'net10.0-windows'; directory = 'publish-x64' }
 )
 $suites = @(
-    @{ name = 'CairoDesktop.FolderView.Tests'; minimum = 10 },
-    @{ name = 'Cairo Desktop.Tests'; minimum = 2 }
+    @{ name = 'PlanBDesktop.FolderView.Tests'; minimum = 10 },
+    @{ name = 'PlanB Desktop.Tests'; minimum = 2 }
 )
 
 if ($Profile -and $Target -notin @('Restore', 'Build', 'Publish', 'Package')) { throw '-Profile applies to Restore, Build, Publish and Package only.' }
 if ($Target -in @('Publish', 'Package') -and !$Profile) { throw "$Target requires -Profile." }
 $rows = @($matrix | Where-Object { !$Profile -or $_.profile -eq $Profile })
 if ($Target -in @('Publish', 'Package')) {
-    $destination = [IO.Path]::GetFullPath((Join-Path $root "Cairo Desktop/Cairo Desktop/bin/Release/$($rows[0].framework)/$($rows[0].directory)"))
+    $destination = [IO.Path]::GetFullPath((Join-Path $root "PlanB Desktop/PlanB Desktop/bin/Release/$($rows[0].framework)/$($rows[0].directory)"))
     if ($artifacts -eq $destination -or $artifacts.StartsWith($destination + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'ArtifactsDirectory must be outside the selected publish destination.'
     }
@@ -94,12 +94,12 @@ function Get-CoverageReports([string]$Directory) {
 function Test-All {
     $toolArguments = @('tool', 'restore', '--tool-manifest', (Join-Path $root '.config/dotnet-tools.json'))
     # Tool restore has separate NuGet configuration from MSBuild RestoreSources.
-    if ($env:CAIRO_TOOL_NUGET_CONFIG) { $toolArguments += @('--configfile', $env:CAIRO_TOOL_NUGET_CONFIG) }
+    if ($env:PLANB_TOOL_NUGET_CONFIG) { $toolArguments += @('--configfile', $env:PLANB_TOOL_NUGET_CONFIG) }
     Invoke-DotNet $toolArguments
     $testError = $null
     try {
         foreach ($suite in $suites) {
-            $project = "Cairo Desktop/Tests/$($suite.name)/$($suite.name).csproj"
+            $project = "PlanB Desktop/Tests/$($suite.name)/$($suite.name).csproj"
             $output = Join-Path $artifacts "tests/$($suite.name)"
             Invoke-DotNet @('restore', $project, '--locked-mode', '--artifacts-path', $output)
             foreach ($framework in @('net10.0-windows')) {
@@ -129,15 +129,15 @@ function Test-All {
                 $reports = @(Get-CoverageReports $results)
                 if ($reports.Count -ne 1) { throw "Expected exactly one coverage report for $project ($framework), found $($reports.Count)." }
                 [xml]$coverage = Get-Content -LiteralPath $reports[0].FullName -Raw
-                $common = @($coverage.coverage.packages.package | Where-Object { $_.name -eq 'CairoDesktop.Common' })
+                $common = @($coverage.coverage.packages.package | Where-Object { $_.name -eq 'PlanBDesktop.Common' })
                 $mapped = @($common.classes.class | Where-Object { $_.filename -like '*FolderView.cs' -and @($_.lines.line).Count -gt 0 })
-                if ($common.Count -ne 1 -or $mapped.Count -eq 0) { throw "Coverage lacks mapped production CairoDesktop.Common/FolderView.cs: $($reports[0].FullName)" }
-                $folderSource = Join-Path $root 'Cairo Desktop/CairoDesktop.Common/FolderView.cs'
+                if ($common.Count -ne 1 -or $mapped.Count -eq 0) { throw "Coverage lacks mapped production PlanBDesktop.Common/FolderView.cs: $($reports[0].FullName)" }
+                $folderSource = Join-Path $root 'PlanB Desktop/PlanBDesktop.Common/FolderView.cs'
                 foreach ($class in $mapped) {
                     $paths = @([string]$class.filename) + @($coverage.coverage.sources.source | ForEach-Object { Join-Path $_ $class.filename })
                     if (!@($paths | Where-Object { [IO.Path]::GetFullPath($_) -eq $folderSource }).Count) { throw 'FolderView coverage points outside the production source.' }
                 }
-                if ($suite.name -eq 'CairoDesktop.FolderView.Tests' -and !@($mapped.lines.line | Where-Object { [int]$_.hits -gt 0 }).Count) { throw 'FolderView regression tests recorded no production line hits.' }
+                if ($suite.name -eq 'PlanBDesktop.FolderView.Tests' -and !@($mapped.lines.line | Where-Object { [int]$_.hits -gt 0 }).Count) { throw 'FolderView regression tests recorded no production line hits.' }
                 foreach ($class in $common.classes.class) {
                     $source = [string]$class.filename
                     $paths = @($source) + @($coverage.coverage.sources.source | ForEach-Object { Join-Path $_ $source })
@@ -184,7 +184,7 @@ function Publish-App($row) {
     Invoke-DotNet @('publish', $cli, '-c', 'Release', '-f', $row.framework, '--no-restore',
         '--self-contained', 'true', '-p:PublishReadyToRun=true', "-p:PublishDir=$cliStaging/",
         '--artifacts-path', (Join-Path $artifacts "build/$($row.profile)"))
-    $guiDeps = Get-Content -LiteralPath (Join-Path $staging 'CairoDesktop.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    $guiDeps = Get-Content -LiteralPath (Join-Path $staging 'PlanBDesktop.deps.json') -Raw | ConvertFrom-Json -AsHashtable
     $cliDeps = Get-Content -LiteralPath (Join-Path $cliStaging 'PlanB.Cli.deps.json') -Raw | ConvertFrom-Json -AsHashtable
     foreach ($key in $cliDeps.libraries.Keys | Where-Object { $_ -notlike 'PlanB.Cli/*' }) {
         if ($cliDeps.libraries[$key].type -in @('project', 'reference')) {
@@ -207,8 +207,8 @@ function Publish-App($row) {
         Copy-Item -LiteralPath (Join-Path $cliStaging $leaf) -Destination (Join-Path $staging $leaf)
     }
     if (!(Test-Path -LiteralPath (Join-Path $staging 'PlanB.Cli.exe') -PathType Leaf)) { throw 'Publish produced no PlanB.Cli.exe.' }
-    if (!(Test-Path -LiteralPath (Join-Path $staging 'CairoDesktop.exe') -PathType Leaf)) { throw 'Publish produced no CairoDesktop.exe.' }
-    $destination = Join-Path $root "Cairo Desktop/Cairo Desktop/bin/Release/$($row.framework)/$($row.directory)"
+    if (!(Test-Path -LiteralPath (Join-Path $staging 'PlanBDesktop.exe') -PathType Leaf)) { throw 'Publish produced no PlanBDesktop.exe.' }
+    $destination = Join-Path $root "PlanB Desktop/PlanB Desktop/bin/Release/$($row.framework)/$($row.directory)"
     # Only an allowlisted profile directory below this checkout may be removed.
     $parent = [IO.DirectoryInfo]::new($destination)
     while ($null -ne $parent) {
@@ -248,7 +248,7 @@ try {
         Restore {
             foreach ($row in $rows) { Restore-App $row }
             if (!$Profile) {
-                foreach ($suite in $suites) { Invoke-DotNet @('restore', "Cairo Desktop/Tests/$($suite.name)/$($suite.name).csproj", '--locked-mode', '--artifacts-path', (Join-Path $artifacts "tests/$($suite.name)")) }
+                foreach ($suite in $suites) { Invoke-DotNet @('restore', "PlanB Desktop/Tests/$($suite.name)/$($suite.name).csproj", '--locked-mode', '--artifacts-path', (Join-Path $artifacts "tests/$($suite.name)")) }
             }
         }
         Build { foreach ($row in $rows) { Restore-App $row; Build-App $row } }
@@ -262,7 +262,7 @@ try {
             Import-Module (Join-Path $root 'scripts/Packaging.psm1') -Force
             $compiler = Resolve-Nsis $NsisPath
             Publish-App $rows[0]
-            $summary.package = New-CairoPackage -PublishDirectory (Join-Path $run "publish/$Profile") -OutputDirectory (Join-Path $run 'packages') -Compiler $compiler -RepositoryRoot $root
+            $summary.package = New-PlanBPackage -PublishDirectory (Join-Path $run "publish/$Profile") -OutputDirectory (Join-Path $run 'packages') -Compiler $compiler -RepositoryRoot $root
         }
     }
     $summary.succeeded = $true

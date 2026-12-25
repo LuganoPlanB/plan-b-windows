@@ -123,7 +123,7 @@ Section "$(SECT_desktop)" desktop
   ${If} $0 != 1
     WriteRegDWORD HKCU "Software\${FORK_ID}\Ownership" "ShortcutDecided" 1
     ${IfNot} ${FileExists} "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk"
-      CreateShortcut "$INSTDIR\.fork-shortcut.lnk" "$INSTDIR\CairoDesktop.exe"
+      CreateShortcut "$INSTDIR\.fork-shortcut.lnk" "$INSTDIR\PlanBDesktop.exe"
       CopyFiles /SILENT "$INSTDIR\.fork-shortcut.lnk" "$SMPROGRAMS\${FORK_DISPLAY_NAME}.lnk"
     ${EndIf}
   ${EndIf}
@@ -140,6 +140,7 @@ Section "$(SECT_desktop)" desktop
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}" "NoRepair" 1
   WriteUninstaller "$INSTDIR\RemovePlanBWindows.exe"
+  WriteRegDWORD HKCU "Software\${FORK_ID}\Ownership" "DesktopStartupReceiptSchema" 1
 
 SectionEnd
 
@@ -215,12 +216,16 @@ Section "Uninstall"
   ; Remove registry keys
   !insertmacro RequireCompanionLogin
   !insertmacro CheckPackagePaths
+  !insertmacro CheckDesktopStartupReceipt
   !insertmacro RestoreValue "Startup" "Software\Microsoft\Windows\CurrentVersion\Run" "${FORK_ID}"
+  !insertmacro RemoveDesktopStartupReceipt
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${FORK_ID}"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}" "Install_Dir"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupOwned"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupPrevious"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "StartupType"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "DesktopStartupOwned"
+  DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "DesktopStartupReceiptSchema"
   DeleteRegValue HKCU "SOFTWARE\${FORK_ID}\Ownership" "ShortcutDecided"
   DeleteRegKey /ifempty HKCU "SOFTWARE\${FORK_ID}\Ownership"
   DeleteRegKey /ifempty HKCU "SOFTWARE\${FORK_ID}"
@@ -241,10 +246,10 @@ SectionEnd
 
 Function LaunchDesktop
   IfFileExists "$WINDIR\explorer.exe" 0 std_exec
-    Exec '"$WINDIR\explorer.exe" "$INSTDIR\CairoDesktop.exe"' ; use the shell to launch as current user (otherwise notification area breaks)
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\PlanBDesktop.exe"' ; use the shell to launch as current user (otherwise notification area breaks)
     goto end_launch
   std_exec:
-    Exec '"$INSTDIR\CairoDesktop.exe"'
+    Exec '"$INSTDIR\PlanBDesktop.exe"'
   end_launch:
 FunctionEnd
 

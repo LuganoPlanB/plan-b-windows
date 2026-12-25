@@ -117,25 +117,25 @@ draft-only helpers in the linked source. They are not local checkout entry point
 
 | Mode | Exact mode arguments | Required build inputs |
 | --- | --- | --- |
-| Recovery | `-RecoveryScenarios -AfterBin "$env:CAIRO_AFTER_BIN" -RecoveryFixture "$env:CAIRO_RECOVERY_FIXTURE"` | `Build-DraftCandidate.ps1` production build and locked Release x64 `CairoDesktop.RecoveryFixture` build |
-| Installer | `-Installer "$env:CAIRO_INSTALLER"` | `./build.ps1 -Target Package -Profile x64 -ArtifactsDirectory artifacts/installer-input`, successful summary, existing installer with matching summary SHA256 |
-| Display | `-DisplayTransitions -AfterBin "$env:CAIRO_AFTER_BIN"` | `Build-DraftCandidate.ps1` production build |
-| Settings | `-SettingsUpdates -ComponentHost "$env:CAIRO_COMPONENT_HOST" -AfterBin "$env:CAIRO_AFTER_BIN"` | `Build-DraftCandidate.ps1` and component host linked against its binaries |
-| Components | `-ComponentHost "$env:CAIRO_COMPONENT_HOST" -BeforeBin "$env:CAIRO_BEFORE_BIN" -ComponentLoadMode stable -IncludeCandidateCold -AfterBin "$env:CAIRO_AFTER_BIN"` | `Build-DraftComponents.ps1` reviewed before/after builds and component host linked against after binaries |
+| Recovery | `-RecoveryScenarios -AfterBin "$env:PLANB_AFTER_BIN" -RecoveryFixture "$env:PLANB_RECOVERY_FIXTURE"` | `Build-DraftCandidate.ps1` production build and locked Release x64 `PlanBDesktop.RecoveryFixture` build |
+| Installer | `-Installer "$env:PLANB_INSTALLER"` | `./build.ps1 -Target Package -Profile x64 -ArtifactsDirectory artifacts/installer-input`, successful summary, existing installer with matching summary SHA256 |
+| Display | `-DisplayTransitions -AfterBin "$env:PLANB_AFTER_BIN"` | `Build-DraftCandidate.ps1` production build |
+| Settings | `-SettingsUpdates -ComponentHost "$env:PLANB_COMPONENT_HOST" -AfterBin "$env:PLANB_AFTER_BIN"` | `Build-DraftCandidate.ps1` and component host linked against its binaries |
+| Components | `-ComponentHost "$env:PLANB_COMPONENT_HOST" -BeforeBin "$env:PLANB_BEFORE_BIN" -ComponentLoadMode stable -IncludeCandidateCold -AfterBin "$env:PLANB_AFTER_BIN"` | `Build-DraftComponents.ps1` reviewed before/after builds and component host linked against after binaries |
 
 The fixture build command is
-`dotnet build 'Cairo Desktop/Tests/CairoDesktop.RecoveryFixture/CairoDesktop.RecoveryFixture.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true --artifacts-path artifacts/recovery-fixture`.
-Set `CAIRO_RECOVERY_FIXTURE` to the resulting DLL under
-`artifacts/recovery-fixture/bin/CairoDesktop.RecoveryFixture/release_net10.0-windows_win-x64/`.
+`dotnet build 'PlanB Desktop/Tests/PlanBDesktop.RecoveryFixture/PlanBDesktop.RecoveryFixture.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 -p:RestoreLockedMode=true --artifacts-path artifacts/recovery-fixture`.
+Set `PLANB_RECOVERY_FIXTURE` to the resulting DLL under
+`artifacts/recovery-fixture/bin/PlanBDesktop.RecoveryFixture/release_net10.0-windows_win-x64/`.
 For the host, build
-`Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj`
+`PlanB Desktop/Tests/PlanBDesktop.ComponentHost/PlanBDesktop.ComponentHost.csproj`
 with the same framework/platform/RID/lock arguments plus
-`"-p:CairoComponentBin=$env:CAIRO_AFTER_BIN" --artifacts-path artifacts/component-host`.
-Set `CAIRO_COMPONENT_HOST` to its DLL under
-`artifacts/component-host/bin/CairoDesktop.ComponentHost/release_net10.0-windows_win-x64/`.
+`"-p:PlanBComponentBin=$env:PLANB_AFTER_BIN" --artifacts-path artifacts/component-host`.
+Set `PLANB_COMPONENT_HOST` to its DLL under
+`artifacts/component-host/bin/PlanBDesktop.ComponentHost/release_net10.0-windows_win-x64/`.
 Require each output to exist, record its SHA256 and recheck clean source status.
-The production-build helpers establish absolute `CAIRO_AFTER_BIN` and, for
-components, `CAIRO_BEFORE_BIN` paths. Never substitute unreviewed binaries.
+The production-build helpers establish absolute `PLANB_AFTER_BIN` and, for
+components, `PLANB_BEFORE_BIN` paths. Never substitute unreviewed binaries.
 
 - [ ] Run Low/Create and High/Verify in separate fresh hosted Windows AMD64 jobs.
   Retain the isolation marker receipt showing the previous job's marker absent.

@@ -1,0 +1,74 @@
+﻿<Window x:Class="PlanBDesktop.Taskbar.TaskThumbWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:PlanBDesktop.Taskbar"
+        xmlns:converters="clr-namespace:PlanBDesktop.Taskbar.Converters" 
+        xmlns:presentation="clr-namespace:PlanBDesktop.Taskbar.SupportingClasses"
+        xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common"
+        Title="{Binding Path=(presentation:TaskNameBinding.DisplayName), FallbackValue={x:Static l10n:DisplayString.sSettings_Taskbar_GroupByApplication}}"
+        AutomationProperties.Name="{Binding Path=(presentation:TaskNameBinding.AccessibleName), FallbackValue={x:Static l10n:DisplayString.sSettings_Taskbar_GroupByApplication}}"
+        SizeToContent="WidthAndHeight"
+        Focusable="False"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        AllowsTransparency="True"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Background="Transparent"
+        SourceInitialized="Window_SourceInitialized"
+        SizeChanged="ThumbWindow_SizeChanged"
+        Closing="Window_Closing"
+        MouseLeave="Window_MouseLeave"
+        Topmost="True"
+        ToolTipService.Placement="Top"
+        UseLayoutRounding="True"
+        x:Name="ThumbWindow">
+    <Window.Resources>
+        <ResourceDictionary>
+            <converters:TaskThumbOrientationConverter x:Key="orientationConverter" />
+        </ResourceDictionary>
+    </Window.Resources>
+    <Border Name="bdrThumb"
+            Style="{StaticResource TaskThumbWindowBorderStyle}">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="bdrTranslate"
+                                X="0"
+                                Y="20" />
+        </Border.RenderTransform>
+        <Border.Triggers>
+            <EventTrigger RoutedEvent="Border.Loaded">
+                <BeginStoryboard>
+                    <Storyboard Completed="Storyboard_Completed">
+                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                         From="0.0"
+                                         To="1.0"
+                                         Duration="0:0:0.15"/>
+                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.(TranslateTransform.Y)"
+                                         To="0"
+                                         Duration="0:0:0.15"/>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Border.Triggers>
+        <Border Name="bdrThumbInner"
+                Style="{StaticResource TaskThumbWindowInnerBorderStyle}">
+            <presentation:TaskThumbnailItems Focusable="False" IsTabStop="False" KeyboardNavigation.TabNavigation="Cycle" ItemsSource="{Binding WindowGroup}" AutomationProperties.Name="{Binding Path=(presentation:TaskNameBinding.AccessibleName)}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <local:TaskThumbnail ThumbWindow="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:TaskThumbWindow}}}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:TaskThumbWindow}}, Path=ShowThumbnails, Converter={StaticResource orientationConverter}}"></StackPanel>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="presentation:TaskNameBinding.Enabled" Value="True" />
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
+            </presentation:TaskThumbnailItems>
+        </Border>
+    </Border>
+</Window>

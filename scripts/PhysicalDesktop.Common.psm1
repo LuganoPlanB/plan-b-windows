@@ -3,46 +3,46 @@
 Set-StrictMode -Version Latest
 
 function Initialize-PhysicalTools {
-    if (-not ('CairoDesktop.Testing.Physical.PhysicalDesktopPolicy' -as [type])) {
+    if (-not ('PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy' -as [type])) {
         Add-Type -Path @((Join-Path $PSScriptRoot 'PhysicalDesktop.Contract.cs'), (Join-Path $PSScriptRoot 'PhysicalDesktop.Native.cs'), (Join-Path $PSScriptRoot 'HostedDesktop.Native.cs'))
     }
 }
 function Read-ReviewedPhysical {
     param([string]$ReviewFile, [string]$ReviewSha256)
     Initialize-PhysicalTools
-    $review = [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($ReviewFile, $ReviewSha256)
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($env:GITHUB_ACTIONS -ne 'true' -and $env:RUNNER_ENVIRONMENT -ne 'github-hosted', 'physical-authorization-channel')
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)
+    $review = [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($ReviewFile, $ReviewSha256)
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($env:GITHUB_ACTIONS -ne 'true' -and $env:RUNNER_ENVIRONMENT -ne 'github-hosted', 'physical-authorization-channel')
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)
     $review
 }
 function Assert-ReviewedConsole {
     param($Review, [switch]$Clean, [switch]$Target)
-    $state = [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadContext()
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review, $state, [bool]$Clean, [bool]$Target)
+    $state = [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::ReadContext()
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review, $state, [bool]$Clean, [bool]$Target)
     $state
 }
 function Enter-PhysicalOutput {
     param($Review, [switch]$Run)
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($Review.OutputDirectory)
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($Review.OutputDirectory)
     if (Test-Path -LiteralPath $Review.OutputDirectory) {
         if ($Run) {
             foreach ($entry in @(Get-ChildItem -LiteralPath $Review.OutputDirectory -Force)) {
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require(-not $entry.PSIsContainer -and $entry.Name -like 'display-*.json' -and $entry.Length -lt 131072, 'physical-run-output-not-fresh')
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($entry.FullName)
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require(-not $entry.PSIsContainer -and $entry.Name -like 'display-*.json' -and $entry.Length -lt 131072, 'physical-run-output-not-fresh')
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($entry.FullName)
                 $receipt = Get-Content -Raw -LiteralPath $entry.FullName | ConvertFrom-Json
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($receipt.reviewDigest -eq $Review.Digest -and $receipt.runId -eq $Review.RunId, 'physical-output-owner')
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($receipt.reviewDigest -eq $Review.Digest -and $receipt.runId -eq $Review.RunId, 'physical-output-owner')
             }
         }
     } else { [IO.Directory]::CreateDirectory($Review.OutputDirectory) | Out-Null }
 }
 function Write-PhysicalReceipt {
     param($Review, [string]$Name, $Data)
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::IsReceiptName($Review.Scenario,$Name), 'physical-receipt-name')
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require([PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::IsReceiptName($Review.Scenario,$Name), 'physical-receipt-name')
     $path = Join-Path $Review.OutputDirectory $Name
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($path)
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::RejectLinks($path)
     $text = $Data | ConvertTo-Json -Depth 15
     if($Name.StartsWith('live-theme-', [StringComparison]::Ordinal)) {
-        [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($Review,[DateTimeOffset]::UtcNow)
+        [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($Review,[DateTimeOffset]::UtcNow)
         $temporary=Join-Path $Review.OutputDirectory ('.live-receipt-'+[guid]::NewGuid().ToString('N')+'.tmp')
         try {
             $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
@@ -58,7 +58,7 @@ function Write-PhysicalReceipt {
 function Get-PhysicalFailureCode {
     param([Exception]$Exception)
     for ($i=0; $Exception -and $i -lt 8; $i++) {
-        if ($Exception.GetType().FullName -eq 'CairoDesktop.Testing.Physical.PhysicalGuardException') { return $Exception.Message }
+        if ($Exception.GetType().FullName -eq 'PlanBDesktop.Testing.Physical.PhysicalGuardException') { return $Exception.Message }
         $Exception = $Exception.InnerException
     }
     'physical-operation-failed'
@@ -74,19 +74,19 @@ function Invoke-ReviewedTaskbarTooltipHover {
     param($Review,[DateTime]$Deadline=[DateTime]::MaxValue)
     if($Deadline -eq [DateTime]::MaxValue){$Deadline=[DateTime]::UtcNow.AddSeconds(20)}
     $dpiPrevious=[HostedDesktopNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
-    [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($dpiPrevious -ne [IntPtr]::Zero,'physical-tooltip-dpi-context')
+    [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($dpiPrevious -ne [IntPtr]::Zero,'physical-tooltip-dpi-context')
     try {
-        $plan=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
+        $plan=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
         if(-not $plan){return @{candidateMatched=$false;attempted=$false;status='not-matched'}}
         $attempts=[Collections.Generic.List[object]]::new()
         $stable=1;$settleDeadline=[DateTime]::UtcNow.AddSeconds(5)
         if($Deadline -lt $settleDeadline){$settleDeadline=$Deadline}
         do {
             Start-Sleep -Milliseconds 150
-            $next=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
-            if(-not $next){return @{candidateMatched=$true;attempted=$false;cleared=(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan));status='tooltip-state-changed-before-gesture'}}
-            if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::SameTooltipIdentity($plan,$next)){return @{candidateMatched=$true;attempted=$false;status='tooltip-identity-changed'}}
-            $stable=if([CairoDesktop.Testing.Physical.PhysicalDesktopNative]::SameTaskbarTooltip($plan,$next)){$stable+1}else{1}
+            $next=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
+            if(-not $next){return @{candidateMatched=$true;attempted=$false;cleared=(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan));status='tooltip-state-changed-before-gesture'}}
+            if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::SameTooltipIdentity($plan,$next)){return @{candidateMatched=$true;attempted=$false;status='tooltip-identity-changed'}}
+            $stable=if([PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::SameTaskbarTooltip($plan,$next)){$stable+1}else{1}
             $plan=$next
             if($stable -ge 2){break}
         }while([DateTime]::UtcNow -lt $settleDeadline)
@@ -106,52 +106,52 @@ function Invoke-ReviewedTaskbarTooltipHover {
                 containsPoint=[bool]($current.BoundingRectangle.Contains($point))
             }
         }
-        $cursor=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
-        if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::CursorOutsideTaskbar($plan,$cursor)){
+        $cursor=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
+        if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::CursorOutsideTaskbar($plan,$cursor)){
             return @{candidateMatched=$true;attempted=$false;priorOutsideTaskbar=$false;status='prior-cursor-not-outside-taskbar'}
         }
         $checks=$null
         for($attempt=0;$attempt -lt 3 -and ($Deadline-[DateTime]::UtcNow).TotalSeconds -ge 3;$attempt++){
-            if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)){break}
-            $currentPlan=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
-            if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::SameTaskbarTooltip($plan,$currentPlan)){
+            if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)){break}
+            $currentPlan=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::PlanTaskbarTooltipHover($Review)
+            if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::SameTaskbarTooltip($plan,$currentPlan)){
                 return @{candidateMatched=$true;attempted=($attempts.Count -gt 0);status='tooltip-changed-before-repeat';attempts=$attempts.ToArray()}
             }
             $checks=Read-TooltipBackground $currentPlan
             if(-not (Test-PhysicalTooltipBackground $checks)){
                 return @{candidateMatched=$true;attempted=($attempts.Count -gt 0);status='empty-background-not-verified';backgroundChecks=$checks;attempts=$attempts.ToArray()}
             }
-            $prior=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
-            [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($prior.X -eq $cursor.X -and $prior.Y -eq $cursor.Y,'physical-tooltip-prior-cursor-changed')
+            $prior=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
+            [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($prior.X -eq $cursor.X -and $prior.Y -eq $cursor.Y,'physical-tooltip-prior-cursor-changed')
             $reached=$false;$stayed=$false
             try {
-                [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::HoverTaskbarTooltip($Review,$currentPlan,$Deadline)
-                $reached=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($reached,'physical-tooltip-target-not-reached')
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::HoverTaskbarTooltip($Review,$currentPlan,$Deadline)
+                $reached=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($reached,'physical-tooltip-target-not-reached')
                 # Deliberate bounded input dwell, not an acceptance delay.
                 Start-Sleep -Milliseconds 750
-                $stayed=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($stayed,'physical-tooltip-pointer-left-during-hover')
+                $stayed=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($stayed,'physical-tooltip-pointer-left-during-hover')
             } finally {
-                [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::RestoreCursor($Review,$cursor)
-                $returned=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($returned.X -eq $cursor.X -and $returned.Y -eq $cursor.Y,'physical-tooltip-cursor-not-restored')
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::RestoreCursor($Review,$cursor)
+                $returned=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::Cursor()
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($returned.X -eq $cursor.X -and $returned.Y -eq $cursor.Y,'physical-tooltip-cursor-not-restored')
             }
-            $left=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::CursorOutsideTaskbar($currentPlan,$returned) -and
-                -not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
-            [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($left,'physical-tooltip-target-not-left')
+            $left=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::CursorOutsideTaskbar($currentPlan,$returned) -and
+                -not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::CursorAtTooltipTarget($currentPlan)
+            [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Require($left,'physical-tooltip-target-not-left')
             $hideDeadline=[DateTime]::UtcNow.AddSeconds(2);if($Deadline -lt $hideDeadline){$hideDeadline=$Deadline}
             do {
-                [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::ReadIdentity(),$false,$false)
-                if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)){break}
+                [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::ReadIdentity(),$false,$false)
+                if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)){break}
                 Start-Sleep -Milliseconds 50
             }while([DateTime]::UtcNow -lt $hideDeadline)
-            $cleared=-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)
+            $cleared=-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan)
             $attempts.Add(@{reachedTarget=$reached;stayedOnTarget=$stayed;leftTarget=$left;cursorRestored=$true;cleared=$cleared;backgroundChecks=$checks})
             if($cleared){break}
         }
         @{candidateMatched=$true;attempted=($attempts.Count -gt 0);tooltipStable=$true;cursorRestored=$true;
-            cleared=(-not [CairoDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan));status='bounded-hover-return-completed';
+            cleared=(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::TooltipStillVisible($plan));status='bounded-hover-return-completed';
             backgroundChecks=$checks;attempts=$attempts.ToArray()}
     } finally { [void][HostedDesktopNative]::SetThreadDpiAwarenessContext($dpiPrevious) }
 }
@@ -162,7 +162,7 @@ function Wait-ReviewedPhysicalClean {
     do {
         $state=Assert-ReviewedConsole $Review
         $clean=$true
-        try{[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,$state,$true,[bool]$Target)}
+        try{[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateConsole($Review,$state,$true,[bool]$Target)}
         catch{
             if((Get-PhysicalFailureCode $_.Exception) -notin @('physical-clean-state','physical-target-display')){throw}
             $clean=$false
@@ -172,7 +172,7 @@ function Wait-ReviewedPhysicalClean {
             if($hover.candidateMatched){$handled=$true;$hovers.Add($hover)}
         }
         $stable=if($clean){$stable+1}else{0}
-        if($observations.Count -lt 64){$observations.Add(@{at=[DateTime]::UtcNow.ToString('o');stable=$stable;state=[CairoDesktop.Testing.Physical.PhysicalDesktopNative]::PublicObservation($state)})}
+        if($observations.Count -lt 64){$observations.Add(@{at=[DateTime]::UtcNow.ToString('o');stable=$stable;state=[PlanBDesktop.Testing.Physical.PhysicalDesktopNative]::PublicObservation($state)})}
         if($stable -ge 3){break}
         Start-Sleep -Milliseconds 250
     }while([DateTime]::UtcNow -lt $deadline)

@@ -3,7 +3,7 @@
 Trusted in-process code has full user privileges. Review code and dependencies
 before copying a DLL. There is no sandbox, download or installation service.
 The contract is source compatible for API 1; rebuild against the host's public
-`CairoDesktop.Application` assembly and .NET 10 Windows x64 when updating.
+`PlanBDesktop.Application` assembly and .NET 10 Windows x64 when updating.
 Private Infrastructure, MenuBar, Taskbar and executable types are unsupported.
 
 Implement `IExternalWidget`, export it using MEF `Export(typeof(IExternalWidget))`
@@ -48,7 +48,7 @@ unknown fields and path/URI defaults are rejected. A sidecar cannot grant trust.
 
 To activate reviewed code, manually copy only `PlanB.SampleWidget.dll` into
 `%LOCALAPPDATA%/PlanB.Windows/Extensions/TrustedWidgets`, then explicitly launch
-`CairoDesktop.exe /trustedwidgets=true`. The host also recognizes
+`PlanBDesktop.exe /trustedwidgets=true`. The host also recognizes
 the local `Extensions/TrustedWidgets` directory beside its executable. It never
 recurses from the legacy extension directory into this directory. The old
 top-level extension discovery and registration contract remains unchanged.

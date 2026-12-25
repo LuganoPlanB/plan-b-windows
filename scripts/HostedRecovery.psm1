@@ -12,15 +12,15 @@ function Invoke-HostedRecovery {
     $local=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'PlanB.Windows'
     $roaming=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'PlanB.Windows'
     if ((Test-Path $local) -or (Test-Path $roaming)) { throw 'Recovery tests require a fresh development profile.' }
-    $copy=Join-Path $env:RUNNER_TEMP ('cairo-recovery-' + [guid]::NewGuid().ToString('N'))
+    $copy=Join-Path $env:RUNNER_TEMP ('planB-recovery-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $copy | Out-Null
     Copy-Item -Path (Join-Path $AfterBin '*') -Destination $copy -Recurse
     New-Item -ItemType Directory -Path (Join-Path $copy 'Extensions') -Force | Out-Null
-    Copy-Item -LiteralPath $Fixture -Destination (Join-Path $copy 'Extensions/CairoDesktop.RecoveryFixture.dll')
+    Copy-Item -LiteralPath $Fixture -Destination (Join-Path $copy 'Extensions/PlanBDesktop.RecoveryFixture.dll')
     $report=[ordered]@{status='failed';stage='prepare';scenarios=@();transientUiARetries=0;renderEvidence='controlled real dispatcher exceptions; GPU hardware failure not reproduced'}
     $owned=$false
     function Processes {
-        @(Get-Process CairoDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $copy 'CairoDesktop.exe') })
+        @(Get-Process PlanBDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $copy 'PlanBDesktop.exe') })
     }
     function Controls([string]$Id) {
         $result=@()
@@ -62,13 +62,13 @@ function Invoke-HostedRecovery {
                 New-Item -ItemType Directory -Path (Join-Path $local 'Themes') | Out-Null
                 '<ResourceDictionary this is malformed' | Set-Content (Join-Path $local 'Themes/HostedBroken.xaml')
             }
-            $settings | ConvertTo-Json | Set-Content (Join-Path $local 'settings.json')
+            $settings | ConvertTo-Json | Set-Content (Join-Path $local 'PlanBSettings.json')
             'retained user data' | Set-Content (Join-Path $roaming 'retained-data.txt')
             $retained=(Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash
             $report.stage="$scenario-launch"
             $scenario | Set-Content (Join-Path $copy 'recovery-fixture-mode.txt')
             Remove-Item (Join-Path $copy 'fixture-starts.txt') -ErrorAction SilentlyContinue
-            $initial=Start-Process (Join-Path $copy 'CairoDesktop.exe') -PassThru
+            $initial=Start-Process (Join-Path $copy 'PlanBDesktop.exe') -PassThru
             $report.stage="$scenario-wait-window"
             for ($attempt=0;$attempt -lt 100;$attempt++) {
                 try { $windows=@(Controls 'RecoveryWindow') }
@@ -100,7 +100,7 @@ function Invoke-HostedRecovery {
             if ($scenario -eq 'launch' -and (@($journal | Where-Object { $_.phase -eq 'recovery' -and $_.detail -like 'launch failed*' }).Count -lt 1 -or $initial.Id -ne $processes[0].Id)) { throw 'Failed relaunch did not preserve current process.' }
             if ($scenario -eq 'extension' -and @($journal | Where-Object detail -like 'extension initialization failed*').Count -lt 1) { throw 'Extension fault not observed.' }
             if ($scenario -eq 'theme' -and @($journal | Where-Object detail -like 'theme load failed*').Count -lt 1) { throw 'Theme fault not observed.' }
-            if ((Get-Content (Join-Path $local 'settings.json') -Raw | ConvertFrom-Json).Theme -ne $settings.Theme -or
+            if ((Get-Content (Join-Path $local 'PlanBSettings.json') -Raw | ConvertFrom-Json).Theme -ne $settings.Theme -or
                 (Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash -ne $retained) { throw 'User data changed.' }
             $report.stage="$scenario-capture"
             $capture=Capture $scenario
@@ -112,17 +112,17 @@ function Invoke-HostedRecovery {
             if (@(Processes).Count) { throw 'Recovery exit failed.' }
             $desktop=& $Observe
             if (-not $desktop.explorer -or -not $desktop.shell -or -not $desktop.taskbarVisible) { throw 'Explorer not restored.' }
-            if ((Get-Content (Join-Path $local 'settings.json') -Raw | ConvertFrom-Json).Theme -ne $settings.Theme -or
+            if ((Get-Content (Join-Path $local 'PlanBSettings.json') -Raw | ConvertFrom-Json).Theme -ne $settings.Theme -or
                 (Get-FileHash (Join-Path $roaming 'retained-data.txt')).Hash -ne $retained) { throw 'User data changed during final flush.' }
             # Deliberate user repair: change the bad extension fixture to its non-failing
             # behavior, select Default, and remove only the recovery marker. Retain data.
             $report.stage="$scenario-normal-retry"
             'normal' | Set-Content (Join-Path $copy 'recovery-fixture-mode.txt')
-            $repaired=Get-Content (Join-Path $local 'settings.json') -Raw | ConvertFrom-Json
+            $repaired=Get-Content (Join-Path $local 'PlanBSettings.json') -Raw | ConvertFrom-Json
             $repaired.Theme='Default'
-            $repaired | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $local 'settings.json')
+            $repaired | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $local 'PlanBSettings.json')
             Remove-Item (Join-Path $local 'recovery-state.json')
-            $retry=Start-Process (Join-Path $copy 'CairoDesktop.exe') -PassThru
+            $retry=Start-Process (Join-Path $copy 'PlanBDesktop.exe') -PassThru
             if (-not $retry.WaitForExit(20000) -or $retry.ExitCode -ne 0) { throw 'Repaired normal startup or clean exit failed.' }
             $repairJournal=@(Get-Content (Join-Path $local 'lifecycle.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object process -eq $retry.Id)
             if (@($repairJournal | Where-Object { $_.phase -eq 'startup' -and $_.detail -eq 'normal' }).Count -ne 1 -or

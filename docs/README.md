@@ -4,7 +4,7 @@
 
 - [Customize your desktop](customization.md) starts with tested portable examples and explains editing, aliases and clearing overrides.
 - [Build and run on Windows 11](BUILDING.md) explains how to try the desktop without installing it.
-- [Import a profile](development-profile.md) shows where your settings, stacks and Programs menu live. You can also [restore just the menu](development-profile.md#restore-only-the-programs-menu-after-first-launch).
+- [Preserve a v0.1.0 profile](development-profile.md) explains the explicit one-time migration and retained originals. You can [select just Programs or Stacks](development-profile.md#import-selected-files-once).
 - [Recover the desktop](RECOVERY.md) walks you through starting Explorer and finding the log if the shell stops responding.
 
 ## Work on the project

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../PlanBDesktop.Common/PlanBDesktop.Common.csproj" />
+    <ProjectReference Include="../../PlanBDesktop.Infrastructure/PlanBDesktop.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

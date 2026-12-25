@@ -1,107 +1,118 @@
-# Bring your settings and Programs menu to Plan-B Windows
+# Preserve a v0.1.0 profile before upgrading
 
-If your categories and shortcuts are missing, check the old menu file first.
-The original desktop saved it directly in `%APPDATA%`, the Roaming folder.
-The early preview used a subfolder. Plan-B Windows starts with its own profile
-and leaves both earlier profiles alone.
+Exit Plan-B Windows before upgrading. Keep copies of both `%LOCALAPPDATA%\PlanB.Windows`
+and `%APPDATA%\PlanB.Windows`, including backups, logs, configuration and extensions.
+Do not remove the originals. Record source hashes with `Get-FileHash`.
+The profile roots and `PlanB.Windows` application identity stay the same.
 
-| What you want | Original installation | Early preview | Plan-B Windows |
-| --- | --- | --- | --- |
-| Programs categories, shortcuts and Quick Launch | `%APPDATA%\CairoAppConfig.xml` | `%APPDATA%\CairoShell.Dev\CairoAppConfig.xml` | `%APPDATA%\PlanB.Windows\CairoAppConfig.xml` |
-| Stacks | `%APPDATA%\CairoStacksConfig.xml` | `%APPDATA%\CairoShell.Dev\CairoStacksConfig.xml` | `%APPDATA%\PlanB.Windows\CairoStacksConfig.xml` |
-| Settings, including menu layout | `%LOCALAPPDATA%\Cairo Desktop\settings.json` | `%LOCALAPPDATA%\CairoShell.Dev\settings.json` | `%LOCALAPPDATA%\PlanB.Windows\settings.json` |
+The companion uses these canonical files:
 
-## Before you copy anything
+| Data | Current file |
+| --- | --- |
+| Saved preferences | `%LOCALAPPDATA%\PlanB.Windows\PlanBSettings.json` |
+| Programs categories and Quick Launch pins | `%APPDATA%\PlanB.Windows\PlanBAppConfig.xml` |
+| Stacks | `%APPDATA%\PlanB.Windows\PlanBStacksConfig.xml` |
 
-1. Sign in as the user who created the menu. Close all versions of the desktop.
-   [Start Explorer](RECOVERY.md) if needed. Run `Get-Process CairoDesktop -ErrorAction SilentlyContinue`
-   in PowerShell and wait until it returns nothing. Each version has its own
-   single-instance lock, so opening one won't stop another.
-2. Check the source files in the table. Use `$env:APPDATA` and `$env:LOCALAPPDATA`
-   in PowerShell. Keep a backup of the originals and record their hashes with
-   `Get-FileHash`. Use regular files and directories. The importer refuses links.
-3. If you've used Plan-B Windows already, back up both `PlanB.Windows` folders,
-   including logs, extensions, recovery files and backups. To import everything
-   afresh, rename those two folders to unused names beside them. To keep your
-   current preferences, leave the folders in place. Existing files always win.
+Before first launch, explicitly select the v0.1.0 files you want to retain.
+No directories are searched for import sources. The app refuses to start a new
+canonical profile when the old `settings.json`, or recognized released Programs
+or Stacks XML content, remains in its owned profile roots without a corresponding
+canonical target. XML recognition is bounded to 4 MiB and validates the whole
+document. Nonempty Stacks must contain absolute filesystem or shell-namespace
+locations; Programs must include the released special categories and meaningful
+categories or valid application paths. An unrelated XML document with the same
+root name is insufficient. This also covers accounts with only XML lists. Unrelated files,
+backups and extensions do not trigger this check. After a successful import,
+originals can remain beside the canonical files and repeated launches use the latter.
 
-## Import a profile
+## Import selected files once
 
-Open PowerShell in the [published application folder](BUILDING.md#build-and-run-on-windows-11).
-Choose **one** source. If you only need the menu, skip to the next section.
-
-For the original installation, run
-
-```powershell
-Start-Process .\CairoDesktop.exe -ArgumentList '--import-upstream-profile' -Wait
-```
-
-For the early preview, run
+Use PowerShell 7 from the published application folder. `PlanB.Cli.exe` imports
+without opening the GUI. Select absolute paths yourself; the filenames below
+are v0.1.0 source names, not fallback locations used by the app.
 
 ```powershell
-Start-Process .\CairoDesktop.exe -ArgumentList '--import-preview-profile' -Wait
+$settings = "$env:LOCALAPPDATA\PlanB.Windows\settings.json"
+$programs = "$env:APPDATA\PlanB.Windows\CairoAppConfig.xml"
+$stacks = "$env:APPDATA\PlanB.Windows\CairoStacksConfig.xml"
 ```
 
-The command fills missing files and exits without opening the desktop. It skips
-missing sources. It never copies themes or extensions. Check any custom theme
-paths before launching. User extensions live under `%LOCALAPPDATA%\PlanB.Windows\Extensions`.
-Bundled extensions live beside the executable in `Extensions`.
+If you have only Programs or Stacks, select just that file:
 
-Each copy starts with a backup next to the destination. The importer uses
-`.upstream-backup` for the original installation and `.preview-backup` for
-the preview. **On a retry it reads that backup again.** To take a fresh copy,
-move both the destination and the corresponding import backup to unused names
-first. A partial import is safe to retry.
+```powershell
+.\PlanB.Cli.exe profile import --programs $programs
+if ($LASTEXITCODE -ne 0) { throw 'Import refused; retain originals and resolve the reported problem.' }
+# Or: .\PlanB.Cli.exe profile import --stacks $stacks
+```
 
-Before launching, compare the source, fresh backup and destination with
-`Get-FileHash`. All three SHA256 hashes should match. Check that the originals
-haven't changed. Start Plan-B Windows and verify your settings, categories and
-stacks. To undo the import, exit the app, move the new folders aside and put
-the saved folders back. If you imported individual files, restore just those.
+For saved preferences, review these one-time operator selections. Two menu hotkey
+keys change names. The listed desktop and overlay preferences were retired because
+Explorer owns the desktop. They are omitted from the new preferences, while the
+exact selected source remains in a migration backup. No runtime aliases for these
+keys are retained. The selection includes only fields actually present, so partial
+and default profiles work too. Additional unrecognized fields cause refusal and
+need an explicit reviewed mapping or omission; the importer never silently drops them.
 
-## Restore only the Programs menu after first launch
+```powershell
+$fields = (Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json -AsHashtable).Keys
+$renames = @{
+    CairoMenuHotKey = 'PlanBMenuHotKey'
+    EnableCairoMenuHotKey = 'EnablePlanBMenuHotKey'
+}
+$retired = @(
+    'FoldersOpenDesktopOverlay', 'EnableDesktop', 'EnableDynamicDesktop',
+    'DesktopDirectory', 'DesktopNavigationToolbarLocation', 'DesktopLabelPosition',
+    'DesktopIconSize', 'EnableDesktopOverlayHotKey', 'DesktopOverlayHotKey',
+    'DesktopBackgroundType', 'BingWallpaperStyle', 'CairoBackgroundImagePath',
+    'CairoBackgroundImageStyle', 'CairoBackgroundVideoPath', 'EnableWinKey'
+)
+$selected = @('profile', 'import', '--settings', $settings)
+foreach ($name in $renames.Keys) {
+    if ($fields -ccontains $name) { $selected += @('--rename-setting', "$name=$($renames[$name])") }
+}
+foreach ($name in $retired) {
+    if ($fields -ccontains $name) { $selected += @('--omit-setting', $name) }
+}
+# Add only the files you have explicitly selected:
+if (Test-Path -LiteralPath $programs) { $selected += @('--programs', $programs) }
+if (Test-Path -LiteralPath $stacks) { $selected += @('--stacks', $stacks) }
+.\PlanB.Cli.exe @selected
+if ($LASTEXITCODE -ne 0) { throw 'Import refused; retain originals and resolve the reported problem.' }
+```
 
-This keeps the current layout, settings and stacks. Close all versions first.
+Each selected regular file must be at most 4 MiB. JSON fields, versions and values,
+Stacks and Programs structures are validated before that file is copied. Links,
+unknown formats, duplicate keys, unknown or conflicting mappings, malformed files
+and missing selected files are refused. Disconnected pins remain valid; no target
+application is executed and no theme or extension is copied. Per-file progress can
+be partial: earlier completed files remain valid if a later selected file fails.
 
-1. Pick your source in PowerShell. For the early preview, use the commented
-   path instead. Look for familiar categories and shortcuts. Keep the output
-   private because it can contain personal paths. If the file is absent or
-   unfamiliar, find a backup with the right entries before continuing.
+Each destination has an exact-byte `.migration-backup` of the selected original.
+The importer flushes temporary files and creates the backup and canonical target
+atomically without overwriting existing files. An interrupted copy is safe to retry
+with the same selection. A repeat with the same backup preserves later canonical
+edits; a different source or pre-existing target without a matching migration backup
+is a conflict. Retain all files and resolve that conflict explicitly outside the
+app. Never delete a newer canonical file just to make import succeed.
 
-   ```powershell
-   $oldMenu = "$env:APPDATA\CairoAppConfig.xml"
-   # $oldMenu = "$env:APPDATA\CairoShell.Dev\CairoAppConfig.xml"
-   Select-String -LiteralPath $oldMenu -Pattern 'Category|Application|Name|Path|Target'
-   Get-FileHash -LiteralPath $oldMenu
-   ```
+Compare original and `.migration-backup` SHA256 hashes. XML destinations must also
+match. JSON intentionally changes only explicitly mapped/omitted fields and formatting;
+verify the retained preferences and hotkey after launch. To undo, exit the app,
+move canonical files and their backups aside and restore the saved profile folders.
+The source files and user documents are never changed by import. Run startup and
+Start menu shortcuts are managed by setup, not the profile importer.
 
-2. In `%APPDATA%\PlanB.Windows`, move `CairoAppConfig.xml` and its `.bak`,
-   `.upstream-backup` and `.preview-backup` copies to unused names. Keep them.
-   App Grabber can load `.bak` if the main file is unreadable.
-3. In the same PowerShell window, copy the menu. The copy refuses to overwrite
-   an existing file. Check that both hashes match the one from step 1.
+## Extensions and commands
 
-   ```powershell
-   $menu = "$env:APPDATA\PlanB.Windows\CairoAppConfig.xml"
-   [System.IO.Directory]::CreateDirectory((Split-Path $menu)) | Out-Null
-   [System.IO.File]::Copy($oldMenu, $menu, $false)
-   Get-FileHash -LiteralPath $oldMenu, $menu
-   ```
-
-4. Open Plan-B Windows and check Programs and Quick Launch. If anything is
-   missing, find `AppGrabber` in the newest log under `%LOCALAPPDATA%\PlanB.Windows\Logs`.
-   `Loaded primary settings.` means the XML loaded. `Recovered backup` means
-   the app used `.bak`. `Using defaults` means neither copy worked. Close
-   the app before checking XML or repairing shortcut targets. To undo, move
-   the new menu and any new backups aside and restore the files from step 2.
-
-Programs edits report unsuccessful saves and keep the previous valid menu visible.
-App Grabber keeps its draft open after a save refusal so it can be retried or
-cancelled. A menu changed by another editor or process is preserved: close the
-editor, restart Plan-B Windows, then reopen the editor before retrying. Check disk
-space and profile access for other failures. If recovery is required, close the
-app and restore a valid retained menu backup using the procedure above. Error
-messages do not include shortcut targets or profile paths.
+Rebuild extensions against the renamed PlanB assemblies and namespaces before
+re-enabling them. Keep extension source and data; compiled extensions targeting
+retired assembly identities are not runtime aliases. Bundled extensions remain
+beside the executable and user extensions remain under `%LOCALAPPDATA%\PlanB.Windows\Extensions`.
+Use `PlanB.Cli.exe commands list` for current stable action IDs. The removed desktop
+overlay action has no replacement. The GUI command becomes `PlanBDesktop.exe` in
+the companion rename; old upstream/preview import switches are removed. Check
+custom launchers, tasks and scripts after upgrade. Owned setup startup and shortcut
+targets are verified with the final installer gate.
 
 ## Settings recovery
 
@@ -115,14 +126,14 @@ Alias discovery requires review before save, and clearing a saved alias restores
 automatic naming. See [customization](customization.md) and the
 [configuration quarantine procedure](RECOVERY.md#quarantine-configuration-without-deleting-your-profile).
 
-Startup reads `settings.json` first, then `settings.json.bak` if the primary
+Startup reads `PlanBSettings.json` first, then `PlanBSettings.json.bak` if the primary
 is missing or unusable. The `.bak` recovery file is separate from the
-`.upstream-backup` copy retained by explicit profile import. Loading never
+`.migration-backup` copy retained by explicit profile import. Loading never
 rewrites either file. Legacy flat JSON without `$version` remains readable.
 Explicit integer versions 0 and 1 are accepted in the same flat format.
 Newer versions, invalid version metadata, malformed JSON, JSON null and
-invalid required fields are rejected. Theme must be non-null and both hotkey
-arrays must contain three entries. Missing properties keep their existing
+invalid required fields are rejected. Theme must be non-null and the menu hotkey
+array must contain three entries. Missing properties keep their existing
 application defaults. Optional null properties remain supported.
 
 If neither source is usable, the app uses its built-in defaults, including
@@ -135,9 +146,9 @@ A profile with neither file present permits its first save normally.
 The app groups rapid changes into JSON snapshots. One background writer saves
 them in order. It writes a temporary file in the same folder, flushes it to disk
 and replaces the primary file atomically. A successful replacement retains the
-previous valid primary as `settings.json.bak`. A valid backup can recover a
+previous valid primary as `PlanBSettings.json.bak`. A valid backup can recover a
 missing or malformed primary and then save new preferences. A malformed
-primary is retained under a unique `settings.json.recovered-*` name and the
+primary is retained under a unique `PlanBSettings.json.recovered-*` name and the
 good backup stays intact. Unsupported atomic replacement fails safely rather
 than falling back to truncating the primary. Failed temporary files are cleaned
 up and pending preferences can be retried by a later edit or flush.
@@ -149,9 +160,9 @@ reports a settings warning. A successful flush persists the latest queued
 snapshot. Invalid edits and serialization failures are reported through the
 settings save diagnostic and cannot count as a successful flush.
 
-For manual recovery, stop the shell first and retain copies of both files.
+For manual recovery, exit Plan-B Windows first and retain copies of both files.
 Use a compatible newer build for newer-version data. For damaged data, copy
-a known-good compatible settings file to `settings.json`, or move both files
-aside to start with defaults, then restart the shell. Keep retained copies
+a known-good compatible settings file to `PlanBSettings.json`, or move both files
+aside to start with defaults, then restart Plan-B Windows. Keep retained copies
 until the recovered configuration is confirmed. Changes made while automatic
 writes are disabled are temporary and do not repair the files on disk.

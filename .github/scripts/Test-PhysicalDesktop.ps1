@@ -36,7 +36,7 @@ foreach($name in @('PhysicalDesktop.ps1','PhysicalDisplay.ps1','PhysicalDesktop.
 }
 Git @('add','--all')|Out-Null
 Git @('-c','user.name=Synthetic contract','-c','user.email=contract@invalid','-c','commit.gpgsign=false','commit','--quiet','-m','Synthetic physical contract fixture')|Out-Null
-foreach($name in @('host/CairoDesktop.ComponentHost.dll','host/CairoDesktop.ComponentHost.runtimeconfig.json','bin/CairoDesktop.dll')){
+foreach($name in @('host/PlanBDesktop.ComponentHost.dll','host/PlanBDesktop.ComponentHost.runtimeconfig.json','bin/PlanBDesktop.dll')){
     $path=Join-Path $workspace $name;[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))|Out-Null
     [IO.File]::WriteAllText($path,'synthetic non-executable fixture')
 }
@@ -51,22 +51,22 @@ $files=@(Get-ChildItem -LiteralPath $workspace -Recurse -File|Where-Object{$_.Fu
 })
 $data=@{schema=1;runId=$runId;expiresUtc=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');machineName='synthetic-machine';userSid='synthetic-principal';sessionId=7;
     workspace=$workspace;head=(Git @('rev-parse','HEAD'));tree=(Git @('rev-parse','HEAD^{tree}'));baseCommit=(Git @('rev-parse','HEAD'));
-    host='host/CairoDesktop.ComponentHost.dll';binaries='bin';dotnetPath=$dotnet;dotnetSha256=(Get-FileHash -LiteralPath $dotnet).Hash;sdkVersion=$version;
+    host='host/PlanBDesktop.ComponentHost.dll';binaries='bin';dotnetPath=$dotnet;dotnetSha256=(Get-FileHash -LiteralPath $dotnet).Hash;sdkVersion=$version;
     outputDirectory=(Join-Path $workspace "artifacts/physical-desktop/$runId");profileLocalDirectory=(Join-Path $workspace 'local/PlanB.Windows');profileRoamingDirectory=(Join-Path $workspace 'roaming/PlanB.Windows');
     scenario='HorizontalBars';scale='Low';timeoutSeconds=60;allowResolutionChanges=$false;baseline=@{width=1920;height=1200;dpi=120;textPercent=100;frequency=60;bitsPerPixel=32;orientation=0};files=$files}
 $reviewFile=Join-Path $ResultsDirectory 'synthetic-review.json'
 [IO.File]::WriteAllText($reviewFile,($data|ConvertTo-Json -Depth 10))
 $digest=(Get-FileHash -LiteralPath $reviewFile).Hash
-$review=[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,$digest)
+$review=[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,$digest)
 Check 'reviewed binding scenario uses the same physical guard' {
     $priorScenario=$review.Scenario
-    try { $review.Scenario='KeybindingFeedback';[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
+    try { $review.Scenario='KeybindingFeedback';[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
     finally { $review.Scenario=$priorScenario }
 }
-Check 'reviewed clean source and complete binaries' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)}
+Check 'reviewed clean source and complete binaries' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)}
 Check 'live theme uses unchanged admission gates' {
     $priorScenario=$review.Scenario
-    try { $review.Scenario='LiveTheme';[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
+    try { $review.Scenario='LiveTheme';[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateReview($review,[DateTimeOffset]::UtcNow) }
     finally { $review.Scenario=$priorScenario }
 }
 function Remove-SharedScaleHelper([object[]]$PinnedFiles){
@@ -83,40 +83,40 @@ $allFiles=$review.Files
 try{
     $review.Files=@(Remove-SharedScaleHelper $allFiles)
     Check 'shared scale helper fixture removes exactly one file' {if($allFiles.Count-$review.Files.Count -ne 1){throw 'Shared helper fixture did not remove exactly one file.'}}
-    Check 'shared scale helper must be pinned' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-required-file'
+    Check 'shared scale helper must be pinned' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-required-file'
 }finally{$review.Files=$allFiles}
-Check 'missing digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,'')} 'review-digest-required'
-Check 'changed digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,('0'*64))} 'review-digest-mismatch'
+Check 'missing digest' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,'')} 'review-digest-required'
+Check 'changed digest' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($reviewFile,('0'*64))} 'review-digest-mismatch'
 $otherFile=Join-Path $ResultsDirectory 'negative-review.json'
 foreach($case in @(@('unknown member','unexpected',$true,'review-schema'),@('expired review','expiresUtc',[DateTimeOffset]::UtcNow.AddMinutes(-1).ToString('o'),'review-expiry'),@('unreviewed scenario','scenario','Other','physical-scenario'))){
     $copy=$data.Clone();$copy[$case[1]]=$case[2];[IO.File]::WriteAllText($otherFile,($copy|ConvertTo-Json -Depth 10))
-    Check $case[0] {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($otherFile,(Get-FileHash -LiteralPath $otherFile).Hash)} $case[3]
+    Check $case[0] {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ReadReview($otherFile,(Get-FileHash -LiteralPath $otherFile).Hash)} $case[3]
 }
 $originalHead=$review.Head;$review.Head='0'*40
-Check 'different source head' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-source-identity'
+Check 'different source head' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-source-identity'
 $review.Head=$originalHead
 $source=Join-Path $workspace 'scripts/PhysicalDesktop.ps1';$original=[IO.File]::ReadAllBytes($source)
 [IO.File]::AppendAllText($source,"`n# changed")
-Check 'dirty reviewed source' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-dirty-source'
+Check 'dirty reviewed source' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-dirty-source'
 [IO.File]::WriteAllBytes($source,$original)
-$binary=Join-Path $workspace 'bin/CairoDesktop.dll';$original=[IO.File]::ReadAllBytes($binary)
+$binary=Join-Path $workspace 'bin/PlanBDesktop.dll';$original=[IO.File]::ReadAllBytes($binary)
 [IO.File]::AppendAllText($binary,'changed')
-Check 'altered binary digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-file-digest'
+Check 'altered binary digest' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-file-digest'
 [IO.File]::WriteAllBytes($binary,$original)
 $extra=Join-Path $workspace 'bin/unreviewed.dll';[IO.File]::WriteAllText($extra,'extra')
-Check 'unreviewed binary' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-unreviewed-binary'
+Check 'unreviewed binary' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-unreviewed-binary'
 Remove-Item -LiteralPath $extra
 $linked=Join-Path $workspace 'bin/linked-directory'
 $linkTarget=Join-Path $ResultsDirectory 'unreviewed-directory'
 [IO.Directory]::CreateDirectory($linkTarget)|Out-Null
 if($IsWindows){New-Item -ItemType Junction -Path $linked -Target $linkTarget|Out-Null}
 else{[IO.Directory]::CreateSymbolicLink($linked,$linkTarget)|Out-Null}
-try{Check 'linked directory rejected before traversal' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-linked-path'}
+try{Check 'linked directory rejected before traversal' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-linked-path'}
 finally{[IO.Directory]::Delete($linked)}
 $originalDotnet=$review.DotnetSha256;$review.DotnetSha256='0'*64
-Check 'altered toolchain digest' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-toolchain-digest'
+Check 'altered toolchain digest' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::ValidateSourceAndFiles($review)} 'physical-toolchain-digest'
 $review.DotnetSha256=$originalDotnet
-Check 'relative escape' {[CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::Within($workspace,'../outside')} 'review-path-escape'
+Check 'relative escape' {[PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::Within($workspace,'../outside')} 'review-path-escape'
 Check 'fresh output' {Enter-PhysicalOutput $review -Run}
 Check 'new display receipt' {Write-PhysicalReceipt $review ('display-'+[guid]::NewGuid().ToString('N')+'.json') @{runId=$review.RunId;reviewDigest=$review.Digest}}
 Check 'own display receipt accepted before run' {Enter-PhysicalOutput $review -Run}
@@ -139,10 +139,10 @@ foreach($liveReceiptName in @('live-theme-away.json','live-theme-restored.json',
 }
 Check 'entrypoint without digest refuses before native action' {& (Join-Path $repo 'scripts/PhysicalDesktop.ps1') -Operation Run -ReviewFile $reviewFile} 'review-digest-required'
 Check 'baseline physical mode ignores only DPI and text' {
-    $a=[CairoDesktop.Testing.Physical.DisplayState]::new();$b=[CairoDesktop.Testing.Physical.DisplayState]::new()
+    $a=[PlanBDesktop.Testing.Physical.DisplayState]::new();$b=[PlanBDesktop.Testing.Physical.DisplayState]::new()
     foreach($item in @($a,$b)){$item.Width=1920;$item.Height=1200;$item.Frequency=60;$item.BitsPerPixel=32}
     $a.Dpi=120;$b.Dpi=144;$a.TextPercent=100;$b.TextPercent=125
-    if(-not [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::SamePhysicalMode($a,$b) -or [CairoDesktop.Testing.Physical.PhysicalDesktopPolicy]::SameDisplay($a,$b)){throw 'Baseline comparison lost scale.'}
+    if(-not [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::SamePhysicalMode($a,$b) -or [PlanBDesktop.Testing.Physical.PhysicalDesktopPolicy]::SameDisplay($a,$b)){throw 'Baseline comparison lost scale.'}
 }
 $background=@{sameProcess=$true;sameNativeWindow=$true;exactClass=$true;pane=$true;notFocusable=$true;noPatterns=$true;containsPoint=$true}
 Check 'exact proven empty background is eligible' {if(-not (Test-PhysicalTooltipBackground $background)){throw 'Rejected proven background.'}}

@@ -1,0 +1,35 @@
+﻿using PlanBDesktop.Application.Interfaces;
+using PlanBDesktop.Application.Structs;
+using PlanBDesktop.Common.Localization;
+using ManagedShell.Common.Helpers;
+using System.Collections.Generic;
+
+namespace PlanBDesktop.Commands
+{
+    public class SleepCommand : IPlanBCommand
+    {
+        public IPlanBCommandInfo Info => _info;
+
+        private readonly SleepCommandInfo _info = new SleepCommandInfo();
+
+        public bool Execute(params (string name, object value)[] parameters)
+        {
+            PowerHelper.Sleep();
+
+            return true;
+        }
+    }
+
+    public class SleepCommandInfo : IPlanBCommandInfo
+    {
+        public string Identifier => "Sleep";
+
+        public string Description => "Puts the system to sleep.";
+
+        public string Label => DisplayString.sPlanBMenu_Sleep;
+
+        public bool IsAvailable => PowerHelper.CanSleep();
+
+        public IReadOnlyCollection<PlanBCommandParameter> Parameters => null;
+    }
+}

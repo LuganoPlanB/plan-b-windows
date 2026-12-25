@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <Platforms>x64</Platforms>
+  </PropertyGroup>
+
+</Project>

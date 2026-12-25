@@ -74,7 +74,7 @@ Keep them with the application. Check the application license expression and
 each dependency separately.
 
 The CycloneDX 1.6 SBOM records the dependency graph selected by the published
-`CairoDesktop.deps.json`, with NuGet package versions, download URLs and supplied
+`PlanBDesktop.deps.json`, with NuGet package versions, download URLs and supplied
 package content hashes. Every native input must map to a dependency entry or
 the SDK-generated apphost; an unknown native DLL fails packaging. Runtime-pack
 native DLLs map to the versioned Microsoft .NET runtime NuGet package. Licenses

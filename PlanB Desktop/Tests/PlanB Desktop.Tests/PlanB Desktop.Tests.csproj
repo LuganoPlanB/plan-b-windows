@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Platforms>x64</Platforms>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AssemblyName>PlanBDesktop.Tests</AssemblyName>
+    <RootNamespace>PlanBDesktop.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="Fixtures/ReleasedProfile-v0.1.0/*" Link="released-profile/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Include="../../PlanB Desktop/ApplicationAliasesPanel.xaml" Link="layout-inputs/ApplicationAliasesPanel.xaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Include="../../../samples/Configuration/**/*.toml" Link="configuration-examples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Include="../../../samples/ScriptingFeasibility/desktop.toml" Link="script-feasibility/desktop.toml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <Compile Include="../PlanBDesktop.ComponentHost/SyntheticCaptureBackdrop.cs" Link="SyntheticCaptureBackdrop.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledControllerDispatcher.cs" Link="InstalledControllerDispatcher.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledControllerDpiScope.cs" Link="InstalledControllerDpiScope.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledUiaSelection.cs" Link="InstalledUiaSelection.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledCaptureScope.cs" Link="InstalledCaptureScope.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledDesktopQuiet.cs" Link="InstalledDesktopQuiet.cs" />
+    <Compile Include="../PlanBDesktop.ComponentHost/InstalledTooltipProtocol.cs" Link="InstalledTooltipProtocol.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Contract.cs" Link="PhysicalDesktop.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalInstalled.Contract.cs" Link="PhysicalInstalled.Contract.cs" />
+    <Compile Include="../../../scripts/PhysicalDesktop.Native.cs" Link="PhysicalDesktop.Native.cs" />
+    <Compile Include="../../../scripts/HostedDesktop.Native.cs" Link="HostedDesktop.Native.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <ProjectReference Include="..\..\PlanBDesktop.Common\PlanBDesktop.Common.csproj" />
+    <ProjectReference Include="..\..\PlanB Desktop\PlanB Desktop.csproj" />
+    <ProjectReference Include="../../../samples/TrustedWidget/TrustedWidget.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="CopyPublicWidgetSample" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <MSBuild Projects="../../../samples/TrustedWidget/TrustedWidget.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="_PublicWidgetSample" />
+    </MSBuild>
+    <Copy SourceFiles="@(_PublicWidgetSample)" DestinationFolder="$(OutDir)sdk-sample" />
+    <Copy SourceFiles="../../../samples/TrustedWidget/widget.json" DestinationFolder="$(OutDir)sdk-sample" />
+  </Target>
+</Project>

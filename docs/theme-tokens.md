@@ -55,13 +55,13 @@ remote resources, scripts or object type names are accepted by this layer.
 
 # Existing resource inventory
 
-The compiled dictionary is `Cairo Desktop/Cairo Desktop/Themes/Cairo.xaml`.
+The compiled dictionary is `PlanB Desktop/PlanB Desktop/Themes/PlanB.xaml`.
 Shipped overlays are Fade.xaml, Flat Accent.xaml, Flat.xaml, MiniMeow.xaml and
 White.xaml. Current tracked XAML uses DynamicResource for the following mapped
 colors and font values; styles, templates and icons continue to use their
 existing keys. Inventory counts depend on whether test and generated XAML are
 included and are not a compatibility contract.
-The compiled Cairo dictionary remains the fallback; custom tokens overlay only
+The compiled PlanB dictionary remains the fallback; custom tokens overlay only
 these approved existing keys:
 
 | Token | Existing keys |

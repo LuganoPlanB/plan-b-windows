@@ -2,7 +2,7 @@
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
     <!-- Participating SDK projects opt in through their TargetFrameworks property. -->
-    <CairoTargetFrameworks>net10.0-windows</CairoTargetFrameworks>
+    <PlanBTargetFrameworks>net10.0-windows</PlanBTargetFrameworks>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(RestoreLockedMode)' == ''">true</RestoreLockedMode>
     <Product>Plan-B Windows</Product>
@@ -13,7 +13,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
-  <Target Name="ValidateCairoTarget" BeforeTargets="CollectPackageReferences;PrepareForBuild" Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
+  <Target Name="ValidatePlanBTarget" BeforeTargets="CollectPackageReferences;PrepareForBuild" Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
     <Error Condition="'$(Platform)' != 'x64' or '$(PlatformTarget)' != 'x64' or '$(RuntimeIdentifier)' != 'win-x64' or '$(RuntimeIdentifiers)' != 'win-x64'"
            Text="Plan-B Windows requires Platform=x64 and RuntimeIdentifier=win-x64." />
     <Error Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0-windows'"

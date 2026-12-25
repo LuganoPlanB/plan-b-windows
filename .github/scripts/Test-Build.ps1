@@ -44,11 +44,11 @@ if ($Scenario) {
         } elseif ($arguments[0] -eq 'publish' -and $Scenario -eq 'publish-path') {
             $staging = ($arguments | Where-Object { $_ -like '-p:PublishDir=*' }).Substring(14)
             New-Item -ItemType Directory -Path $staging -Force | Out-Null
-            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.exe'), 'fixture application')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanBDesktop.exe'), 'fixture application')
             [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.exe'), 'fixture console companion')
-            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.deps.json'), 'fixture gui dependency manifest')
-            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.runtimeconfig.json'), 'fixture gui runtime manifest')
-            [IO.File]::WriteAllText((Join-Path $staging 'CairoDesktop.deps.json'), '{"libraries":{}}')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanBDesktop.deps.json'), 'fixture gui dependency manifest')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanBDesktop.runtimeconfig.json'), 'fixture gui runtime manifest')
+            [IO.File]::WriteAllText((Join-Path $staging 'PlanBDesktop.deps.json'), '{"libraries":{}}')
             [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.deps.json'), '{"libraries":{}}')
             [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.dll'), 'fixture console assembly')
             [IO.File]::WriteAllText((Join-Path $staging 'PlanB.Cli.pdb'), 'fixture console symbols')
@@ -69,7 +69,7 @@ if ($Scenario) {
     } elseif ($Scenario -eq 'publish-path') {
         & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64
     } elseif ($Scenario -eq 'nested-artifacts') {
-        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64 -ArtifactsDirectory 'Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64/artifacts'
+        & (Join-Path $FixtureRoot 'build.ps1') -Target Publish -Profile x64 -ArtifactsDirectory 'PlanB Desktop/PlanB Desktop/bin/Release/net10.0-windows/publish-x64/artifacts'
     } else { & (Join-Path $FixtureRoot 'build.ps1') -Target Test }
     exit 0
 }
@@ -111,7 +111,7 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     if ($case -like 'invalid-*') {
         $errorPath = Join-Path $fixture 'invalid-profile-error.json'
         if ($code -eq 0 -or !(Test-Path -LiteralPath $errorPath) -or
-            (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Invalid profile was not rejected before work: $log" }
+            (Test-Path -LiteralPath (Join-Path $fixture 'PlanB Desktop'))) { throw "Invalid profile was not rejected before work: $log" }
         $binding = Get-Content -LiteralPath $errorPath -Raw | ConvertFrom-Json
         if ($binding.type -cne 'System.Management.Automation.ParameterBindingValidationException' -or
             $binding.parameter -cne 'Profile' -or $binding.id -cne 'ParameterArgumentValidationError,build.ps1') { throw "Invalid profile failed for a different structured reason: $log" }
@@ -121,14 +121,14 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     if ($case -eq 'nested-artifacts') {
         $message = Get-Content -LiteralPath $log -Raw
         if ($code -eq 0 -or $message -notlike "*$($expectations[$case])*" -or
-            (Test-Path -LiteralPath (Join-Path $fixture 'Cairo Desktop'))) { throw "Nested artifacts were not rejected before work: $log" }
+            (Test-Path -LiteralPath (Join-Path $fixture 'PlanB Desktop'))) { throw "Nested artifacts were not rejected before work: $log" }
         $checks += @{ scenario = $case; exit = $code; expectedFailure = $expectations[$case]; log = $log; summary = $null }
         continue
     }
     if ($case -eq 'publish-path') {
         if ($code -ne 0 -or $summaries.Count -ne 1) { throw "Publish path fixture failed. See $log" }
         $published = Get-Content -LiteralPath $summaries[0].FullName -Raw | ConvertFrom-Json
-        if (!$published.succeeded -or !(Test-Path -LiteralPath (Join-Path $published.publishDirectory 'CairoDesktop.exe')) -or
+        if (!$published.succeeded -or !(Test-Path -LiteralPath (Join-Path $published.publishDirectory 'PlanBDesktop.exe')) -or
             !(Test-Path -LiteralPath (Join-Path $published.publishDirectory '.fixture-asset'))) { throw 'Publish path fixture lost files.' }
         $checks += @{ scenario = $case; exit = $code; summary = $summaries[0].FullName; log = $log }
         continue
@@ -138,7 +138,7 @@ foreach ($case in $expectations.Keys | Sort-Object) {
     if ($summary.succeeded -or $summary.error -notlike "*$($expectations[$case])*") { throw "Fixture $case failed for an unexpected reason: $($summary.error)" }
     if ($case -eq 'failed-test-report') {
         $html = Join-Path $summaries[0].DirectoryName 'coverage/net10.0-windows/index.html'
-        $trx = Join-Path $summaries[0].DirectoryName 'results/CairoDesktop.FolderView.Tests/net10.0-windows/tests.trx'
+        $trx = Join-Path $summaries[0].DirectoryName 'results/PlanBDesktop.FolderView.Tests/net10.0-windows/tests.trx'
         if (!(Test-Path -LiteralPath $html) -or !(Test-Path -LiteralPath $trx)) { throw 'Failed test lost HTML or TRX evidence.' }
     }
     $checks += @{ scenario = $case; exit = $code; expectedFailure = $summary.error; log = $log; summary = $summaries[0].FullName }

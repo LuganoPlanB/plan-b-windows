@@ -4,6 +4,85 @@
 Choose **Run new task** and run `%WINDIR%\explorer.exe`. A graphics failure can
 prevent the recovery window from appearing. Leave the shell registry alone.
 
+## Released installer upgrade recovery
+
+The public installer upgrades the genuine published v0.1.0 installation in place.
+It verifies every released payload file against the unchanged published manifest
+before replacing files. It does not launch a previous uninstaller, select an
+executable from registration, or interpret a previous uninstall log. The fixed
+default per-user installation directory and public installer registration must
+agree. A development preview remains a separate ownership cohort: recover its
+login registration below and remove it with its existing installer first.
+Setup retains profiles and does not select old profile sources or field mappings.
+Before launching with released profile data, complete the explicit
+[profile import](development-profile.md#import-selected-files-once) using reviewed source
+files and field selections; retained XML-only profiles need the same review.
+
+A modified or missing released payload, a new destination occupied by another
+file, an unreadable or linked path, or a startup/shortcut command with ambiguous
+ownership causes refusal. Keep the installation and profiles intact. Restore a
+reviewed copy of the exact published installation, or reconcile the affected
+file with its owner; do not erase unknown files or change receipts to bypass the
+check. Unknown locally rebuilt v0.1.0 payloads are not treated as published files.
+Export and review registration and profile backups before manual recovery.
+
+The exact released Run command and unchanged default shortcut are migrated to
+the new executable. An unrelated Run command or shortcut remains unchanged;
+a customized command still referring to the old installation needs explicit
+review before upgrade. No installer changes Winlogon `Shell`. New shortcut
+ownership uses the actual created link bytes. Later shortcut or Run edits are
+preserved on uninstall. Files recreated by the user at retired payload paths
+are also preserved, including when an older Inno uninstall log remains appended.
+For fresh public and development installations, Settings records startup
+ownership only when it creates an absent Run value in the recognized installer
+cohort. Merely observing an identical pre-existing command does not acquire it.
+An unrelated same-name command or a later user edit is preserved. The development
+installer retains its separate prior-value receipt for explicit installer startup
+opt-in, so removing that installation can restore the exact prior value and type.
+
+Before an upgrade changes payload or registration, `.planb-upgrade` retains all
+original payload files, opaque original uninstall files, the exported public
+registration, any migrated shortcut, and a journal. Successful setup moves this
+snapshot outside the application to
+`%LOCALAPPDATA%\PlanB.Windows-UpgradeBackups\<timestamp>`. Its path is recorded in
+`HKCU\Software\PlanB.Windows\InstallerOwnership\PlanBUpgradeBackupPath`.
+These backups are user recovery data, survive uninstall, and are never launched.
+Archive them before removing them yourself after verifying the upgraded app.
+
+If setup fails or is interrupted, keep the in-place `.planb-upgrade` folder and
+close Plan-B. A subsequent setup refuses an incomplete transaction. From a
+reviewed source checkout, use PowerShell 7 to preview recovery:
+
+```powershell
+pwsh -NoProfile -File .\scripts\Restore-ReleasedUpgrade.ps1
+```
+
+Keep `Restore-ReleasedUpgrade.ps1` together with its
+`ReleasedUpgradeRecovery.psm1` module from the same reviewed checkout. The tool
+checks the original manifest digest, all original backup bytes, contained canonical
+journal paths, candidate hashes and the installer's captured original/expected
+registration snapshots. Missing, empty, retyped or edited startup values are
+refused rather than recreated. Changed install registrations or ownership receipts
+also refuse recovery before installation writes. A later foreign/modified shortcut
+is retained for reconciliation; an unchanged, positively recorded new shortcut is
+removed when the original was absent. Unrelated ownership values are preserved.
+With the preview accepted, run the same
+command with `-Apply`. It restores the original files and registration, removes
+only unchanged new candidate files, and retains the captured failed candidate's
+uninstall bytes separately. It never executes either uninstall file. Input,
+destination, Run and registration state is rechecked when applying and immediately
+before the corresponding mutations. Close other writers before applying: recovery
+is not an atomic transaction against arbitrary concurrent edits. If a later edit
+is detected during application, it stops and retains the originals and diagnostic.
+Missing transaction snapshots, unknown uninstall bytes, or an unexpected registry
+layout require manual reconciliation. Journals from earlier experimental builds
+without these proofs must not be completed by guessing or recapturing current
+state. If recovery stops,
+retain all snapshots and the printed diagnostic for manual reconciliation.
+After successful recovery, move the retained `.planb-upgrade` directory outside
+the installation before retrying setup. Do not delete it to skip validation.
+The tool leaves both profile roots and unrelated files untouched.
+
 ## Remove a preview shell registration before upgrading
 
 New installers run alongside Explorer and do not acquire, restore or delete
@@ -60,7 +139,7 @@ a desktop ownership mode; remove them from shortcuts.
 
 ## Start in recovery mode
 
-1. From the application folder, run `.\CairoDesktop.exe /recovery=true`.
+1. From the application folder, run `.\PlanBDesktop.exe /recovery=true`.
    This skips optional extensions and custom themes. Built-in services still run.
 2. Select **Open diagnostics**. Keep `%LOCALAPPDATA%\PlanB.Windows\lifecycle.jsonl`.
    The log records UTC times, process IDs, startup phases and launch results.
@@ -69,7 +148,7 @@ a desktop ownership mode; remove them from shortcuts.
 4. Back up [your profile](development-profile.md). Check the `Extensions` folder
    beside the executable and `%LOCALAPPDATA%\PlanB.Windows\Extensions`. Move
    suspect extensions aside. If the theme failed, set it to `Default` in
-   `settings.json`.
+   `PlanBSettings.json`.
 5. To retry a normal start, remove only `recovery-state.json` from
    `%LOCALAPPDATA%\PlanB.Windows` and start the app again. Recovery preserves
    settings, stacks and Programs groups.
@@ -82,11 +161,11 @@ configuration or repair files. Use this separate reversible procedure for a
 configuration problem:
 
 1. Exit Plan-B Windows. If necessary use Task Manager to start Explorer as above,
-   then wait until `Get-Process CairoDesktop -ErrorAction SilentlyContinue` returns
+   then wait until `Get-Process PlanBDesktop -ErrorAction SilentlyContinue` returns
    no process. Back up both profile folders and retain diagnostic logs.
 2. Rename `%APPDATA%\PlanB.Windows\config` to a new unused sibling name. This
    keeps every original byte, alias backup and palette. Do not remove
-   `CairoAppConfig.xml`, its `.bak`/import backups, stacks or `settings.json`.
+   `PlanBAppConfig.xml`, its `.bak`/import backups, stacks or `PlanBSettings.json`.
 3. From the application folder, validate the now-absent config directory:
 
    ```powershell
@@ -103,9 +182,13 @@ configuration problem:
 For an imported menu problem, retain the current primary and `.bak` files before
 restoring the exact known-good import backup. Close the app first. If the backup
 contains the wanted entries, move damaged files aside and copy it to
-`%APPDATA%\PlanB.Windows\CairoAppConfig.xml` without overwrite; compare SHA256
-before restarting. The [profile guide](development-profile.md#restore-only-the-programs-menu-after-first-launch)
-explains import-backup precedence and retry. Configuration export never exports
+`%APPDATA%\PlanB.Windows\PlanBAppConfig.xml` without overwrite; compare SHA256
+before restarting. A `.migration-backup` contains the exact selected original;
+it is never chosen automatically by normal loading. The ordinary `.bak` recovery
+file is separate. To migrate a selected released menu into an absent canonical
+target, follow [explicit file import](development-profile.md#import-selected-files-once).
+An existing canonical menu is a protected conflict; retain it and resolve the
+choice outside the app. Configuration export never exports
 or repairs imported XML. CLI [exit codes](customization.md) distinguish validation,
 file refusal and reload failure.
 

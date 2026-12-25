@@ -76,11 +76,11 @@ try {
     }
     Pass 'packaged existing licenses; no new dependencies'
     # Source assertions explain the safe-mode boundary; no GUI invocation is made.
-    $entry = [IO.File]::ReadAllText((Join-Path $repo 'Cairo Desktop/Cairo Desktop/Program.cs'))
+    $entry = [IO.File]::ReadAllText((Join-Path $repo 'PlanB Desktop/PlanB Desktop/Program.cs'))
     foreach ($anchor in @('"/recovery=true"','var settings = Settings.Instance;','if (!LifecycleRecovery.Current.IsRecovery)')) {
         if (!$entry.Contains($anchor)) { throw 'Recovery startup contract changed' }
     }
-    $theme = [IO.File]::ReadAllText((Join-Path $repo 'Cairo Desktop/Cairo Desktop/Services/CairoApplicationThemeService.cs'))
+    $theme = [IO.File]::ReadAllText((Join-Path $repo 'PlanB Desktop/PlanB Desktop/Services/PlanBApplicationThemeService.cs'))
     if (!$theme.Contains('LifecycleRecovery.Current?.IsRecovery')) { throw 'Legacy theme recovery guard changed' }
     Pass 'recovery source contract: settings/TOML still read; optional extensions/theme bypass'
     foreach ($name in @('minimal','shipped-default','combined','multi-monitor','vertical-launcher')) {
@@ -129,9 +129,9 @@ try {
     # the no-instance request. No endpoint, host or real profile is created.
     $created = $false; $mutex = [Threading.Mutex]::new($true,'PlanB.Windows',[ref]$created)
     try {
-        if (!$created -or @(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count) { throw 'Reload check requires no CairoDesktop instance' }
+        if (!$created -or @(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count) { throw 'Reload check requires no PlanBDesktop instance' }
         Invoke-Guide 'reload' 5 | Out-Null
-        if (@(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count) { throw 'Reload started a desktop' }
+        if (@(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count) { throw 'Reload started a desktop' }
         Pass 'documented reload with no instance returns5 without desktop/profile startup'
     } finally { if ($created) { $mutex.ReleaseMutex() }; $mutex.Dispose() }
     if ($commands.Count -ne 14 -or $checks.Count -ne 15) { throw 'Incomplete guide checks' }

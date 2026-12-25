@@ -1,6 +1,6 @@
 # Command registration and invocation
 
-`ICommandService.Start` resolves `ICairoCommand` registrations from the host
+`ICommandService.Start` resolves `IPlanBCommand` registrations from the host
 after extensions and services are configured. Constructors may depend on the
 command service. They are not resolved in its constructor. Start publishes one
 ordered, read-only snapshot. A repeated Start does not resolve transient commands
@@ -16,7 +16,7 @@ as primary IDs. Extension aliases cannot claim either side of the built-in map,
 even when the extension registers first. Duplicate canonical registrations keep
 the existing first-valid-registration rule.
 
-The optional `ICairoCommandAliases` interface on metadata declares additional
+The optional `IPlanBCommandAliases` interface on metadata declares additional
 aliases. Both aliases and the original metadata reference are read at admission.
 Changing a plugin's identifier, alias collection or returned metadata afterward
 cannot change dispatch or the advertised identifier. Labels, descriptions,
@@ -40,14 +40,14 @@ caller IDs and MainMenuLayout order remain unchanged.
 
 | Alias | Existing canonical ID |
 | --- | --- |
-| `shell.about` | `AboutCairo` |
+| `shell.about` | `AboutPlanB` |
 | `shell.check-for-updates` | `CheckForUpdates` |
-| `shell.exit` | `ExitCairo` |
+| `shell.exit` | `ExitPlanB` |
 | `shell.hibernate` | `Hibernate` |
 | `shell.lock` | `Lock` |
 | `shell.log-off` | `LogOff` |
 | `shell.open-app-grabber` | `OpenAppGrabber` |
-| `shell.open-settings` | `OpenCairoSettings` |
+| `shell.open-settings` | `OpenPlanBSettings` |
 | `shell.open-control-panel` | `OpenControlPanel` |
 | `shell.open-windows-settings` | `OpenWindowsSettings` |
 | `shell.restart` | `Restart` |
@@ -70,7 +70,7 @@ caller IDs and MainMenuLayout order remain unchanged.
 | `shell.task-view` | `TaskView` |
 | `shell.add-to-programs` | `AddToPrograms` |
 | `shell.add-to-quick-launch` | `AddToQuickLaunch` |
-| `shell.toggle-menu` | `ToggleCairoMenu` |
+| `shell.toggle-menu` | `TogglePlanBMenu` |
 | `shell.toggle-programs-menu` | `ToggleProgramsMenu` |
 | `shell.toggle-calendar` | `ToggleCalendar` |
 | `shell.toggle-search` | `ToggleSearch` |
@@ -155,7 +155,7 @@ actual activation boundary. Opening or naming a source never executes an action.
 Focused regression command (Windows AMD64, repository root):
 
 ```powershell
-dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 --filter 'FullyQualifiedName~CommandServiceTests|FullyQualifiedName~BarBehaviorTests|FullyQualifiedName~ConfigurableActionTests|FullyQualifiedName~DesktopActionTargetsTests|FullyQualifiedName~ImageMetadataLaunchGuardTests|FullyQualifiedName~CatalogApplicationNamesTests' --collect 'XPlat Code Coverage' --settings coverage.runsettings --logger trx --results-directory artifacts/commands/results --artifacts-path artifacts/commands/build
+dotnet test 'PlanB Desktop/Tests/PlanB Desktop.Tests/PlanB Desktop.Tests.csproj' -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 --filter 'FullyQualifiedName~CommandServiceTests|FullyQualifiedName~BarBehaviorTests|FullyQualifiedName~ConfigurableActionTests|FullyQualifiedName~DesktopActionTargetsTests|FullyQualifiedName~ImageMetadataLaunchGuardTests|FullyQualifiedName~CatalogApplicationNamesTests' --collect 'XPlat Code Coverage' --settings coverage.runsettings --logger trx --results-directory artifacts/commands/results --artifacts-path artifacts/commands/build
 ```
 
 The service tests use the production infrastructure registration and actual host
