@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026-2027 Denis Roio, Plan B foundation
 
-name: Release candidate
+name: Windows release
 on:
   pull_request:
     branches: [master]
@@ -12,8 +12,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   setup:
+    outputs:
+      tag: ${{ steps.version.outputs.next }}
+      baseline: ${{ steps.baseline.outputs.tag }}
+      artifact-id: ${{ steps.candidate.outputs.artifact-id }}
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -57,10 +65,39 @@ jobs:
         ./scripts/Build-Release.ps1 -Version $version -Compiler "$dir\ISCC.exe"
         ./scripts/Test-ReleaseSetup.ps1 -Version $version -Directory artifacts/release
         "Tested unsigned $env:TAG from $env:GITHUB_SHA against $env:BASELINE" >> $env:GITHUB_STEP_SUMMARY
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+    - name: Upload the tested release candidate
+      id: candidate
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: steps.version.outputs.next != steps.baseline.outputs.tag
       with:
         name: setup-${{ steps.version.outputs.next }}
         path: artifacts/release/
         if-no-files-found: error
         compression-level: 0
+
+
+  publish:
+    needs: setup
+    if: >-
+      github.repository == 'LuganoPlanB/windows' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.setup.outputs.artifact-id != '' &&
+      needs.setup.outputs.tag != needs.setup.outputs.baseline
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      actions: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      with:
+        artifact-ids: ${{ needs.setup.outputs.artifact-id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/release-assets
+    - name: Publish the tested installer
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ needs.setup.outputs.tag }}
+      run: ./scripts/Publish-Release.ps1 -Tag $env:RELEASE_TAG -Directory "$env:RUNNER_TEMP/release-assets"
