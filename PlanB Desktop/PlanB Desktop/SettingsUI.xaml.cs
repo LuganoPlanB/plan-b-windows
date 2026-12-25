@@ -56,6 +56,7 @@ namespace PlanBDesktop
         private sealed record DesktopFontOption(string Family, string Label);
 
         private bool _refreshingDesktopFontControls;
+        private DesktopFontPreference _pendingDesktopFont;
         private bool _configurationRefreshPending;
         private bool _refreshingConfigurationControls;
         private readonly HashSet<string> _configurationRefreshProperties = new(StringComparer.Ordinal);
@@ -189,7 +190,7 @@ namespace PlanBDesktop
             switch (e.PropertyName)
             {
                 case nameof(Settings.DesktopFont):
-                    RefreshDesktopFontControls();
+                    ResetDesktopFontPreview();
                     break;
                 case "MenuBarEdge":
                 case "ProgramsMenuLayout":
@@ -215,6 +216,13 @@ namespace PlanBDesktop
             DesktopFontSelect.ItemsSource = fonts
                 .Prepend(new DesktopFontOption("", DisplayString.sSettings_General_DesktopFontSystem))
                 .ToArray();
+            ResetDesktopFontPreview();
+        }
+
+        private void ResetDesktopFontPreview()
+        {
+            _pendingDesktopFont = _settings.DesktopFont;
+            (_themeService as PlanBApplicationThemeService)?.EndMenuBarFontPreview();
             RefreshDesktopFontControls();
         }
 
@@ -223,7 +231,7 @@ namespace PlanBDesktop
             _refreshingDesktopFontControls = true;
             try
             {
-                var preference = _settings.DesktopFont;
+                var preference = _pendingDesktopFont;
                 DesktopFontSelect.SelectedItem = DesktopFontSelect.Items.OfType<DesktopFontOption>()
                     .FirstOrDefault(option => string.Equals(option.Family, preference?.Family, StringComparison.OrdinalIgnoreCase))
                     ?? DesktopFontSelect.Items[0];
@@ -231,6 +239,7 @@ namespace PlanBDesktop
                 DesktopFontBold.IsEnabled = DesktopFontItalic.IsEnabled = customFont;
                 DesktopFontBold.IsChecked = customFont && preference.Bold;
                 DesktopFontItalic.IsChecked = customFont && preference.Italic;
+                ApplyDesktopFont.IsEnabled = DiscardDesktopFont.IsEnabled = preference != _settings.DesktopFont;
             }
             finally
             {
@@ -242,11 +251,20 @@ namespace PlanBDesktop
         {
             if (_refreshingDesktopFontControls || DesktopFontSelect.SelectedValue is not string family) return;
 
-            var preference = family.Length == 0 ? null :
+            _pendingDesktopFont = family.Length == 0 ? null :
                 new DesktopFontPreference(family, DesktopFontBold.IsChecked == true, DesktopFontItalic.IsChecked == true);
-            _settings.DesktopFont = preference;
+            var theme = _themeService as PlanBApplicationThemeService;
+            if (_pendingDesktopFont == _settings.DesktopFont)
+                theme?.EndMenuBarFontPreview();
+            else
+                theme?.PreviewMenuBarFont(_pendingDesktopFont);
             RefreshDesktopFontControls();
         }
+
+        private void ApplyDesktopFont_Click(object sender, RoutedEventArgs e) =>
+            _settings.DesktopFont = _pendingDesktopFont;
+
+        private void DiscardDesktopFont_Click(object sender, RoutedEventArgs e) => ResetDesktopFontPreview();
 
         private void loadRadioGroups(ISet<string> properties = null)
         {
@@ -737,6 +755,7 @@ namespace PlanBDesktop
         /// <param name="e">Arguments for the event.</param>
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            (_themeService as PlanBApplicationThemeService)?.EndMenuBarFontPreview();
             _aliasEditor?.Dispose();
             if (_settings.Configuration != null)
             {

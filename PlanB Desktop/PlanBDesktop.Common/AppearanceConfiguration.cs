@@ -46,6 +46,7 @@ namespace PlanBDesktop.Common
                 result.Add("GlobalFontFamily", family);
                 result.Add("DialogFontFamily", family);
                 result.Add("DesktopFontFamily", family);
+                result.Add("MenuBarFontFamily", family);
             }
             if (FontSize is { } size) { result.Add("MediumFontSize", size); result.Add("SmallFontSize", size * 10 / 12); result.Add("LargeFontSize", size * 14 / 12); }
             if (Opacity != null || highContrast) result.Add("AppearanceOpacity", highContrast ? 1d : Opacity.Value);

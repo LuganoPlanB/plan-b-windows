@@ -238,6 +238,8 @@ namespace PlanBDesktop.Common.Localization
             { "sSettings_Taskbar", "Taskbar" },
             { "sSettings_Appearance", "Appearance" },
             { "sSettings_Appearance_Dock", "Dock" },
+            { "sSettings_Appearance_ApplyFont", "Apply font" },
+            { "sSettings_Appearance_DiscardFont", "Discard" },
             { "sSettings_Appearance_TextColor", "Text color" },
             { "sSettings_Appearance_ResetTextColor", "Reset text color" },
             { "sSettings_Appearance_Background", "Background" },

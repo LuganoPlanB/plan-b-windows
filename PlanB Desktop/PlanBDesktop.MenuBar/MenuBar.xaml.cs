@@ -44,6 +44,7 @@ namespace PlanBDesktop.MenuBar
         private MenuRenderer _menuRenderer => _navigation?.Renderer;
         private NavigationWidgetHost _stackWidgets;
         private StacksContainer stacksContainer;
+        private ForegroundApplicationCaption _foregroundApplication;
 
         private MenuBarShadow shadow;
         private DispatcherTimer pendingNavigation;
@@ -154,6 +155,9 @@ namespace PlanBDesktop.MenuBar
         {
             base.OnSourceInitialized(sender, e);
 
+            if (_host?.Services.GetService(typeof(WindowMetadataService)) is WindowMetadataService metadata)
+                _foregroundApplication = new ForegroundApplicationCaption(ActiveApplication, metadata);
+
             SetupMenuBarExtensions();
 
             SetBlur(_settings.EnableMenuBarBlur);
@@ -239,6 +243,7 @@ namespace PlanBDesktop.MenuBar
             pendingNavigation?.Stop(); pendingNavigation = null;
             _settings.PropertyChanged -= Settings_PropertyChanged;
             StopMenuBarExtensions();
+            _foregroundApplication?.Dispose();
             _navigationContext?.Revoke();
             _navigation?.Dispose();
             _stackWidgets?.Dispose();

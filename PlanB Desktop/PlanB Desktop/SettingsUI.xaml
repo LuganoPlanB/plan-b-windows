@@ -353,16 +353,27 @@
                                   Content="{Binding Path=(l10n:DisplayString.sSettings_General_DesktopFontItalic)}"
                                   Click="DesktopFontSelectionChanged" />
                     </StackPanel>
-                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_MenuBar)}"
-                               Style="{StaticResource SettingGroupHeader}" />
-                    <self:BarColorEditor x:Name="MenuColorsEditor" Value="{Binding MenuBarColors}"
-                                         TextResourceKey="MenuHeaderForeground"
-                                         BackgroundResourceKey="MenuBarBackground" />
-                    <TextBlock Text="{Binding Path=(l10n:DisplayString.sSettings_Appearance_Dock)}"
-                               Style="{StaticResource SettingGroupHeader}" />
-                    <self:BarColorEditor x:Name="DockColorsEditor" Value="{Binding DockColors}"
-                                         TextResourceKey="TaskbarItemForeground"
-                                         BackgroundResourceKey="TaskbarBottomBackground" />
+                    <StackPanel Orientation="Horizontal" Margin="5,0,0,12">
+                        <Button x:Name="ApplyDesktopFont" Click="ApplyDesktopFont_Click" Padding="8,4" Margin="0,0,6,0"
+                                Content="{Binding Path=(l10n:DisplayString.sSettings_Appearance_ApplyFont)}" />
+                        <Button x:Name="DiscardDesktopFont" Click="DiscardDesktopFont_Click" Padding="8,4"
+                                Content="{Binding Path=(l10n:DisplayString.sSettings_Appearance_DiscardFont)}" />
+                    </StackPanel>
+                    <TabControl x:Name="BarAppearanceTabs" Background="#ff191a1e" BorderBrush="#ff373940">
+                        <TabControl.Resources>
+                            <Style TargetType="{x:Type TabItem}" />
+                        </TabControl.Resources>
+                        <TabItem Header="{Binding Path=(l10n:DisplayString.sSettings_MenuBar)}">
+                            <self:BarColorEditor x:Name="MenuColorsEditor" Value="{Binding MenuBarColors}" Margin="6"
+                                                 TextResourceKey="MenuHeaderForeground"
+                                                 BackgroundResourceKey="MenuBarBackground" />
+                        </TabItem>
+                        <TabItem x:Name="DockAppearanceTab" Header="{Binding Path=(l10n:DisplayString.sSettings_Appearance_Dock)}">
+                            <self:BarColorEditor x:Name="DockColorsEditor" Value="{Binding DockColors}" Margin="6"
+                                                 TextResourceKey="TaskbarItemForeground"
+                                                 BackgroundResourceKey="TaskbarBottomBackground" />
+                        </TabItem>
+                    </TabControl>
                 </StackPanel>
             </TabItem>
 

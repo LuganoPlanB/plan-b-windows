@@ -237,6 +237,47 @@ namespace PlanBDesktop.Tests
             }
             finally { BindingConfigurationState.Stage(old); }
         }
+        [Theory]
+        [InlineData(true, "Win+Alt+D")]
+        [InlineData(false, "Win+S")]
+        public void CalendarAndSearchCanBeReenabledWhenWindowsOwnsTheShortcut(bool calendar, string shortcut)
+        {
+            BindingChord.TryParse(shortcut, out var chord);
+            var native = new Native();
+            native.Denied.Add(chord);
+            var settings = new Settings { EnablePlanBMenuHotKey = false, EnableMenuExtraClock = calendar, EnableMenuExtraSearch = !calendar };
+            using var config = new SettingsConfiguration(settings, null, _ => { });
+            var prior = BindingConfigurationState.Current;
+            using var service = new DesktopBindingService(settings, new CommandStub(), new Actions(), new Targets(), native.Acquire);
+            try
+            {
+                service.Activate();
+                SetEnabled(false);
+                SetEnabled(true);
+                Assert.True(calendar ? settings.EnableMenuExtraClock : settings.EnableMenuExtraSearch);
+                Assert.DoesNotContain(chord, native.Callbacks.Keys);
+                Assert.Equal(2, native.Attempts[chord]);
+                Assert.Null(service.LastFailure);
+
+                var candidate = new DesktopConfigurationCandidate(Bindings: Parse("[keybindings]\n'Ctrl+Alt+A'='shell.about'"));
+                Assert.True(candidate.Apply(config).Applied);
+                Assert.Equal(2, native.Attempts[chord]);
+
+                SetEnabled(false);
+                native.Denied.Clear();
+                SetEnabled(true);
+                Assert.Contains(chord, native.Callbacks.Keys);
+                Assert.Equal(3, native.Attempts[chord]);
+            }
+            finally { BindingConfigurationState.Stage(prior); }
+
+            void SetEnabled(bool enabled)
+            {
+                if (calendar) settings.EnableMenuExtraClock = enabled;
+                else settings.EnableMenuExtraSearch = enabled;
+            }
+        }
+
         [Fact]
         public void NewSavedLegacyCollisionIsRejectedAndInheritedPrioritySurvivesReload()
         {

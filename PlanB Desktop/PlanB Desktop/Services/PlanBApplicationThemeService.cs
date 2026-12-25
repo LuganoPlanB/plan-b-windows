@@ -35,6 +35,7 @@ namespace PlanBDesktop.Services
         private readonly Settings _settings;
         private RegistryEventWatcher _watcher;
         private AppearanceRuntime _appearance;
+        private (bool Active, DesktopFontPreference Font) _menuBarFontPreview;
 
         public PlanBApplicationThemeService(ILogger<PlanBApplicationThemeService> logger, Settings settings)
         {
@@ -221,24 +222,42 @@ namespace PlanBDesktop.Services
             }
         }
 
+        internal void PreviewMenuBarFont(DesktopFontPreference font)
+        {
+            _menuBarFontPreview = (true, font);
+            SetFontResources("MenuBarFont", font);
+        }
+
+        internal void EndMenuBarFontPreview()
+        {
+            if (!_menuBarFontPreview.Active) return;
+            _menuBarFontPreview = default;
+            SetFontResources("MenuBarFont", _settings.DesktopFont);
+        }
+
         private void RefreshDesktopFont()
         {
+            SetFontResources("DesktopFont", _settings.DesktopFont);
+            SetFontResources("MenuBarFont", _menuBarFontPreview.Active ? _menuBarFontPreview.Font : _settings.DesktopFont);
+        }
+
+        private static void SetFontResources(string prefix, DesktopFontPreference preference)
+        {
             var resources = PlanBApplication.Current.Resources;
-            var preference = _settings.DesktopFont;
             var family = string.IsNullOrWhiteSpace(preference?.Family) ? null :
                 System.Windows.Media.Fonts.SystemFontFamilies.FirstOrDefault(font =>
                     string.Equals(font.Source, preference.Family, StringComparison.OrdinalIgnoreCase));
             if (family == null)
             {
-                resources.Remove("DesktopFontFamily");
-                resources.Remove("DesktopFontWeight");
-                resources.Remove("DesktopFontStyle");
+                resources.Remove(prefix + "Family");
+                resources.Remove(prefix + "Weight");
+                resources.Remove(prefix + "Style");
                 return;
             }
 
-            resources["DesktopFontFamily"] = family;
-            resources["DesktopFontWeight"] = preference.Bold ? FontWeights.Bold : FontWeights.Normal;
-            resources["DesktopFontStyle"] = preference.Italic ? FontStyles.Italic : FontStyles.Normal;
+            resources[prefix + "Family"] = family;
+            resources[prefix + "Weight"] = preference.Bold ? FontWeights.Bold : FontWeights.Normal;
+            resources[prefix + "Style"] = preference.Italic ? FontStyles.Italic : FontStyles.Normal;
         }
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)

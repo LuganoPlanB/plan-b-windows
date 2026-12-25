@@ -24,51 +24,65 @@
     <Window.DataContext>
         <l10n:DisplayString />
     </Window.DataContext>
-    <DockPanel Style="{StaticResource MenuBarStyle}"
+    <DockPanel x:Name="PlanBMenuBarContainer"
+               Style="{StaticResource MenuBarStyle}"
                Opacity="{DynamicResource AppearanceOpacity}"
-               Margin="{DynamicResource AppearanceSpacing}"
-               x:Name="PlanBMenuBarContainer">
-        <StackPanel Orientation="Horizontal"
-                    VerticalAlignment="Top"
-                    Width="Auto"
-                    x:Name="PlanBMenuBar">
-            <Menu x:Name="ComposedMenu" Style="{StaticResource PlanBMenuBarMainContainerStyle}">
-                <MenuItem Style="{StaticResource PlanBMenuItemPlanBMenuStyle}"
-                          Name="PlanBMenu">
-                    <MenuItem.Header>
-                        <Image Name="MenuIcon"
-                               Source="{DynamicResource MenuIcon}"
-                               Width="38"
-                               Height="22" />
-                    </MenuItem.Header>
-					<MenuItem />
-                </MenuItem>
-                <MenuItem Header="{Binding Path=(l10n:DisplayString.sProgramsMenu)}"
-                          Name="ProgramsMenu"
-                          AllowDrop="True"
-                          ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}"
-                          StaysOpenOnClick="True">
-                    <MenuItem StaysOpenOnClick="True">
+               Margin="{DynamicResource AppearanceSpacing}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" VerticalAlignment="Top"
+                    Height="{DynamicResource AppearanceMenuHeaderHeight}"
+                    Margin="12,-2,4,0" Padding="0,1,0,0">
+                <TextBlock x:Name="ActiveApplication"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           FontFamily="{DynamicResource MenuBarFontFamily}"
+                           FontWeight="{DynamicResource MenuBarFontWeight}"
+                           FontStyle="{DynamicResource MenuBarFontStyle}"
+                           FontSize="{DynamicResource LargeFontSize}"
+                           Foreground="{DynamicResource MenuHeaderForeground}"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top"
+                        x:Name="PlanBMenuBar">
+                <Menu x:Name="ComposedMenu" Style="{StaticResource PlanBMenuBarMainContainerStyle}">
+                    <MenuItem Style="{StaticResource PlanBMenuItemPlanBMenuStyle}"
+                              Name="PlanBMenu">
                         <MenuItem.Header>
-                            <control:ProgramsMenu x:Name="programsMenuControl" />
+                            <Image Name="MenuIcon"
+                                   Source="{DynamicResource MenuIcon}"
+                                   Width="38"
+                                   Height="22" />
                         </MenuItem.Header>
+                        <MenuItem />
                     </MenuItem>
-                </MenuItem>
-				<MenuItem Header="{Binding Path=(l10n:DisplayString.sPlacesMenu)}"
-						  Name="PlacesMenu">
-					<MenuItem />
-				</MenuItem>
-            </Menu>
-        </StackPanel>
-        <Grid
-                    DockPanel.Dock="Right"
-                    VerticalAlignment="Top"
-                    Height="24"
-                    HorizontalAlignment="Right"
-                    x:Name="MenuExtrasHost"
-                    Margin="0,0,0,0">
+                    <MenuItem Header="{Binding Path=(l10n:DisplayString.sProgramsMenu)}"
+                              Name="ProgramsMenu"
+                              AllowDrop="True"
+                              ItemContainerStyle="{StaticResource PlanBMenuItemContainerStyle}"
+                              StaysOpenOnClick="True">
+                        <MenuItem StaysOpenOnClick="True">
+                            <MenuItem.Header>
+                                <control:ProgramsMenu x:Name="programsMenuControl" />
+                            </MenuItem.Header>
+                        </MenuItem>
+                    </MenuItem>
+                    <MenuItem Header="{Binding Path=(l10n:DisplayString.sPlacesMenu)}"
+                              Name="PlacesMenu">
+                        <MenuItem />
+                    </MenuItem>
+                </Menu>
+                <Grid x:Name="NavigationFillHost" MinWidth="16" />
+            </StackPanel>
+            <Grid Grid.Column="2"
+                  VerticalAlignment="Top"
+                  Height="24"
+                  HorizontalAlignment="Right"
+                  x:Name="MenuExtrasHost" />
         </Grid>
-        <!-- Last item added to DockPanel fills the remaining space! -->
-        <Grid x:Name="NavigationFillHost" />
     </DockPanel>
 </objectModel:PlanBAppBarWindow>
