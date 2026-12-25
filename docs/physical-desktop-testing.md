@@ -18,9 +18,9 @@ retain its TRX/coverage, then build the controlled host against that exact outpu
 
 ```powershell
 ./build.ps1 -Target Build -Profile x64
-dotnet build 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/CairoDesktop.ComponentHost.csproj' `
+dotnet build 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/PlanBDesktop.ComponentHost.csproj' `
   -c Release -f net10.0-windows -p:Platform=x64 -r win-x64 `
-  -p:RestoreLockedMode=true "-p:CairoComponentBin=$bin" --artifacts-path artifacts/physical-host
+  -p:RestoreLockedMode=true "-p:PlanBComponentBin=$bin" --artifacts-path artifacts/physical-host
 ```
 
 `$bin` must be the unique production output of this checkout. Retain the host's
@@ -260,7 +260,7 @@ stranded hidden taskbar; do not weaken assertions to continue.
 ## Focus fixture process isolation
 
 The strict real-WPF region reorder/focus regression lives only in
-`CairoDesktop.FolderView.Tests.HorizontalRegionHostFocusTests`, in the existing
+`PlanBDesktop.FolderView.Tests.HorizontalRegionHostFocusTests`, in the existing
 FolderView test process. The application suite deliberately shuts down a real
 `Application` in lifecycle tests; that irreversible process state cannot be
 reused by a later focus fixture. The test waits for loaded input presentation and
@@ -326,7 +326,7 @@ and the real accessible task-list control name, not only a focused container.
 
 `DesktopTransitions` requires `syntheticProfileManifest`, a
 workspace-relative, SHA-256-pinned entry in `files`. Use the scenario's fixed
-profile JSON under `Cairo Desktop/Tests/PhysicalFixtures`. It is reviewed input,
+profile JSON under `PlanB Desktop/Tests/PhysicalFixtures`. It is reviewed input,
 not an existing profile snapshot. The scenario retains fresh-profile admission;
 only ongoing transition scale admission accepts the matching owned profile.
 The live transition wrapper consumes three ordered away/restored pairs for
@@ -358,7 +358,7 @@ show the pointer outside the Explorer taskbar, so its causal benefit is unproven
 ## Exact installed package recovery
 
 `InstalledRecovery` is an external UIA/controller scenario. Its tested windows
-belong to the canonical installed shipping `CairoDesktop.exe`; the controller
+belong to the canonical installed shipping `PlanBDesktop.exe`; the controller
 never loads a substitute application, fault extension, or shipping hook. Its
 separate input and opaque capture backdrop windows are not product evidence.
 The per-user installation must first be authorized for the disposable console.
@@ -382,11 +382,11 @@ All five must share that directory and appear in `files`. Set `binaries` to the
 workspace-relative `publishDirectory` in the parent run's `summary.json`. Pin
 its complete payload, all controller output files, the usual physical scripts,
 `scripts/PhysicalInstalled.Contract.cs`, and
-`Cairo Desktop/Tests/PhysicalFixtures/InstalledRecovery.Profile.json`. The latter
+`PlanB Desktop/Tests/PhysicalFixtures/InstalledRecovery.Profile.json`. The latter
 is `syntheticProfileManifest`. Use `scenario: "InstalledRecovery"`, the usual
 reviewed machine/SID/session/source/toolchain/display/output fields, and a
 per-scale `timeoutSeconds` up to 1200. `allowSearchHostRecovery` stays false.
-The host build command is unchanged; point `CairoComponentBin` at that exact
+The host build command is unchanged; point `PlanBComponentBin` at that exact
 retained publish directory. No installation path override is accepted.
 
 Before mutation the controller requires absent canonical install, current-user

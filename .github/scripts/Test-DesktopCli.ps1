@@ -19,7 +19,7 @@ $source = "# Budget-private-2026.xlsx tab-CANARY C:\Private\Docs\`nschema=1`n[ta
 [IO.File]::WriteAllText((Join-Path $config 'aliases.toml'), "schema=1`n[aliases.exe]`n'idea64.exe'='開発 😀'`n")
 $checks = [Collections.Generic.List[object]]::new()
 $commands = [Collections.Generic.List[object]]::new()
-$initialShells = @(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+$initialShells = @(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 if ($initialShells.Count -ne 0) { throw 'Requires no real running shell; fixture owns instance' }
 function Invoke-Cli([string[]]$Arguments, [int]$Exit = 0) {
     $start = [Diagnostics.ProcessStartInfo]::new($cli)
@@ -91,7 +91,7 @@ try {
         Invoke-Cli @('commands','list','--import-upstream-profile') 2 | Out-Null
         Pass "$phase/preserve-import-boundary"
         $image = Join-Path $root "DistinctTool-$phase.exe"
-        [IO.File]::Copy((Join-Path (Split-Path $instanceExe) 'CairoDesktop.CliFixture.dll'), $image)
+        [IO.File]::Copy((Join-Path (Split-Path $instanceExe) 'PlanBDesktop.CliFixture.dll'), $image)
         $suggestions = Invoke-Cli @('aliases','suggest','--image',$image,'--json') | ConvertFrom-Json
         if (@($suggestions.Suggestions).Count -lt 1) { throw 'Explicit metadata inventory returned no safe suggestions' }
         Pass "$phase/suggestions"
@@ -100,7 +100,7 @@ try {
         Pass "$phase/selected-suggestion"
         $widgets = Invoke-Cli @('widgets','list')
         if ($widgets -notmatch 'quicklaunch' -or $widgets -match 'show-desktop') { throw 'Text output has an invalid widget inventory' }
-        if (@(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count -ne 0) { throw 'CLI started a desktop' }
+        if (@(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count -ne 0) { throw 'CLI started a desktop' }
         if ([IO.File]::ReadAllText($desktop) -cne $source) { throw 'CLI changed source config' }
         if ($hostProcess -and $hostProcess.HasExited) { throw 'CLI disturbed running configuration instance' }
         Pass "$phase/text-and-no-desktop"

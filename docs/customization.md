@@ -10,7 +10,7 @@ From a clean source checkout, use x64 PowerShell 7 and the pinned .NET 10 SDK:
 ```powershell
 ./build.ps1 -Target Publish -Profile x64
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
-$cli = (Resolve-Path '.\Cairo Desktop\Cairo Desktop\bin\Release\net10.0-windows\publish-x64\PlanB.Cli.exe').Path
+$cli = (Resolve-Path '.\PlanB Desktop\PlanB Desktop\bin\Release\net10.0-windows\publish-x64\PlanB.Cli.exe').Path
 $config = (Resolve-Path '.\samples\Configuration\combined').Path
 $export = Join-Path (Get-Location) 'selected-aliases.toml'
 ```
@@ -72,9 +72,9 @@ optional `desktop.toml`, `aliases.toml`, `menus.toml`, `keybindings.toml`,
 `rules.toml` and a selected `themes\name.toml`. Copy the chosen example's contents
 into this directory only after reviewing and backing up existing files; merge
 keys instead of overwriting unrelated edits. Never copy a sample over
-`CairoAppConfig.xml` or `settings.json`.
+`PlanBAppConfig.xml` or `PlanBSettings.json`.
 
-Built-in values, saved `%LOCALAPPDATA%\PlanB.Windows\settings.json` preferences
+Built-in values, saved `%LOCALAPPDATA%\PlanB.Windows\PlanBSettings.json` preferences
 and explicit TOML fields apply in that order. Explicit or derived TOML ownership
 disables the corresponding Settings control. Remove a field to restore its saved
 preference; `schema = 1` alone owns no individual setting. Removing `menus.toml`

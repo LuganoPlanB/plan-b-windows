@@ -6,12 +6,12 @@ stable because extensions and WPF resources use them.
 
 | Component | Responsibility and boundary |
 | --- | --- |
-| `Cairo Desktop/Cairo Desktop/` | Application entry (`Program.cs`), WPF application lifecycle, Settings UI and themes. `SettingsUI.xaml` binds to the injected settings object. `SettingsUI.xaml.cs` also coordinates UI services and immediate presentation changes. |
-| `Cairo Desktop/CairoDesktop.Application/` | Interfaces consumed by the application and service implementations. Keep external effects behind the existing contracts when a test needs isolation. |
-| `Cairo Desktop/CairoDesktop.Infrastructure/` | Dependency injection, command-line options, shell/window/extension/update services. `Services/WindowManager.cs` owns display orchestration. `DisplayChangeState.cs` bounds reentrant requests. `LifecycleShutdown.cs` coordinates shutdown. |
-| `Cairo Desktop/CairoDesktop.Common/` | Shared settings, profile identity, localization, folder views and persistence. `ApplicationIdentity.cs` defines separate profile roots and explicit import. `Settings.cs`, `SettingsFile.cs` and `SettingsStore.cs` provide validation and serialized atomic persistence. `StacksManager.cs` and `StacksPersistence.cs` retain stack locations. |
-| `Cairo Desktop/CairoDesktop.AppGrabber/` | Application categories and shortcuts. `AppGrabberService.cs` uses the persistence helpers in this project for XML validation and recovery. |
-| `Cairo Desktop/CairoDesktop.MenuBar/`, `Cairo Desktop/CairoDesktop.Taskbar/` | WPF stacks/menu and taskbar surfaces. `StacksScroller.xaml.cs` consumes shared folder views. Explorer owns the desktop. |
+| `PlanB Desktop/PlanB Desktop/` | Application entry (`Program.cs`), WPF application lifecycle, Settings UI and themes. `SettingsUI.xaml` binds to the injected settings object. `SettingsUI.xaml.cs` also coordinates UI services and immediate presentation changes. |
+| `PlanB Desktop/PlanBDesktop.Application/` | Interfaces consumed by the application and service implementations. Keep external effects behind the existing contracts when a test needs isolation. |
+| `PlanB Desktop/PlanBDesktop.Infrastructure/` | Dependency injection, command-line options, shell/window/extension/update services. `Services/WindowManager.cs` owns display orchestration. `DisplayChangeState.cs` bounds reentrant requests. `LifecycleShutdown.cs` coordinates shutdown. |
+| `PlanB Desktop/PlanBDesktop.Common/` | Shared settings, profile identity, localization, folder views and persistence. `ApplicationIdentity.cs` defines separate profile roots and explicit import. `Settings.cs`, `SettingsFile.cs` and `SettingsStore.cs` provide validation and serialized atomic persistence. `StacksManager.cs` and `StacksPersistence.cs` retain stack locations. |
+| `PlanB Desktop/PlanBDesktop.AppGrabber/` | Application categories and shortcuts. `AppGrabberService.cs` uses the persistence helpers in this project for XML validation and recovery. |
+| `PlanB Desktop/PlanBDesktop.MenuBar/`, `PlanB Desktop/PlanBDesktop.Taskbar/` | WPF stacks/menu and taskbar surfaces. `StacksScroller.xaml.cs` consumes shared folder views. Explorer owns the desktop. |
 | ManagedShell NuGet dependency | Shell objects, shell notifications, app bars and Windows integration. Keep COM work on its owning thread. Do not move shell access into a background sort comparer. Versions are selected in `Directory.Packages.props` and recorded in project lock files. |
 | `Installer/`, `scripts/`, `.github/`, `build.ps1` | Per-user development packaging, guarded hosted checks and shared verification entry points. Installation and desktop mutation belong to disposable hosted Windows checks described in [TESTING](TESTING.md). |
 
@@ -47,8 +47,8 @@ The console companion shares these readers without starting WPF or plugins.
 See [editing and ownership](customization.md) and [configuration grammar](desktop-configuration.md).
 
 For a settings change such as `ProgramsMenuLayout`, start at its radio controls in
-`Cairo Desktop/Cairo Desktop/SettingsUI.xaml`, then its property in
-`Cairo Desktop/CairoDesktop.Common/Settings.cs`. The setter raises
+`PlanB Desktop/PlanB Desktop/SettingsUI.xaml`, then its property in
+`PlanB Desktop/PlanBDesktop.Common/Settings.cs`. The setter raises
 `PropertyChanged`. The settings instance queues persistence through `SettingsFile`
 and `SettingsWriter`, which calls `SettingsAtomicWrite` in `SettingsWriter.cs`.
 Loading uses `SettingsStore` to select the primary, backup or defaults.
@@ -57,7 +57,7 @@ consumer too, since a saved value alone does not establish a visible effect.
 Use the settings regression cases and [profile recovery contract](development-profile.md#settings-recovery).
 
 For a folder event, follow ManagedShell's file property notification into
-`Cairo Desktop/CairoDesktop.Common/FolderView.cs` (`File_PropertyChanged`,
+`PlanB Desktop/PlanBDesktop.Common/FolderView.cs` (`File_PropertyChanged`,
 `QueueRefresh`, `PrepareSnapshot`). Refresh runs on the view dispatcher and
 captures timestamp keys through `FolderSortSnapshot.cs`. Comparison performs no
 metadata I/O. Collection changes maintain subscriptions and invalidate stale
@@ -72,8 +72,8 @@ If your checkout contains the original merge, compare it with your branch locall
 ```sh
 git status --short
 git diff --stat 8a58939 HEAD
-git diff 8a58939 HEAD -- 'Cairo Desktop/CairoDesktop.Common/Settings.cs'
-git diff 8a58939 HEAD -- 'Cairo Desktop/CairoDesktop.Common/FolderView.cs'
+git diff 8a58939 HEAD -- 'PlanB Desktop/PlanBDesktop.Common/Settings.cs'
+git diff 8a58939 HEAD -- 'PlanB Desktop/PlanBDesktop.Common/FolderView.cs'
 git log --oneline 8a58939..HEAD
 ```
 
@@ -83,7 +83,7 @@ data compatibility, sorting and layout invariants visible. Prefer small changes
 with focused regressions. Upstream synchronization is a separately reviewed
 operation. This comparison only reads local objects.
 
-`SettingsUI.xaml.cs` and `Cairo Desktop/CairoDesktop.Common/Localization/Language.cs`
+`SettingsUI.xaml.cs` and `PlanB Desktop/PlanBDesktop.Common/Localization/Language.cs`
 are large conflict areas. Keep edits local and avoid formatting unrelated lines.
 For translation completeness, compare each locale dictionary's keys with `en_US`
 in `Language.cs`, report missing and extra keys, and check new strings in the real
@@ -97,7 +97,7 @@ import collections
 import pathlib
 import re
 
-text = pathlib.Path('Cairo Desktop/CairoDesktop.Common/Localization/Language.cs').read_text(encoding='utf-8-sig')
+text = pathlib.Path('PlanB Desktop/PlanBDesktop.Common/Localization/Language.cs').read_text(encoding='utf-8-sig')
 locales = {}
 for name, body in re.findall(r'Dictionary<string, string>\s+(\w+)\s*=.*?\{(.*?)\n\s*\};', text, re.S):
     keys = re.findall(r'\{\s*"([^"\\]+)"\s*,', body)

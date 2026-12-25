@@ -1,0 +1,89 @@
+﻿using PlanBDesktop.Application.Interfaces;
+using PlanBDesktop.Application.Structs;
+using PlanBDesktop.Common;
+using PlanBDesktop.Common.Localization;
+using PlanBDesktop.Infrastructure.ObjectModel;
+using ManagedShell.ShellFolders;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PlanBDesktop.Commands
+{
+    public class AddStackCommand : IPlanBCommand
+    {
+        public IPlanBCommandInfo Info => _info;
+
+        private readonly AddStackCommandInfo _info = new AddStackCommandInfo();
+
+        public bool Execute(params (string name, object value)[] parameters)
+        {
+            string path = "";
+
+            foreach (var parameter in parameters)
+            {
+                switch (parameter.name)
+                {
+                    case "Path":
+                        if (parameter.value is string _path)
+                        {
+                            path = _path;
+                        }
+                        break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            return StacksManager.Instance.AddLocation(path);
+        }
+    }
+
+    public class AddStackCommandInfo : IShellItemCommandInfo, IShellFolderCommandInfo
+    {
+        public string Identifier => "AddStack";
+
+        public string Description => "Adds the specified folder as a stack.";
+
+        public string Label => DisplayString.sInterface_AddToStacks;
+
+        public bool IsAvailable => true;
+
+        private List<PlanBCommandParameter> _parameters = new List<PlanBCommandParameter>()
+        {
+            new PlanBCommandParameter {
+                Name = "Path",
+                Description = "Location to add as a stack",
+                IsRequired = true
+            }
+        };
+
+        public IReadOnlyCollection<PlanBCommandParameter> Parameters => _parameters;
+
+        public string LabelForShellFolder(ShellFolder folder)
+        {
+            return Label;
+        }
+
+        public string LabelForShellItem(ShellItem item)
+        {
+            return Label;
+        }
+
+        public bool IsAvailableForShellItem(ShellItem item)
+        {
+            if (!item.IsNavigableFolder)
+            {
+                return false;
+            }
+            return !StacksManager.Instance.StackLocations.Any(location => location.Path == item.Path);
+        }
+
+        public bool IsAvailableForShellFolder(ShellFolder folder)
+        {
+            return !StacksManager.Instance.StackLocations.Any(location => location.Path == folder.Path);
+        }
+    }
+}

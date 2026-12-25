@@ -11,7 +11,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace CairoDesktop.Testing.Physical
+namespace PlanBDesktop.Testing.Physical
 {
     public sealed class PhysicalGuardException : Exception
     {
@@ -360,7 +360,7 @@ namespace CairoDesktop.Testing.Physical
             if (review.Scenario == "WidgetSdkSample")
                 foreach (string leaf in new[] { "PlanB.SampleWidget.dll", "widget.json" })
                     Require(expected.ContainsKey(Path.Combine(Path.GetDirectoryName(host), "sdk-sample", leaf)), "physical-required-sample-file");
-            Require(Path.GetFileName(host) == "CairoDesktop.ComponentHost.dll" && File.Exists(Path.Combine(binaries, "CairoDesktop.dll")), "physical-reviewed-host");
+            Require(Path.GetFileName(host) == "PlanBDesktop.ComponentHost.dll" && File.Exists(Path.Combine(binaries, "PlanBDesktop.dll")), "physical-reviewed-host");
             foreach (string directory in new[] { Path.GetDirectoryName(host), binaries })
             {
                 var pending = new Stack<string>(); pending.Push(directory);

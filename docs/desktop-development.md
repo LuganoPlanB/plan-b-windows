@@ -7,8 +7,8 @@ running. Close Plan-B Windows with **Exit Plan-B Windows** before rebuilding.
 From the repository root, publish a Debug build and start it explicitly:
 
 ```powershell
-dotnet publish 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true --no-self-contained -o artifacts/companion-debug
-./artifacts/companion-debug/CairoDesktop.exe
+dotnet publish 'PlanB Desktop/PlanB Desktop/PlanB Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true --no-self-contained -o artifacts/companion-debug
+./artifacts/companion-debug/PlanBDesktop.exe
 ```
 
 After editing C# or XAML, exit, rebuild, and start again. A failed build leaves
@@ -29,17 +29,17 @@ The live coordinator keeps the process and unaffected controls; invalid saves
 keep the last good complete generation. Appearance changes swap validated
 resources, respecting high contrast. Source changes require the manual rebuild and restart described above.
 
-Paths below start in `Cairo Desktop/`.
+Paths below start in `PlanB Desktop/`.
 
 | Change | Start here | Keep in mind |
 | --- | --- | --- |
-| Main menu commands and groups | `CairoDesktop.MenuBar/MainMenuLayout.cs` | Entries are registered command IDs. Empty entries separate groups. Extension items follow Windows Settings. |
-| Main menu and Places controls | `CairoDesktop.MenuBar/MenuBar.Menus.cs` | The first open creates controls. Availability changes can hide items after that. Detach handlers when the window closes. |
-| Programs, stacks and extras | `CairoDesktop.MenuBar/MenuBar.xaml`, `ProgramsMenu.xaml.cs`, `StacksContainer.xaml` | App Grabber owns saved groups and Quick Launch. Stacks fill the remaining width. Extras start and stop per window. |
-| Which windows appear on which screen | `CairoDesktop.Taskbar/TaskbarFilter.cs` | The primary bar picks up windows whose monitor disappeared. The popup task list has a separate, unfiltered source. |
-| Grouping, button widths and styles | `CairoDesktop.Taskbar/TaskbarLayout.cs` and `Taskbar.xaml` | Style 0 uses Programs categories. Style 2 uses one button per group. An exact fit uses the condensed appearance. |
-| Clicks, previews and drag targets | `CairoDesktop.Taskbar/TaskButton.xaml.cs` and `QuickLaunchButton.xaml.cs` | Running windows and pinned shortcuts handle input separately. |
-| Edge, auto-hide or reserved space | `CairoDesktop.Common/BarPlacement.cs` and `Settings.cs` | Saved mode numbers are part of existing profiles. Changing a setting can change another one before listeners run. |
+| Main menu commands and groups | `PlanBDesktop.MenuBar/MainMenuLayout.cs` | Entries are registered command IDs. Empty entries separate groups. Extension items follow Windows Settings. |
+| Main menu and Places controls | `PlanBDesktop.MenuBar/MenuBar.Menus.cs` | The first open creates controls. Availability changes can hide items after that. Detach handlers when the window closes. |
+| Programs, stacks and extras | `PlanBDesktop.MenuBar/MenuBar.xaml`, `ProgramsMenu.xaml.cs`, `StacksContainer.xaml` | App Grabber owns saved groups and Quick Launch. Stacks fill the remaining width. Extras start and stop per window. |
+| Which windows appear on which screen | `PlanBDesktop.Taskbar/TaskbarFilter.cs` | The primary bar picks up windows whose monitor disappeared. The popup task list has a separate, unfiltered source. |
+| Grouping, button widths and styles | `PlanBDesktop.Taskbar/TaskbarLayout.cs` and `Taskbar.xaml` | Style 0 uses Programs categories. Style 2 uses one button per group. An exact fit uses the condensed appearance. |
+| Clicks, previews and drag targets | `PlanBDesktop.Taskbar/TaskButton.xaml.cs` and `QuickLaunchButton.xaml.cs` | Running windows and pinned shortcuts handle input separately. |
+| Edge, auto-hide or reserved space | `PlanBDesktop.Common/BarPlacement.cs` and `Settings.cs` | Saved mode numbers are part of existing profiles. Changing a setting can change another one before listeners run. |
 
 ## How the bars interact
 
@@ -64,12 +64,12 @@ hover behavior, test moving the pointer between the two bars and into a popup.
 
 ## Check a change
 
-`Tests/Cairo Desktop.Tests/BarBehaviorTests.cs` records the current menu order,
+`Tests/PlanB Desktop.Tests/BarBehaviorTests.cs` records the current menu order,
 display modes, button sizes and settings notifications. Run the focused tests
 from the repository root.
 
 ```powershell
-dotnet test 'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj' -c Release -f net10.0-windows --filter FullyQualifiedName~BarBehaviorTests
+dotnet test 'PlanB Desktop/Tests/PlanB Desktop.Tests/PlanB Desktop.Tests.csproj' -c Release -f net10.0-windows --filter FullyQualifiedName~BarBehaviorTests
 ```
 
 The fixture uses a PowerShell child so it can exercise shutdown, failed edits

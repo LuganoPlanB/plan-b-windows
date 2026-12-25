@@ -117,7 +117,7 @@ Check 'launcher rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'launcher-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'launcher scenario retains source pin and synthetic-only capture routing' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"LauncherNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$LauncherNames' -or $wrapperSource -notmatch '\$TaskbarNames,\$ProgramsRecovery,\$LauncherNames') { throw 'Missing launcher guard routing' }
@@ -129,7 +129,7 @@ Check 'tray rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'tray-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'tray settings scenario retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"TraySettingsNames"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$TraySettingsNames' -or $wrapperSource -notmatch '\$LauncherNames,\$TraySettingsNames') { throw 'Missing tray guard routing' }
@@ -141,7 +141,7 @@ Check 'task interaction rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'interactions-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'task interaction routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"TaskInteractions"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$TaskInteractions' -or $wrapperSource -notmatch '\$TraySettingsNames,\$TaskInteractions') { throw 'Missing interaction guard routing' }
@@ -153,7 +153,7 @@ Check 'live reload rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'reload-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'live reload routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"SettingsLiveReload"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$SettingsLiveReload' -or $wrapperSource -notmatch '\$TaskInteractions,\$SettingsLiveReload') { throw 'Missing live reload guards' }
@@ -165,7 +165,7 @@ Check 'alias refresh rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'aliases-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'alias refresh routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"AliasRefresh"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$AliasRefresh' -or $wrapperSource -notmatch '\$SettingsLiveReload,\$AliasRefresh') { throw 'Missing alias refresh guards' }
@@ -177,16 +177,16 @@ Check 'alias editor rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'alias-editor-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'alias editor routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"AliasEditor"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$AliasEditor' -or $wrapperSource -notmatch '\$AliasRefresh,\$AliasEditor') { throw 'Missing alias editor guards' }
 }
 Check 'synthetic settings bootstrap supports current and historical binaries' {
-    $bootstrap = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/SyntheticSettings.cs') -Raw
+    $bootstrap = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/SyntheticSettings.cs') -Raw
     if ($bootstrap -notmatch '"_startup"' -or $bootstrap -notmatch '"published"' -or $bootstrap -notmatch '"_isInitializing"' -or $bootstrap -notmatch '"instance"') { throw 'Missing bootstrap compatibility' }
     foreach ($name in 'ComponentScenario','LauncherNamesScenario','ProgramsRecoveryScenario','SettingsUpdateScenario','TaskInteractionsScenario','TaskbarNamesScenario','TraySettingsNamesScenario','MenuCompositionScenario') {
-        $source = Get-Content -LiteralPath (Join-Path $repo "Cairo Desktop/Tests/CairoDesktop.ComponentHost/$name.cs") -Raw
+        $source = Get-Content -LiteralPath (Join-Path $repo "PlanB Desktop/Tests/PlanBDesktop.ComponentHost/$name.cs") -Raw
         if ($source -notmatch 'SyntheticSettings.Publish' -or $source -match 'GetField\("instance"|GetField\("_isInitializing"') { throw 'Stale synthetic bootstrap' }
     }
 }
@@ -197,7 +197,7 @@ Check 'menu composition rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'menus-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'menu composition routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"MenuComposition"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$MenuComposition' -or $wrapperSource -notmatch '\$AliasEditor,\$MenuComposition') { throw 'Missing menu composition guards' }
@@ -209,12 +209,12 @@ Check 'menu extras host rejection has no output side effects' {
     if (Test-Path (Join-Path $workspace 'widgets-must-not-exist')) { throw 'Output created before preflight' }
 }
 Check 'menu extras routing retains source pin and exclusive selection' {
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"MenuExtrasHost"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$MenuExtrasHost' -or $wrapperSource -notmatch '\$MenuComposition,\$MenuExtrasHost' -or
         $wrapperSource -notmatch '\$MenuExtrasHost\) \{ @\(''MenuExtrasHost''\)' ) { throw 'Missing menu extras host guards' }
-    $scenario = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/MenuExtrasHostScenario.cs') -Raw
+    $scenario = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/MenuExtrasHostScenario.cs') -Raw
     if ($scenario -notmatch 'SyntheticSettings.Publish' -or $scenario -notmatch 'RestartExplorer' -or
         $scenario -notmatch 'menu-extras-host' -or $scenario -notmatch '\.uia.json') { throw 'Missing widget integration evidence' }
 }
@@ -223,7 +223,7 @@ Check 'navigation widgets cannot bypass explicit hosted review' {
 } -Reject
 Check 'navigation rejection preserves output and source pin guards' {
     if (Test-Path (Join-Path $workspace 'navigation-must-not-exist')) { throw 'Output created before preflight' }
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"NavigationWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$NavigationWidgets' -or $wrapperSource -notmatch '\$MenuExtrasHost,\$NavigationWidgets' -or
@@ -234,7 +234,7 @@ Check 'task widgets cannot bypass explicit hosted review' {
 } -Reject
 Check 'task widget routing retains source pin and exclusive selection' {
     if (Test-Path (Join-Path $workspace 'task-widgets-must-not-exist')) { throw 'Output created before preflight' }
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"TaskWidgets"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$TaskWidgets' -or $wrapperSource -notmatch '\$NavigationWidgets,\$TaskWidgets' -or
@@ -245,7 +245,7 @@ Check 'horizontal bars cannot bypass explicit hosted review' {
 } -Reject
 Check 'horizontal bar routing retains source pin and exclusive selection' {
     if (Test-Path (Join-Path $workspace 'horizontal-bars-must-not-exist')) { throw 'Output created before preflight' }
-    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'Cairo Desktop/Tests/CairoDesktop.ComponentHost/Program.cs') -Raw
+    $hostSource = Get-Content -LiteralPath (Join-Path $repo 'PlanB Desktop/Tests/PlanBDesktop.ComponentHost/Program.cs') -Raw
     $wrapperSource = Get-Content -LiteralPath (Join-Path $repo 'scripts/HostedDesktop.ps1') -Raw
     if ($hostSource -notmatch '"HorizontalBars"' -or $hostSource -notmatch 'if \(names\) VerifyTaskSource' -or
         $wrapperSource -notmatch '-not \$HorizontalBars' -or $wrapperSource -notmatch '\$TaskWidgets,\$HorizontalBars' -or

@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Path $output | Out-Null
 $id = 'PlanB.CompanionLogin.Tests.' + [Guid]::NewGuid().ToString('N')
 $install = Join-Path $output 'fixture installation, semi;colon'
 New-Item -ItemType Directory -Path $install | Out-Null
-Set-Content -LiteralPath (Join-Path $install 'CairoDesktop.exe') -Value 'Never executed: guard target fixture.'
+Set-Content -LiteralPath (Join-Path $install 'PlanBDesktop.exe') -Value 'Never executed: guard target fixture.'
 $shellKey = 'Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
 $runKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $ownership = "Software\$id\Ownership"
@@ -104,22 +104,22 @@ SectionEnd
     }
     $env:PLANB_LOGIN_FIXTURE_TARGET = $install
     $short = [Text.StringBuilder]::new(2048)
-    if (![CompanionLoginFixture]::GetShortPathName((Join-Path $install 'CairoDesktop.exe'),$short,2048)) { throw 'Short path query failed.' }
+    if (![CompanionLoginFixture]::GetShortPathName((Join-Path $install 'PlanBDesktop.exe'),$short,2048)) { throw 'Short path query failed.' }
     $cases = @(
         @{name='absent';state=@{exists=$false};exit=0},
         @{name='Explorer';state=@{exists=$true;kind='String';value='explorer.exe'};exit=0},
         @{name='third party';state=@{exists=$true;kind='String';value='"C:\Other, Shell; foreign\shell.exe" --user'};exit=0},
-        @{name='owned target';state=@{exists=$true;kind='String';value=(Join-Path $install 'CairoDesktop.exe')};exit=5},
-        @{name='quoted arguments';state=@{exists=$true;kind='String';value=('"' + $install + '\CairoDesktop.exe" /shell=true')};exit=5},
-        @{name='compound';state=@{exists=$true;kind='String';value=('explorer.exe, "' + $install + '\CairoDesktop.exe"')};exit=5},
-        @{name='slash and case';state=@{exists=$true;kind='String';value=($install + '\CairoDesktop.exe').Replace('\','/').ToUpperInvariant()};exit=5},
-        @{name='expanded';state=@{exists=$true;kind='ExpandString';value='"%PLANB_LOGIN_FIXTURE_TARGET%\CairoDesktop.exe"'};exit=5},
+        @{name='owned target';state=@{exists=$true;kind='String';value=(Join-Path $install 'PlanBDesktop.exe')};exit=5},
+        @{name='quoted arguments';state=@{exists=$true;kind='String';value=('"' + $install + '\PlanBDesktop.exe" /shell=true')};exit=5},
+        @{name='compound';state=@{exists=$true;kind='String';value=('explorer.exe, "' + $install + '\PlanBDesktop.exe"')};exit=5},
+        @{name='slash and case';state=@{exists=$true;kind='String';value=($install + '\PlanBDesktop.exe').Replace('\','/').ToUpperInvariant()};exit=5},
+        @{name='expanded';state=@{exists=$true;kind='ExpandString';value='"%PLANB_LOGIN_FIXTURE_TARGET%\PlanBDesktop.exe"'};exit=5},
         @{name='short path';state=@{exists=$true;kind='String';value=$short.ToString()};exit=5},
-        @{name='dot segment';state=@{exists=$true;kind='String';value=('"' + (Split-Path $install) + '\.\' + (Split-Path $install -Leaf) + '\CairoDesktop.exe"')};exit=5},
-        @{name='parent segment';state=@{exists=$true;kind='String';value=('"' + (Split-Path $install) + '\unused\..\' + (Split-Path $install -Leaf) + '\CairoDesktop.exe"')};exit=5},
-        @{name='repeated separators';state=@{exists=$true;kind='String';value=('"' + $install.Replace('\','\\') + '\\CairoDesktop.exe"')};exit=5},
-        @{name='compound normalized';state=@{exists=$true;kind='String';value=('explorer.exe, "' + (Split-Path $install) + '\unused\..\.\' + (Split-Path $install -Leaf) + '\CairoDesktop.exe" /argument')};exit=5},
-        @{name='expanded normalized';state=@{exists=$true;kind='ExpandString';value='"%PLANB_LOGIN_FIXTURE_TARGET%\..\fixture installation, semi;colon\CairoDesktop.exe"'};exit=5},
+        @{name='dot segment';state=@{exists=$true;kind='String';value=('"' + (Split-Path $install) + '\.\' + (Split-Path $install -Leaf) + '\PlanBDesktop.exe"')};exit=5},
+        @{name='parent segment';state=@{exists=$true;kind='String';value=('"' + (Split-Path $install) + '\unused\..\' + (Split-Path $install -Leaf) + '\PlanBDesktop.exe"')};exit=5},
+        @{name='repeated separators';state=@{exists=$true;kind='String';value=('"' + $install.Replace('\','\\') + '\\PlanBDesktop.exe"')};exit=5},
+        @{name='compound normalized';state=@{exists=$true;kind='String';value=('explorer.exe, "' + (Split-Path $install) + '\unused\..\.\' + (Split-Path $install -Leaf) + '\PlanBDesktop.exe" /argument')};exit=5},
+        @{name='expanded normalized';state=@{exists=$true;kind='ExpandString';value='"%PLANB_LOGIN_FIXTURE_TARGET%\..\fixture installation, semi;colon\PlanBDesktop.exe"'};exit=5},
         @{name='unrelated dot segment';state=@{exists=$true;kind='String';value='"C:\Other, Shell; foreign\.\shell.exe" --user'};exit=0},
         @{name='unrelated parent segment';state=@{exists=$true;kind='String';value='"C:\Other, Shell; foreign\child\..\shell.exe" --user'};exit=0},
         @{name='unrelated repeated separators';state=@{exists=$true;kind='String';value='"C:\\Other, Shell; foreign\\shell.exe" --user'};exit=0},
@@ -132,8 +132,8 @@ SectionEnd
         Check "$($case.name) shell unchanged" (Same (ReadValue $shellKey 'Shell') $case.state)
         Check "$($case.name) startup unchanged" (Same (ReadValue $runKey $id) $originalRun)
     }
-    Remove-Item -LiteralPath (Join-Path $install 'CairoDesktop.exe')
-    $stale = @{exists=$true;kind='String';value=('"' + $install + '\CairoDesktop.exe"')}
+    Remove-Item -LiteralPath (Join-Path $install 'PlanBDesktop.exe')
+    $stale = @{exists=$true;kind='String';value=('"' + $install + '\PlanBDesktop.exe"')}
     WriteValue $shellKey 'Shell' $stale
     Check 'stale missing target blocked' ((Run guard) -eq 5)
     Check 'stale shell unchanged' (Same (ReadValue $shellKey 'Shell') $stale)
@@ -150,7 +150,7 @@ SectionEnd
     foreach ($prior in @(@{exists=$false},@{exists=$true;kind='String';value='other.exe'},@{exists=$true;kind='ExpandString';value='%TEMP%\other.exe'})) {
         WriteValue $runKey $id $prior
         Check 'startup acquire' ((Run acquire) -eq 0)
-        Check 'startup points to installed app' ((ReadValue $runKey $id).value -ceq ('"' + $install + '\CairoDesktop.exe"'))
+        Check 'startup points to installed app' ((ReadValue $runKey $id).value -ceq ('"' + $install + '\PlanBDesktop.exe"'))
         Check 'startup restore' ((Run restore) -eq 0)
         Check 'startup original restored' (Same (ReadValue $runKey $id) $prior)
         [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree("Software\$id",$false)

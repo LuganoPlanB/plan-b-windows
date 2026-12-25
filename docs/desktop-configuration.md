@@ -233,7 +233,7 @@ a file. Syntax errors preserve the original bytes. Saving an approved file
 reloads it after edits settle. **Reload configuration** in Settings retries the
 same read and validation path without restarting the shell.
 
-Built-in defaults, existing `settings.json` preferences and explicit TOML fields
+Built-in defaults, existing `PlanBSettings.json` preferences and explicit TOML fields
 apply in that order. The minimal default-preserving file is `schema = 1`.
 Only explicitly supplied fields gain TOML ownership. A complete supported
 example is:

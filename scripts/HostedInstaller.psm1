@@ -51,7 +51,7 @@ function Invoke-HostedInstaller {
         $process = Start-Process -FilePath (Join-Path $install 'RemovePlanBWindows.exe') -ArgumentList '/S' -PassThru
         if (!$process.WaitForExit(90000)) { throw 'Uninstaller timed out.' }
         for ($i=0;$i -lt 100;$i++) {
-            if (!(ReadValue 'Software\PlanB.Windows' 'Install_Dir').exists -and !(Test-Path (Join-Path $install 'CairoDesktop.exe')) -and !(Test-Path (Join-Path $install '.planb-owned.ini')) -and !(Test-Path (Join-Path $install 'RemovePlanBWindows.exe'))) { Start-Sleep -Milliseconds 200; return }
+            if (!(ReadValue 'Software\PlanB.Windows' 'Install_Dir').exists -and !(Test-Path (Join-Path $install 'PlanBDesktop.exe')) -and !(Test-Path (Join-Path $install '.planb-owned.ini')) -and !(Test-Path (Join-Path $install 'RemovePlanBWindows.exe'))) { Start-Sleep -Milliseconds 200; return }
             Start-Sleep -Milliseconds 200
         }
         throw 'Uninstaller did not remove owned registration and apphost.'
@@ -122,7 +122,7 @@ function Invoke-HostedInstaller {
                 WriteValue 'Software\PlanB.Windows' 'UserSentinel' @{exists=$true;value='retain-unrelated-registry';kind='String'}
                 WriteValue 'Software\PlanB.Windows\Ownership' 'UserSentinel' @{exists=$true;value='retain-unrelated-ownership-value';kind='String'}
             }
-            $ownedStartup = '"' + (Join-Path $install 'CairoDesktop.exe') + '"'
+            $ownedStartup = '"' + (Join-Path $install 'PlanBDesktop.exe') + '"'
             $currentShell = ReadValue $shellKey 'Shell'
             Check "$scenario shell unchanged" ($currentShell.exists -eq $prior.exists -and $currentShell.value -ceq $prior.value -and $currentShell.kind -eq $prior.kind)
             Check "$scenario startup opt-in" ((ReadValue $runKey 'PlanB.Windows').value -ceq $ownedStartup)
@@ -175,7 +175,7 @@ function Invoke-HostedInstaller {
                 missing-owned { WriteValue 'Software\PlanB.Windows\Ownership' 'StartupOwned' @{exists=$false} }
             }
             Check "$phase refuses uninstall" ((RunUninstallerInPlace) -eq 5)
-            Check "$phase retains app and recovery key" ((Test-Path (Join-Path $install 'CairoDesktop.exe')) -and (ReadValue 'Software\PlanB.Windows' 'Install_Dir').exists)
+            Check "$phase retains app and recovery key" ((Test-Path (Join-Path $install 'PlanBDesktop.exe')) -and (ReadValue 'Software\PlanB.Windows' 'Install_Dir').exists)
             WriteValue 'Software\PlanB.Windows\Ownership' 'StartupOwned' $ownedState
             WriteValue 'Software\PlanB.Windows\Ownership' 'StartupType' @{exists=$true;value=1;kind='DWord'}
             WriteValue 'Software\PlanB.Windows\Ownership' 'StartupPrevious' @{exists=$true;value='before-corruption.exe';kind='String'}
@@ -200,7 +200,7 @@ function Invoke-HostedInstaller {
             try {
                 $aclHandle.SetAccessControl($deniedAcl)
                 Check "$phase refuses uninstall" ((RunUninstallerInPlace) -eq 5)
-                Check "$phase retains app" (Test-Path (Join-Path $install 'CairoDesktop.exe'))
+                Check "$phase retains app" (Test-Path (Join-Path $install 'PlanBDesktop.exe'))
             } finally {
                 try {
                     $restoreAcl = [Security.AccessControl.RegistrySecurity]::new()
@@ -218,7 +218,7 @@ function Invoke-HostedInstaller {
         try { Check 'running silent install refuses' ((RunInstaller '/S') -eq 1618); Check 'running install leaves no app' (!(Test-Path $install)) } finally { $mutex.Dispose() }
         Check 'running fixture install' ((RunInstaller '/S') -eq 0)
         $mutex = [Threading.Mutex]::new($false,'PlanB.Windows')
-        try { Check 'running silent uninstall refuses' ((RunUninstallerInPlace) -eq 1618); Check 'running uninstall retains app' (Test-Path (Join-Path $install 'CairoDesktop.exe')) } finally { $mutex.Dispose() }
+        try { Check 'running silent uninstall refuses' ((RunUninstallerInPlace) -eq 1618); Check 'running uninstall retains app' (Test-Path (Join-Path $install 'PlanBDesktop.exe')) } finally { $mutex.Dispose() }
         Uninstall
         foreach ($unsupported in @(@{name='unsupported-kind';exists=$true;value=42;kind='DWord'},@{name='overlong';exists=$true;value=('x' * 2048);kind='String'})) {
             $phase = $unsupported.name
@@ -236,7 +236,7 @@ function Invoke-HostedInstaller {
             WriteValue $shellKey 'Shell' @{exists=$true;value='explorer.exe';kind='String'}
             WriteValue $runKey 'PlanB.Windows' $startupPrior
             Check "$phase install" ((RunInstaller '/S /STARTUP') -eq 0)
-            $expectedStartup = '"' + (Join-Path $install 'CairoDesktop.exe') + '"'
+            $expectedStartup = '"' + (Join-Path $install 'PlanBDesktop.exe') + '"'
             Check "$phase opt-in applied" ((ReadValue $runKey 'PlanB.Windows').value -ceq $expectedStartup)
             Check "$phase leaves shell unchanged" ((ReadValue $shellKey 'Shell').value -ceq 'explorer.exe')
             if ($startupScenario -eq 'changed') {
@@ -265,14 +265,14 @@ function Invoke-HostedInstaller {
         $phase = 'pre-existing-file'
         # Refuse acquisition of a directory containing files before first install.
         New-Item -ItemType Directory -Path $install | Out-Null
-        Set-Content (Join-Path $install 'CairoDesktop.exe') 'pre-existing-user-file'
+        Set-Content (Join-Path $install 'PlanBDesktop.exe') 'pre-existing-user-file'
         Check 'pre-existing package filename rejected' ((RunInstaller '/S') -ne 0)
-        Check 'pre-existing content unchanged' ((Get-Content (Join-Path $install 'CairoDesktop.exe') -Raw).Trim() -eq 'pre-existing-user-file')
-        Remove-Item -LiteralPath (Join-Path $install 'CairoDesktop.exe')
+        Check 'pre-existing content unchanged' ((Get-Content (Join-Path $install 'PlanBDesktop.exe') -Raw).Trim() -eq 'pre-existing-user-file')
+        Remove-Item -LiteralPath (Join-Path $install 'PlanBDesktop.exe')
         Remove-Item -LiteralPath $install
         Check 'user data retained' ((Get-Content (Join-Path $data 'installer-sentinel.txt') -Raw).Trim() -eq 'retain-user-data')
         $phase = 'alternate-user'
-        $account = 'CairoTest' + [guid]::NewGuid().ToString('N').Substring(0,8)
+        $account = 'PlanBTest' + [guid]::NewGuid().ToString('N').Substring(0,8)
         $created = $false
         $secure = $null
         try {

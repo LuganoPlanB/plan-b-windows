@@ -1,0 +1,120 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <Platforms>x64</Platforms>
+    <UseWPF>True</UseWPF>
+    <UseWindowsForms>True</UseWindowsForms>
+	<InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.Extensions.Configuration.Binder.SourceGeneration</InterceptorsNamespaces>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ApplicationIcon>Application.ico</ApplicationIcon>
+    <StartupObject>PlanBDesktop.Program</StartupObject>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>PlanBDesktop</RootNamespace>
+    <AssemblyName>PlanBDesktop</AssemblyName>
+    <AssemblyTitle>Plan-B Windows</AssemblyTitle>
+    <Company>Plan-B foundation</Company>
+    <Authors>Denis Roio, Plan-B foundation</Authors>
+    <Product>Plan-B Windows</Product>
+    <Copyright>Copyright © 2022 Cairo Development Team&#xA;Copyright (C) 2026-2027 by Denis Roio, Plan-B foundation</Copyright>
+	<LangVersion>12</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSES\*.txt" Link="LICENSES\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="PlanBDesktop.Tests" />
+    <InternalsVisibleTo Include="PlanBDesktop.ComponentHost" />
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>TRACE;DEBUG;ENABLEFIRSTRUN</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>TRACE;ENABLEFIRSTRUN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Page Remove="Themes\Flat Accent.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Themes\Fade.xaml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Include="Themes\Flat Accent.xaml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Generator>MSBuild:Compile</Generator>
+    </None>
+    <None Include="Themes\Flat.xaml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Themes\MiniMeow.xaml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+    <None Include="Themes\White.xaml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ManagedShell" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Windows.Compatibility" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PlanBDesktop.AppGrabber\PlanBDesktop.AppGrabber.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Application\PlanBDesktop.Application.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Common\PlanBDesktop.Common.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Infrastructure\PlanBDesktop.Infrastructure.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Interop\PlanBDesktop.Interop.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.MenuBar\PlanBDesktop.MenuBar.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.MenuBarExtensions\PlanBDesktop.MenuBarExtensions.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Taskbar\PlanBDesktop.Taskbar.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Management" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Application.ico" />
+    <Resource Include="Resources\searchDefault.png" />
+    <Resource Include="Resources\menubarShadow.png" />
+    <Resource Include="Resources\dateTimeIcon.png" />
+    <Resource Include="Resources\searchBlack.png" />
+    <Resource Include="Resources\menubarWhite.png" />
+    <Resource Include="Resources\nullIcon.png" />
+    <Resource Include="Resources\taskListIcon.png" />
+    <Resource Include="Resources\taskViewIcon.png" />
+    <Resource Include="Resources\actionCenterDefault.png" />
+    <Resource Include="Resources\actionCenterBlack.png" />
+    <Resource Include="Resources\planBMenuBlack.png" />
+    <Resource Include="Resources\planBMenuDefault.png" />
+    <Resource Include="Resources\Welcome\planBIcon.png" />
+    <Resource Include="Resources\volumeIconDefault.png" />
+    <Resource Include="Resources\volumeIconBlack.png" />
+    <Resource Include="Resources\volumeLowIconBlack.png" />
+    <Resource Include="Resources\volumeLowIconDefault.png" />
+    <Resource Include="Resources\volumeMuteIconBlack.png" />
+    <Resource Include="Resources\volumeMuteIconDefault.png" />
+    <Resource Include="Resources\volumeOffIconBlack.png" />
+    <Resource Include="Resources\volumeOffIconDefault.png" />
+  </ItemGroup>
+
+</Project>

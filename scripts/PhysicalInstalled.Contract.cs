@@ -10,7 +10,7 @@ using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace CairoDesktop.Testing.Physical
+namespace PlanBDesktop.Testing.Physical
 {
     public sealed class InstalledInitialState
     {
@@ -19,7 +19,6 @@ namespace CairoDesktop.Testing.Physical
         public bool UninstallRegistryAbsent { get; set; }
         public bool ShortcutAbsent { get; set; }
         public bool ProfilesAbsent { get; set; }
-        public bool AutoImportAbsent { get; set; }
         public bool NoAppOrMutex { get; set; }
         public bool PackageVerified { get; set; }
     }
@@ -43,7 +42,7 @@ namespace CairoDesktop.Testing.Physical
         {
             if(review?.AllowPerUserInstallation!=true || review.Scenario!="InstalledRecovery" || state==null)return false;
             try{PhysicalDesktopPolicy.ValidateReview(review,DateTimeOffset.UtcNow);PhysicalDesktopPolicy.ValidateConsole(review,console,true,true);}catch(PhysicalGuardException){return false;}
-            return state.InstallAbsent && state.RegistryAbsent && state.UninstallRegistryAbsent && state.ShortcutAbsent && state.ProfilesAbsent && state.AutoImportAbsent && state.NoAppOrMutex && state.PackageVerified;
+            return state.InstallAbsent && state.RegistryAbsent && state.UninstallRegistryAbsent && state.ShortcutAbsent && state.ProfilesAbsent && state.NoAppOrMutex && state.PackageVerified;
         }
         public static void ValidateLiveIdentity(PhysicalReview review,ConsoleState state)
         {
@@ -54,7 +53,7 @@ namespace CairoDesktop.Testing.Physical
             review?.Scenario=="InstalledRecovery" && review.AllowPerUserInstallation && !attempted && absence!=null && owned!=null &&
             owned.OwnedReceipt && owned.WritersStopped && owned.KnownContents && owned.RegistrationsUnchanged &&
             absence.InstallAbsent && absence.RegistryAbsent && absence.UninstallRegistryAbsent && absence.ShortcutAbsent &&
-            !absence.ProfilesAbsent && absence.AutoImportAbsent && absence.NoAppOrMutex && absence.PackageVerified;
+            !absence.ProfilesAbsent && absence.NoAppOrMutex && absence.PackageVerified;
         public static bool CanUninstall(PhysicalReview review,InstalledCleanupState state)=>review?.AllowPerUserInstallation==true && review.Scenario=="InstalledRecovery" && state!=null &&
             state.OwnedReceipt && state.PayloadMatches && state.RegistryOwned && state.ShortcutOwned && state.WritersStopped && state.RegistrationsUnchanged && state.KnownContents;
         public static bool CanRemoveSyntheticProfile(InstalledCleanupState state)=>state!=null && state.OwnedReceipt && state.WritersStopped && state.KnownContents && state.UninstallComplete && state.RetentionVerified;
@@ -77,9 +76,9 @@ namespace CairoDesktop.Testing.Physical
                 string path=item.GetProperty("path").GetString()?.Replace('\\','/'),hash=item.GetProperty("sha256").GetString();
                 PhysicalDesktopPolicy.Require(SafePayloadPath(path) && !ForbiddenPayload(path) && PhysicalDesktopPolicy.Hash(hash,64) && result.TryAdd(path,hash),"installed-payload-path-or-hash");
             }
-            foreach(string required in new[]{"CairoDesktop.exe","CairoDesktop.dll","CairoDesktop.deps.json","CairoDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"})
+            foreach(string required in new[]{"PlanBDesktop.exe","PlanBDesktop.dll","PlanBDesktop.deps.json","PlanBDesktop.runtimeconfig.json","PlanB.Cli.exe","PlanB.Cli.dll","PlanB.Cli.deps.json","PlanB.Cli.runtimeconfig.json","LICENSE","LICENSES/Apache-2.0.txt","LICENSES/GPL-3.0.txt","LICENSES/Tomlyn-BSD-2-Clause.txt"})
                 PhysicalDesktopPolicy.Require(result.ContainsKey(required),"installed-payload-required-file");
-            foreach(string app in new[]{"CairoDesktop.exe","PlanB.Cli.exe"})PhysicalDesktopPolicy.Require(files.EnumerateArray().Single(x=>x.GetProperty("path").GetString().Replace('\\','/')==app).GetProperty("architecture").GetString()=="AMD64","installed-apphost-amd64");
+            foreach(string app in new[]{"PlanBDesktop.exe","PlanB.Cli.exe"})PhysicalDesktopPolicy.Require(files.EnumerateArray().Single(x=>x.GetProperty("path").GetString().Replace('\\','/')==app).GetProperty("architecture").GetString()=="AMD64","installed-apphost-amd64");
             return result;
         }
         public static bool OwnershipIniMatches(IEnumerable<string> lines,IEnumerable<string> payload)
@@ -155,7 +154,7 @@ namespace CairoDesktop.Testing.Physical
                 foreach(var type in metadata.TypeDefinitions)
                 {
                     var definition=metadata.GetTypeDefinition(type);string ns=metadata.GetString(definition.Namespace),name=metadata.GetString(definition.Name);
-                    PhysicalDesktopPolicy.Require(!ns.StartsWith("CairoDesktop.Testing",StringComparison.Ordinal) &&
+                    PhysicalDesktopPolicy.Require(!ns.StartsWith("PlanBDesktop.Testing",StringComparison.Ordinal) &&
                         !Regex.IsMatch(name,@"DesktopWatchProbe|PhysicalWatch|NativeDpiObservation|RecoveryFixture|CliFixture",RegexOptions.IgnoreCase),"installed-payload-test-hook-type");
                 }
                 foreach(var reference in metadata.AssemblyReferences)

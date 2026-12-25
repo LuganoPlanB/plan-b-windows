@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+
+  <PropertyGroup>
+	<TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
+    <Platforms>x64</Platforms>
+    <UseWPF>True</UseWPF>
+    <UseWindowsForms>True</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PlanBDesktop.Tests" />
+    <ProjectReference Include="..\PlanBDesktop.Application\PlanBDesktop.Application.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Common\PlanBDesktop.Common.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Infrastructure\PlanBDesktop.Infrastructure.csproj" />
+    <ProjectReference Include="..\PlanBDesktop.Interop\PlanBDesktop.Interop.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Resources\planBIcon.png" />
+    <Resource Include="Resources\nullIcon.png" />
+  </ItemGroup>
+
+</Project>

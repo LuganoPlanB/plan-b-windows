@@ -1,13 +1,13 @@
 # Application name fixtures and binding migration
 
-The pure naming policy lives in `CairoDesktop.Common/AppNameResolution.cs` and
+The pure naming policy lives in `PlanBDesktop.Common/AppNameResolution.cs` and
 `AppNameText.cs`. It is available through Common to Taskbar and AppGrabber. The
 live controls use the legacy bindings listed below. Use the policy and reusable
 test inputs when migrating those consumers.
 
 ## Reuse the synthetic fixtures
 
-`Cairo Desktop/Tests/Cairo Desktop.Tests/Fixtures/AppNamePrivacyFixtures.cs`
+`PlanB Desktop/Tests/PlanB Desktop.Tests/Fixtures/AppNamePrivacyFixtures.cs`
 contains immutable synthetic window and shortcut descriptors. Later tests can
 reuse the source in either maintained test project. The descriptors hold titles,
 process observations, launch targets, arguments and categories outside
@@ -40,22 +40,22 @@ covers precedence, invalid metadata, aliases, Unicode and fallback behavior.
 
 ## Legacy consumers to migrate
 
-Paths below are relative to `Cairo Desktop/`. Preserve theme resource names,
+Paths below are relative to `PlanB Desktop/`. Preserve theme resource names,
 explicit category names, file browsing, shortcut launch actions and previews as
 separate concepts. A display label must never become an identity/grouping key.
 
 | Producer or consumer | Current source | Required later change |
 | --- | --- | --- |
-| Group and individual task labels | `CairoDesktop.Taskbar/SupportingClasses/TaskGroup.cs`: `setDisplayValuesApp`, `setDisplayValuesWindow`, title property-change handler | Use a resolved label for store metadata, file metadata and window contexts. Initialize with safe localized generic text. |
-| Task button text and tooltip | `CairoDesktop.Taskbar/TaskButton.xaml`: `Title` bindings | Bind to the safe application presentation value in active, inactive, grouped and icon-only states. Hiding text does not protect its tooltip. |
-| Overlay tooltip | `CairoDesktop.Taskbar/TaskButton.xaml`: `OverlayIconDescription` | Show text with reliable application provenance. Apply the same rule to accessibility properties. |
-| Task-list group text and tooltip | `CairoDesktop.Taskbar/Converters/TaskGroupNameConverter.cs` and `Taskbar.xaml`: `groupNameConverter` | Retain explicit category names in category mode. Use the resolved application presentation value in other modes. |
-| Thumbnail heading | `CairoDesktop.Taskbar/TaskThumbnail.xaml`: `Title` | Use safe heading text. Apply preview suppression before capture and verify it separately, because images may contain private content. |
-| Packaged and shortcut application records | `CairoDesktop.AppGrabber/ApplicationInfo.cs`: `Name`, `FromStoreApp`, diagnostics | Separate display presentation from persisted launch target and explicitly selected shortcut action. Validate exact packaged metadata rather than exposing raw display strings. |
-| Quick Launch tooltip | `CairoDesktop.Taskbar/QuickLaunchButton.xaml`: `Name` | Consume resolved application presentation while preserving the explicit launch action. |
-| Programs and search results | `CairoDesktop.MenuBar/ProgramsMenu.xaml`: application `Name` bindings, `ProgramsMenu.xaml.cs`: search/sort | Use safe app presentation for app labels and search suggestions. Preserve user-authored non-app menu and category labels. |
-| App Grabber rows and prompts | `CairoDesktop.AppGrabber/AppGrabberUIResources.xaml`: application `Name` rows, `AppGrabberService.cs`: app prompts | Use safe application presentation for app rows/prompts, keeping category `DisplayName` and explicit editing actions distinct. |
-| Title-based matching | `CairoDesktop.AppGrabber/QuickLaunchManager.cs`, `AppGrabberTaskCategoryProvider.cs` | Review identity matching independently. A resolved label, or a substring of a live title, must not become authorization, grouping or deduplication identity. |
+| Group and individual task labels | `PlanBDesktop.Taskbar/SupportingClasses/TaskGroup.cs`: `setDisplayValuesApp`, `setDisplayValuesWindow`, title property-change handler | Use a resolved label for store metadata, file metadata and window contexts. Initialize with safe localized generic text. |
+| Task button text and tooltip | `PlanBDesktop.Taskbar/TaskButton.xaml`: `Title` bindings | Bind to the safe application presentation value in active, inactive, grouped and icon-only states. Hiding text does not protect its tooltip. |
+| Overlay tooltip | `PlanBDesktop.Taskbar/TaskButton.xaml`: `OverlayIconDescription` | Show text with reliable application provenance. Apply the same rule to accessibility properties. |
+| Task-list group text and tooltip | `PlanBDesktop.Taskbar/Converters/TaskGroupNameConverter.cs` and `Taskbar.xaml`: `groupNameConverter` | Retain explicit category names in category mode. Use the resolved application presentation value in other modes. |
+| Thumbnail heading | `PlanBDesktop.Taskbar/TaskThumbnail.xaml`: `Title` | Use safe heading text. Apply preview suppression before capture and verify it separately, because images may contain private content. |
+| Packaged and shortcut application records | `PlanBDesktop.AppGrabber/ApplicationInfo.cs`: `Name`, `FromStoreApp`, diagnostics | Separate display presentation from persisted launch target and explicitly selected shortcut action. Validate exact packaged metadata rather than exposing raw display strings. |
+| Quick Launch tooltip | `PlanBDesktop.Taskbar/QuickLaunchButton.xaml`: `Name` | Consume resolved application presentation while preserving the explicit launch action. |
+| Programs and search results | `PlanBDesktop.MenuBar/ProgramsMenu.xaml`: application `Name` bindings, `ProgramsMenu.xaml.cs`: search/sort | Use safe app presentation for app labels and search suggestions. Preserve user-authored non-app menu and category labels. |
+| App Grabber rows and prompts | `PlanBDesktop.AppGrabber/AppGrabberUIResources.xaml`: application `Name` rows, `AppGrabberService.cs`: app prompts | Use safe application presentation for app rows/prompts, keeping category `DisplayName` and explicit editing actions distinct. |
+| Title-based matching | `PlanBDesktop.AppGrabber/QuickLaunchManager.cs`, `AppGrabberTaskCategoryProvider.cs` | Review identity matching independently. A resolved label, or a substring of a live title, must not become authorization, grouping or deduplication identity. |
 
 ## Evidence still needed at the surface boundary
 

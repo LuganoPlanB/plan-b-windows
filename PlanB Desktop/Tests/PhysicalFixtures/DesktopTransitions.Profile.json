@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "scenario": "DesktopTransitions",
+  "files": [
+    {
+      "area": "local",
+      "path": "PlanBSettings.json",
+      "content": "{}"
+    },
+    {
+      "area": "roaming",
+      "path": "PlanBStacksConfig.xml",
+      "content": "<ArrayOfString />"
+    },
+    {
+      "area": "roaming",
+      "path": "PlanBAppConfig.xml",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\explorer.exe</Path><Target>C:\\Synthetic\\explorer.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\firefox.exe</Path><Target>C:\\Synthetic\\firefox.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\chrome.exe</Path><Target>C:\\Synthetic\\chrome.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\msedge.exe</Path><Target>C:\\Synthetic\\msedge.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WindowsTerminal.exe</Path><Target>C:\\Synthetic\\WindowsTerminal.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WINWORD.EXE</Path><Target>C:\\Synthetic\\WINWORD.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\EXCEL.EXE</Path><Target>C:\\Synthetic\\EXCEL.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\POWERPNT.EXE</Path><Target>C:\\Synthetic\\POWERPNT.EXE</Target></Application><Application><Name>tab-CANARY</Name><Path>appx:PlanB.Integrated_abc!Draw</Path><Target>PlanB.Integrated_abc!Draw</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "PlanBAppConfig.xml.bak",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\explorer.exe</Path><Target>C:\\Synthetic\\explorer.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\firefox.exe</Path><Target>C:\\Synthetic\\firefox.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\chrome.exe</Path><Target>C:\\Synthetic\\chrome.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\msedge.exe</Path><Target>C:\\Synthetic\\msedge.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WindowsTerminal.exe</Path><Target>C:\\Synthetic\\WindowsTerminal.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WINWORD.EXE</Path><Target>C:\\Synthetic\\WINWORD.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\EXCEL.EXE</Path><Target>C:\\Synthetic\\EXCEL.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\POWERPNT.EXE</Path><Target>C:\\Synthetic\\POWERPNT.EXE</Target></Application><Application><Name>tab-CANARY</Name><Path>appx:PlanB.Integrated_abc!Draw</Path><Target>PlanB.Integrated_abc!Draw</Target></Application></Category></CategoryList>"
+    },
+    {
+      "area": "roaming",
+      "path": "PlanBAppConfig.xml.migration-backup",
+      "content": "<CategoryList><Category Name='Quick Launch' Type='3' ShowInMenu='False'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application></Category><Category Name='Uncategorized' Type='2' ShowInMenu='False'/><Category Name='制作'><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\explorer.exe</Path><Target>C:\\Synthetic\\explorer.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\Code.exe</Path><Target>C:\\Synthetic\\Code.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\firefox.exe</Path><Target>C:\\Synthetic\\firefox.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\chrome.exe</Path><Target>C:\\Synthetic\\chrome.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\msedge.exe</Path><Target>C:\\Synthetic\\msedge.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WindowsTerminal.exe</Path><Target>C:\\Synthetic\\WindowsTerminal.exe</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\WINWORD.EXE</Path><Target>C:\\Synthetic\\WINWORD.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\EXCEL.EXE</Path><Target>C:\\Synthetic\\EXCEL.EXE</Target></Application><Application><Name>Budget-private-2026.xlsx</Name><Path>C:\\Synthetic\\POWERPNT.EXE</Path><Target>C:\\Synthetic\\POWERPNT.EXE</Target></Application><Application><Name>tab-CANARY</Name><Path>appx:PlanB.Integrated_abc!Draw</Path><Target>PlanB.Integrated_abc!Draw</Target></Application></Category></CategoryList>"
+    }
+  ]
+}

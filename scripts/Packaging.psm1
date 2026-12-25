@@ -57,19 +57,19 @@ function Assert-NsisLog([string]$Path) {
     if (Select-String -LiteralPath $Path -Pattern '^\s*warning\s+\d+:' -Quiet) { throw "NSIS compiler warnings are not permitted. See $Path" }
 }
 
-function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [string]$Compiler, [string]$RepositoryRoot) {
+function New-PlanBPackage([string]$PublishDirectory, [string]$OutputDirectory, [string]$Compiler, [string]$RepositoryRoot) {
     $nsisVersion = Get-NsisVersion $Compiler
     $manifest = @(Get-PackageInputs $PublishDirectory)
-    $app = Join-Path $PublishDirectory 'CairoDesktop.exe'
-    $assembly = Join-Path $PublishDirectory 'CairoDesktop.dll'
-    if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $assembly)) { throw 'Package requires CairoDesktop.exe and CairoDesktop.dll.' }
-    if (@($manifest | Where-Object { $_.path -eq 'CairoDesktop.exe' -and $_.architecture -eq 'AMD64' }).Count -ne 1) { throw 'Package apphost must be AMD64.' }
+    $app = Join-Path $PublishDirectory 'PlanBDesktop.exe'
+    $assembly = Join-Path $PublishDirectory 'PlanBDesktop.dll'
+    if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $assembly)) { throw 'Package requires PlanBDesktop.exe and PlanBDesktop.dll.' }
+    if (@($manifest | Where-Object { $_.path -eq 'PlanBDesktop.exe' -and $_.architecture -eq 'AMD64' }).Count -ne 1) { throw 'Package apphost must be AMD64.' }
     if (@($manifest | Where-Object { $_.path -eq 'PlanB.Cli.exe' -and $_.architecture -eq 'AMD64' }).Count -ne 1 -or
         !(Test-Path -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.dll')) -or
         !(Test-Path -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.deps.json'))) { throw 'Package requires AMD64 PlanB.Cli companion.' }
     $cliRuntime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanB.Cli.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($cliRuntime.runtimeOptions.tfm -ne 'net10.0') { throw 'CLI requires .NET 10 publish output.' }
-    $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'CairoDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $runtime = Get-Content -LiteralPath (Join-Path $PublishDirectory 'PlanBDesktop.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($runtime.runtimeOptions.tfm -ne 'net10.0') { throw 'Package requires .NET 10 publish output.' }
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion
     if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or @($version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) { throw "Invalid package file version: $version" }
@@ -88,17 +88,29 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
         while ($parent) { $parent.Replace([IO.Path]::DirectorySeparatorChar, '\'); $parent = [IO.Path]::GetDirectoryName($parent) }
     } | Sort-Object -Unique | Sort-Object Length -Descending)
     $lines = @('!macro CheckPackageCollisions', 'ReadRegStr $0 HKCU "Software\${FORK_ID}" "Install_Dir"', '${If} $0 != $INSTDIR', '${If} ${FileExists} "$INSTDIR\*.*"', 'SetErrorLevel 5', 'Abort "Installation directory already exists without fork ownership."', '${EndIf}', '${EndIf}')
+    # Preview builds have a different ownership cohort. Never overwrite their
+    # recovery information or leave their retired payload under a new receipt.
+    $cohortChecks = @('${If} ${FileExists} "$INSTDIR\*.*"',
+        'ReadINIStr $0 "$INSTDIR\.planb-owned.ini" "Package" "Schema"',
+        'ReadINIStr $1 "$INSTDIR\.planb-owned.ini" "Package" "AppHost"',
+        '${If} $0 != "1"', '${OrIf} $1 != "PlanBDesktop.exe"',
+        'SetErrorLevel 5',
+        'Abort "An earlier development installation needs removal using its existing uninstaller after login recovery. Keep its folder and recovery data. No files or registrations were changed. See RECOVERY.md."',
+        '${EndIf}', '${EndIf}')
     $pathChecks = @('!macro CheckPackagePaths')
     foreach ($directory in @('$LOCALAPPDATA', '$LOCALAPPDATA\Programs', '$INSTDIR', '$INSTDIR\.planb-owned.ini', '$INSTDIR\.fork-shortcut.lnk', '$INSTDIR\RemovePlanBWindows.exe') + @(@($directories) + @($paths) | ForEach-Object { '$INSTDIR\' + $_ })) {
         $pathChecks += @("System::Call 'kernel32::GetFileAttributesW(w `"$directory`")i.r0'", '${If} $0 != -1', 'IntOp $0 $0 & 0x400', '${If} $0 != 0', 'SetErrorLevel 5', 'Abort "Installation path contains a reparse point."', '${EndIf}', '${EndIf}')
     }
     $pathChecks += '!macroend'
     $lines += '!insertmacro CheckPackagePaths'
+    $lines += $cohortChecks
     foreach ($path in $paths) {
         $lines += @("`${If} `${FileExists} `"`$INSTDIR\$path`"", "ReadINIStr `$0 `"`$INSTDIR\.planb-owned.ini`" `"Files`" `"$path`"", '${If} $0 != "1"', 'SetErrorLevel 5', 'Abort "Package file conflicts with an unowned file."', '${EndIf}', '${EndIf}')
     }
     $lines += @('!macroend', '!macro RecordPackageFiles')
     foreach ($path in $paths) { $lines += "WriteINIStr `"`$INSTDIR\.planb-owned.ini`" `"Files`" `"$path`" `"1`"" }
+    $lines += @('WriteINIStr "$INSTDIR\.planb-owned.ini" "Package" "Schema" "1"',
+        'WriteINIStr "$INSTDIR\.planb-owned.ini" "Package" "AppHost" "PlanBDesktop.exe"')
     $lines += @('!macroend', '!macro DeletePackageFiles')
     foreach ($path in $paths) { $lines += "Delete `"`$INSTDIR\$path`"" }
     foreach ($directory in $directories) { $lines += "RMDir `"`$INSTDIR\$directory`"" }
@@ -122,4 +134,71 @@ function New-CairoPackage([string]$PublishDirectory, [string]$OutputDirectory, [
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'package.json')
     return $result
 }
-Export-ModuleMember -Function Resolve-Nsis, Get-PackageInputs, Assert-NsisLog, New-CairoPackage
+function New-InnoUpgradeCatalog {
+    param([Parameter(Mandatory)][string]$RepositoryRoot,
+          [Parameter(Mandatory)][object[]]$CurrentInputs,
+          [Parameter(Mandatory)][string]$OutputPath)
+    # This is the unchanged published artifact, not a reconstructed list of old
+    # names. Only its authenticated payload digests establish prior ownership.
+    $previous = Join-Path $RepositoryRoot 'Installer/UpgradeInputs/v0.1.0.release-manifest.json'
+    $digest = '78501107d27a2bcc983c0a509ea962936de95ff715853ee191876b0f48bad96c'
+    if ((Get-FileHash -LiteralPath $previous).Hash -ine $digest) { throw 'Published upgrade input identity changed.' }
+    $release = Get-Content -LiteralPath $previous -Raw | ConvertFrom-Json
+    if ($release.schemaVersion -ne 1 -or $release.source.dirty -or
+        $release.source.revision -cne 'b28a218709da28333153d73c2a01e0a216faf66f') { throw 'Unsupported upgrade input provenance.' }
+    $new = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $old = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    function CheckedRelativePath($Value) {
+        $path = ([string]$Value).Replace('/', '\')
+        if (!$path -or $path.Length -gt 220 -or $path -match '^[\\/]|[:"''$;{}<>|?*\x00-\x1f]' -or
+            @($path.Split('\') | Where-Object { !$_ -or $_ -in '.', '..' -or $_ -match '[. ]$|^(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)' }).Count) {
+            throw 'Unsafe upgrade payload path.'
+        }
+        return $path
+    }
+    foreach ($file in $CurrentInputs) {
+        $path = CheckedRelativePath $file.path
+        if (!$new.Add($path) -or $file.sha256 -cnotmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid current upgrade inventory.' }
+    }
+    foreach ($file in $release.files) {
+        $path = CheckedRelativePath $file.path
+        if (!$old.Add($path) -or $file.sha256 -cnotmatch '^[0-9A-Fa-f]{64}$') { throw 'Invalid published upgrade inventory.' }
+    }
+    $gui = @($release.files | Where-Object {
+        $_.path -notmatch '[\\/]' -and $_.path -match '\.exe$' -and $_.path -ine 'PlanB.Cli.exe' -and
+        $old.Contains(([IO.Path]::ChangeExtension($_.path, '.dll'))) -and
+        $old.Contains(([IO.Path]::ChangeExtension($_.path, '.runtimeconfig.json')))
+    })
+    if ($gui.Count -ne 1 -or !$new.Contains('PlanBDesktop.exe') -or !$new.Contains('PlanBDesktop.dll')) { throw 'Unique old/current GUI apphosts required.' }
+    if (Test-Path -LiteralPath $OutputPath) { throw 'A fresh upgrade catalog output is required.' }
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('{ Generated from the authenticated published inventory and current package inputs. }')
+    $lines.Add('procedure InitializeUpgradeInventory;')
+    $lines.Add('begin')
+    $lines.Add('  if UpgradeInventoryLoaded then exit;')
+    $lines.Add("  ReleasedManifestDigest := '$digest';")
+    $lines.Add("  ReleasedGui := '$($gui[0].path)';")
+    $lines.Add("  SetArrayLength(ReleasedFiles, $($release.files.Count));")
+    $i = 0
+    foreach ($file in $release.files) {
+        $path = CheckedRelativePath $file.path
+        $stale = if ($new.Contains($path)) { 'False' } else { 'True' }
+        $lines.Add("  ReleasedFiles[$i].RelativeName := '$path';")
+        $lines.Add("  ReleasedFiles[$i].Digest := '$($file.sha256)';")
+        $lines.Add("  ReleasedFiles[$i].Stale := $stale;")
+        $i++
+    }
+    $lines.Add("  SetArrayLength(CurrentFiles, $($CurrentInputs.Count));")
+    $i = 0
+    foreach ($file in $CurrentInputs) {
+        $path = CheckedRelativePath $file.path
+        $lines.Add("  CurrentFiles[$i].RelativeName := '$path';")
+        $lines.Add("  CurrentFiles[$i].Digest := '$($file.sha256)';")
+        $i++
+    }
+    $lines.Add('  UpgradeInventoryLoaded := True;')
+    $lines.Add('end;')
+    [IO.File]::WriteAllLines([IO.Path]::GetFullPath($OutputPath), $lines, [Text.UTF8Encoding]::new($false))
+}
+
+Export-ModuleMember -Function Resolve-Nsis, Get-PackageInputs, Assert-NsisLog, New-PlanBPackage, New-InnoUpgradeCatalog

@@ -16,10 +16,10 @@ From the repository root, build a self-contained copy with
 `./build.ps1 -Target Publish -Profile x64`. See [Build and run](docs/BUILDING.md)
 for the launch command and output folder. This preview is unsigned.
 
-**Looking for your old Programs menu?** Plan-B Windows starts with a separate
-profile. [Import your settings and menu](docs/development-profile.md) from
-the original installation or an earlier preview. If you've already customized
-Plan-B Windows, you can [restore just the menu](docs/development-profile.md#restore-only-the-programs-menu-after-first-launch).
+**Upgrading from v0.1.0?** [Back up and explicitly import your selected profile files](docs/development-profile.md)
+before first launch. The profile roots remain the same; the saved filenames and
+menu hotkey keys change. You can [select just Programs or Stacks](docs/development-profile.md#import-selected-files-once)
+without importing other preferences. Existing canonical files are protected from overwrite.
 
 For source changes, [build and restart the app](docs/desktop-development.md)
 from PowerShell 7 while Explorer keeps running.

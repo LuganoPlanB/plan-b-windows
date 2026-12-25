@@ -1,0 +1,16 @@
+[
+  "--rename-setting", "CairoMenuHotKey=PlanBMenuHotKey",
+  "--rename-setting", "EnableCairoMenuHotKey=EnablePlanBMenuHotKey",
+  "--omit-setting", "FoldersOpenDesktopOverlay",
+  "--omit-setting", "EnableDesktop",
+  "--omit-setting", "EnableDynamicDesktop",
+  "--omit-setting", "DesktopNavigationToolbarLocation",
+  "--omit-setting", "DesktopLabelPosition",
+  "--omit-setting", "DesktopIconSize",
+  "--omit-setting", "EnableDesktopOverlayHotKey",
+  "--omit-setting", "DesktopOverlayHotKey",
+  "--omit-setting", "DesktopBackgroundType",
+  "--omit-setting", "BingWallpaperStyle",
+  "--omit-setting", "CairoBackgroundImageStyle",
+  "--omit-setting", "EnableWinKey"
+]

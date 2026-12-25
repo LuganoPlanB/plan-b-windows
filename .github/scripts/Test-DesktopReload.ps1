@@ -12,7 +12,7 @@ $desktop=Join-Path $config 'desktop.toml'
 $falseText="schema=1`n[taskbar]`nlabels=false`n";$trueText="schema=1`n[taskbar]`nlabels=true`n"
 [IO.File]::WriteAllText($desktop,$falseText)
 $checks=[Collections.Generic.List[object]]::new();$commands=[Collections.Generic.List[object]]::new();$hostProcess=$null
-if(@(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count){throw 'No real shell may be running'}
+if(@(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count){throw 'No real shell may be running'}
 function Pass([string]$Name){$checks.Add(@{name=$Name;passed=$true;observedAt=[DateTime]::UtcNow.ToString('o')})}
 function Start-Child([string]$File,[string[]]$Arguments){
     $start=[Diagnostics.ProcessStartInfo]::new($File);$start.UseShellExecute=$false
@@ -106,7 +106,7 @@ try{
     Reload|Out-Null;if((Host-Command 'state') -cne 'labels=true'){throw 'Repaired request was not applied'};Pass 'RepairAfterFailure';Stop-Instance
     Reload 5|Out-Null;Pass 'StoppedEndpoint'
     Start-Instance 'reload';Reload|Out-Null;Pass 'RestartedEndpoint';Stop-Instance
-    if(@(Get-Process -Name CairoDesktop -ErrorAction SilentlyContinue).Count){throw 'CLI started a desktop'}
+    if(@(Get-Process -Name PlanBDesktop -ErrorAction SilentlyContinue).Count){throw 'CLI started a desktop'}
 }finally{
     if($hostProcess){Stop-Instance}
     [ordered]@{executableSha256=(Get-FileHash -LiteralPath $cli).Hash;executed=$checks.Count;failed=17-$checks.Count;skipped=0;total=17;checks=$checks;commands=$commands;scope='actual packaged CLI; real dispatcher configuration coordinator and native local-only endpoint; synthetic configuration; anonymous-principal DACL denial and kernel session expectation mismatch; no other account/session creation or native shell windows'}|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Join-Path $root 'summary.json')

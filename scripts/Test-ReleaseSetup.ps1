@@ -32,8 +32,8 @@ try {
         Invoke-Setup $installer
         if ((Get-ItemProperty $key).DisplayVersion -cne $Version) { throw 'Installed Apps version mismatch.' }
         $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-        if ($shortcut.TargetPath -ne "$target\CairoDesktop.exe") { throw 'Start menu shortcut mismatch.' }
-        foreach ($file in 'CairoDesktop.exe','PlanB.Cli.exe','CairoDesktop.dll','PlanB.Cli.dll') {
+        if ($shortcut.TargetPath -ne "$target\PlanBDesktop.exe") { throw 'Start menu shortcut mismatch.' }
+        foreach ($file in 'PlanBDesktop.exe','PlanB.Cli.exe','PlanBDesktop.dll','PlanB.Cli.dll') {
             Assert-Version "$target\$file"
         }
         foreach ($file in $manifest.files) {

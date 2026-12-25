@@ -37,7 +37,7 @@ order. The order of edits or imported JSON properties still matters.
 services and Settings UI. Built-in defaults are filled by the existing JSON
 loader; successful primary or backup loading retains its present property names
 for provenance. The owner then applies optional typed `DesktopOverrides` above
-those preferences. It exposes built-in, settings.json, explicit TOML and derived
+those preferences. It exposes built-in, PlanBSettings.json, explicit TOML and derived
 origins through `GetProvenance`, including the public key and source location.
 `PreferenceSnapshot` describes base preferences; `Snapshot` describes effective
 values. Both are detached projections.
@@ -85,8 +85,8 @@ application suite, plus `FeatureSettingsProfileTests`,
 the locked Windows AMD64 .NET 10/TRX/coverage procedure in [TESTING.md](TESTING.md).
 The profile cases use synthetic temporary files and the production Settings
 serializer, including legacy versions, partial data, unknown modes, ordered
-conflicts and protected backup recovery. Layer tests compare synthetic upstream
-and preview import trees byte for byte, preserve Programs/stacks/pins/import
+conflicts and protected backup recovery. Layer tests compare canonical synthetic
+profile trees byte for byte, preserve Programs/stacks/pins/import
 backups through overrides, refuse related base conflicts, recover interrupted
 saves, and reload the valid Bottom-menu/Top-taskbar pair. Full Verify remains
 the L8 gate.

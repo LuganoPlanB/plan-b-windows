@@ -1,0 +1,74 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<UserControl x:Class="PlanBDesktop.Taskbar.TaskbarWidgets"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:self="clr-namespace:PlanBDesktop.Taskbar"
+ xmlns:l10n="clr-namespace:PlanBDesktop.Common.Localization;assembly=PlanBDesktop.Common">
+                    <DockPanel x:Name="WidgetPanel">
+                        <ListView HorizontalAlignment="Stretch"
+                                  Name="quickLaunchList"
+                                  Style="{StaticResource QuickLaunchListStyle}"
+                                  Margin="0,0,5,0"
+                                  Drop="quickLaunchList_Drop"
+                                  DragEnter="quickLaunchList_DragEnter"
+                                  SizeChanged="quickLaunchList_SizeChanged">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"
+                                                Margin="0" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="{x:Type ListViewItem}">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="{x:Type ListViewItem}">
+                                                <self:QuickLaunchButton
+                                                    MouseRightButtonUp="TaskButton_MouseRightButtonUp"
+                                                    Context="{Binding Path=(self:TaskbarWidgets.PresentationContext), RelativeSource={RelativeSource Self}}" />
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                        <Grid x:Name="TaskListWidget" DockPanel.Dock="Right">
+                        <ToggleButton x:Name="btnTaskList" Click="btnTaskList_Click"
+                                      AutomationProperties.Name="{Binding Path=(l10n:DisplayString.sTaskbar_TaskListToolTip)}"
+                                      ToolTip="{Binding Path=(l10n:DisplayString.sTaskbar_TaskListToolTip)}"
+                                      ToolTipService.Placement="Top">
+                            <Image Source="{DynamicResource TaskListMenuIcon}"
+                                   Width="14"
+                                   Height="12"
+                                   Margin="0" />
+                        </ToggleButton>
+                        <Popup Placement="Relative" PlacementTarget="{Binding ElementName=btnTaskList}"
+                               Name="PlanBTaskbarTaskList" AllowsTransparency="True" PopupAnimation="Fade"
+                               IsOpen="{Binding ElementName=btnTaskList, Path=IsChecked}" StaysOpen="False"
+                               Closed="PlanBTaskbarTaskList_Closed">
+                            <Border Name="bdrTaskListPopup" Style="{StaticResource PlanBTaskListPopupStyle}">
+                                <StackPanel Orientation="Vertical">
+                                    <self:TaskWindowList x:Name="TasksList2" PopupMode="True"
+                                                         Margin="0,-3,0,3" />
+                                    <Border Margin="99,-3,0,-3" Padding="0,3" Width="351" BorderThickness="1,0,0,0"
+                                            BorderBrush="{DynamicResource ResourceKey=MenuBorderBrush}"
+                                            Visibility="Collapsed" Name="bdrTaskView">
+                                        <MenuItem Header="{Binding Path=(l10n:DisplayString.sTaskbar_TaskView)}"
+                                                  Click="TaskView_Click">
+                                            <MenuItem.Icon>
+                                                <Image Source="{DynamicResource TaskViewIcon}"
+                                                       Width="16"
+                                                       Height="16"
+                                                       Margin="0,-1,0,0" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                        </Grid>
+                        <self:TaskWindowList x:Name="TasksList" PopupMode="False"
+                                             MouseRightButtonUp="TaskButton_MouseRightButtonUp" />
+                    </DockPanel>
+</UserControl>

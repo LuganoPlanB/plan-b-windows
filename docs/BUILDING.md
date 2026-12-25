@@ -13,7 +13,7 @@ build a self-contained copy and open its folder.
 ```powershell
 ./build.ps1 -Target Publish -Profile x64
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
-Set-Location '.\Cairo Desktop\Cairo Desktop\bin\Release\net10.0-windows\publish-x64'
+Set-Location '.\PlanB Desktop\PlanB Desktop\bin\Release\net10.0-windows\publish-x64'
 ```
 
 If an earlier version starts at sign-in, turn that option off in the old version
@@ -25,10 +25,10 @@ now. Otherwise the app starts with a fresh profile. Leave Explorer running
 and start Plan-B Windows from this folder.
 
 ```powershell
-.\CairoDesktop.exe
+.\PlanBDesktop.exe
 ```
 
-The executable keeps its original filename. This command runs the app without
+The companion executable is `PlanBDesktop.exe`. This command runs the app without
 registering a replacement shell. Choose **Exit Plan-B Windows** in the menu
 to quit. Keep the whole publish folder together. If you lose the taskbar,
 [restore Explorer](RECOVERY.md).
@@ -52,7 +52,7 @@ Nerdbank.GitVersioning.
 ## Build entry point
 
 Run these commands from the repository root. Tests use the production
-`CairoDesktop.Common` assembly and its ManagedShell dependency.
+`PlanBDesktop.Common` assembly and its ManagedShell dependency.
 
 ```powershell
 ./build.ps1 -Target Restore                  # locked matrix and both suites
@@ -98,7 +98,7 @@ WPF markup, obj files and GeneratedCode attributed code are excluded. Authored
 async and lambda code remains instrumented. This baseline covers the production
 assemblies loaded by the tests. GUI and whole-shell coverage remain unmeasured.
 
-For offline tool restore, set `CAIRO_TOOL_NUGET_CONFIG` to an existing private
+For offline tool restore, set `PLANB_TOOL_NUGET_CONFIG` to an existing private
 NuGet config file outside the artifact directory, with trusted package sources.
 Tool restore does not consume MSBuild's `RestoreSources` override. Keep private
 feed configuration and credentials outside uploaded artifacts. No source config
@@ -126,9 +126,9 @@ From the repository root, restore the app and both test entry points:
 
 ```powershell
 $projects = @(
-    'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj',
-    'Cairo Desktop/Tests/CairoDesktop.FolderView.Tests/CairoDesktop.FolderView.Tests.csproj',
-    'Cairo Desktop/Tests/Cairo Desktop.Tests/Cairo Desktop.Tests.csproj'
+    'PlanB Desktop/PlanB Desktop/PlanB Desktop.csproj',
+    'PlanB Desktop/Tests/PlanBDesktop.FolderView.Tests/PlanBDesktop.FolderView.Tests.csproj',
+    'PlanB Desktop/Tests/PlanB Desktop.Tests/PlanB Desktop.Tests.csproj'
 )
 foreach ($project in $projects) {
     dotnet restore $project --locked-mode

@@ -11,7 +11,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace CairoDesktop.Testing.Physical
+namespace PlanBDesktop.Testing.Physical
 {
     public sealed class PhysicalMode
     {
@@ -221,7 +221,7 @@ namespace CairoDesktop.Testing.Physical
         {
             PhysicalDesktopPolicy.Require(review.Scenario=="InstalledRecovery" && review.AllowPerUserInstallation,"physical-installation-not-authorized");
             PhysicalDesktopPolicy.ValidateConsole(review,ReadIdentity(),false,false);
-            string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","PlanB.Windows","CairoDesktop.exe");
+            string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","PlanB.Windows","PlanBDesktop.exe");
             PhysicalDesktopPolicy.RejectLinks(expected);
             using(var app=Process.GetProcessById(appPid))
                 PhysicalDesktopPolicy.Require(!app.HasExited && app.SessionId==review.SessionId && app.StartTime.ToUniversalTime().Ticks==appStart &&
@@ -248,7 +248,7 @@ namespace CairoDesktop.Testing.Physical
         {
             var state = ReadIdentity(); if (!OperatingSystem.IsWindows()) return state;
             state.ProfileAbsent = !Directory.Exists(state.ProfileLocalDirectory) && !File.Exists(state.ProfileLocalDirectory) && !Directory.Exists(state.ProfileRoamingDirectory) && !File.Exists(state.ProfileRoamingDirectory);
-            foreach (var process in Process.GetProcessesByName("CairoDesktop"))
+            foreach (var process in Process.GetProcessesByName("PlanBDesktop"))
                 using (process) { try { state.OtherApplication |= process.Id!=ownedChildPid && process.SessionId == state.SessionId; } catch { state.OtherApplication = true; } }
             if (state.X64)
             {

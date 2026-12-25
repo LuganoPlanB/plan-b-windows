@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>$(CairoTargetFrameworks)</TargetFrameworks>
+    <TargetFrameworks>$(PlanBTargetFrameworks)</TargetFrameworks>
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <AssemblyName>PlanB.SampleWidget</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Cairo Desktop/CairoDesktop.Application/CairoDesktop.Application.csproj" />
+    <ProjectReference Include="../../PlanB Desktop/PlanBDesktop.Application/PlanBDesktop.Application.csproj" />
     <PackageReference Include="System.ComponentModel.Composition" />
     <None Update="widget.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -1,7 +1,7 @@
 param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$source = Get-Content -Raw (Join-Path $root 'Cairo Desktop/CairoDesktop.Common/ApplicationIdentity.cs')
+$source = Get-Content -Raw (Join-Path $root 'PlanB Desktop/PlanBDesktop.Common/ApplicationIdentity.cs')
 $id = [regex]::Match($source, 'public const string Id = "([^"]+)";').Groups[1].Value
 $name = [regex]::Match($source, 'public const string DisplayName = "([^"]+)";').Groups[1].Value
 if (!$id -or !$name) { throw 'Identity constants not found' }

@@ -1,0 +1,35 @@
+﻿using PlanBDesktop.Application.Interfaces;
+using PlanBDesktop.Application.Structs;
+using PlanBDesktop.Common.Localization;
+using ManagedShell.Common.Helpers;
+using System.Collections.Generic;
+
+namespace PlanBDesktop.Commands
+{
+    public class LockCommand : IPlanBCommand
+    {
+        public IPlanBCommandInfo Info => _info;
+
+        private readonly LockCommandInfo _info = new LockCommandInfo();
+
+        public bool Execute(params (string name, object value)[] parameters)
+        {
+            ShellHelper.Lock();
+
+            return true;
+        }
+    }
+
+    public class LockCommandInfo : IPlanBCommandInfo
+    {
+        public string Identifier => "Lock";
+
+        public string Description => "Locks the workstation.";
+
+        public string Label => DisplayString.sPlanBMenu_Lock;
+
+        public bool IsAvailable => true;
+
+        public IReadOnlyCollection<PlanBCommandParameter> Parameters => null;
+    }
+}

@@ -38,7 +38,7 @@ The tray list's production automation peer invalidates its realized children on
 collection changes, container generation, loading and visibility changes. This
 keeps Settings and tray peers current after collections reset while hidden.
 
-The scoped regression guard includes Cairo, White, Flat, Flat Accent, Fade and
+The scoped regression guard includes PlanB, White, Flat, Flat Accent, Fade and
 MiniMeow templates. It first detects deliberately unsafe tooltip, UIA and empty
 balloon projections. It then verifies production sources without rejecting actual
 notification content or unrelated file/configuration bindings. Arbitrary external

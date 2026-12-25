@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-using CairoDesktop.Application.Interfaces;
-using CairoDesktop.Application.Structs;
+using PlanBDesktop.Application.Interfaces;
+using PlanBDesktop.Application.Structs;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.Composition;

@@ -72,7 +72,7 @@ jobs:
     - name: Build the Debug companion without starting the desktop
       shell: pwsh
       run: |
-        dotnet publish 'Cairo Desktop/Cairo Desktop/Cairo Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true -p:EnableWindowsTargeting=true --no-self-contained --artifacts-path artifacts/debug-companion/build -o artifacts/debug-companion/app --verbosity quiet
+        dotnet publish 'PlanB Desktop/PlanB Desktop/PlanB Desktop.csproj' -c Debug -f net10.0-windows -p:Platform=x64 -p:RestoreLockedMode=true -p:EnableWindowsTargeting=true --no-self-contained --artifacts-path artifacts/debug-companion/build -o artifacts/debug-companion/app --verbosity quiet
         if ($LASTEXITCODE -ne 0) { throw 'Debug companion build failed.' }
     - name: Test build failure contracts
       shell: pwsh
@@ -140,7 +140,7 @@ jobs:
 
     - name: Check customization guide against packaged CLI
       shell: pwsh
-      run: ./.github/scripts/Test-ConfigurationGuide.ps1 -Executable './Cairo Desktop/Cairo Desktop/bin/Release/net10.0-windows/publish-x64/PlanB.Cli.exe' -EvidenceDirectory artifacts/configuration-guide
+      run: ./.github/scripts/Test-ConfigurationGuide.ps1 -Executable './PlanB Desktop/PlanB Desktop/bin/Release/net10.0-windows/publish-x64/PlanB.Cli.exe' -EvidenceDirectory artifacts/configuration-guide
 
     - name: Upload build artifacts
       if: success()

@@ -3,7 +3,7 @@
 The published folder includes `PlanB.Cli.exe`, a console companion. Invoke it
 directly from PowerShell. It works while the desktop is closed or running and
 never starts a desktop, imports a profile, loads plugins or executes commands.
-Keep it beside the other published files. The existing `CairoDesktop.exe`
+Keep it beside the other published files. The existing `PlanBDesktop.exe`
 startup and profile import arguments remain available.
 
 ```powershell
@@ -23,7 +23,7 @@ this boundary. A running desktop's current state is not read by offline commands
 `config export` requires one `--file`: desktop.toml, aliases.toml, menus.toml,
 keybindings.toml, rules.toml or the selected themes/name.toml. It validates the
 whole set first. Output contains that file's explicit declarative data, stripped
-of comments and formatting. No settings.json, catalog, launch paths, arguments,
+of comments and formatting. No PlanBSettings.json, catalog, launch paths, arguments,
 window titles, imported data or implicit profile data are included. Menus with
 machine specific folder, category or application references and layouts with
 specific monitors require manual editing instead of portable export. Missing
