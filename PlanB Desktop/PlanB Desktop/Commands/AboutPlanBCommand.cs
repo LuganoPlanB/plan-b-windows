@@ -25,10 +25,16 @@ namespace PlanBDesktop.Commands
             FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assembly.Location);
             string version = VersionLabel(fvi.ProductVersion, fvi.FileVersion);
 
-            PlanBMessage.Show(
-                DisplayString.sAbout_Version + " " + version
-                + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()),
-                Common.ApplicationIdentity.DisplayName, PlanBMessageImage.Default);
+            var dialog = new PlanBMessage
+            {
+                Message = DisplayString.sAbout_Version + " " + version
+                    + "\n\n" + string.Format(DisplayString.sAbout_Copyright, DateTime.Now.Year.ToString()),
+                Title = Common.ApplicationIdentity.DisplayName,
+                Image = PlanBMessageImage.Default,
+                Buttons = System.Windows.MessageBoxButton.OK
+            };
+            dialog.UseDesktopTypography();
+            dialog.Show();
 
             return true;
         }

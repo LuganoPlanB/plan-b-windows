@@ -168,6 +168,13 @@ namespace PlanBDesktop.Common
             set => Set(ref _theme, value);
         }
 
+        private DesktopFontPreference _desktopFont;
+        public DesktopFontPreference DesktopFont
+        {
+            get => _desktopFont;
+            set => Set(ref _desktopFont, value);
+        }
+
         private string _language = "";
         public string Language
         {

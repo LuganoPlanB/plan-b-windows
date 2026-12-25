@@ -27,11 +27,11 @@ namespace PlanBDesktop.MenuBar
             var menu = new Menu(); menu.SetResourceReference(FrameworkElement.StyleProperty, "PlanBMenuBarMainContainerStyle");
             var main = new MenuItem(); main.SetResourceReference(FrameworkElement.StyleProperty, "PlanBMenuItemPlanBMenuStyle");
             var icon = new Image { Width = 38, Height = 22 }; icon.SetResourceReference(Image.SourceProperty, "MenuIcon"); main.Header = icon;
-            var programs = new MenuItem { Header = DisplayString.sProgramsMenu, AllowDrop = true, StaysOpenOnClick = true, FontWeight = FontWeights.SemiBold };
+            var programs = new MenuItem { Header = DisplayString.sProgramsMenu, AllowDrop = true, StaysOpenOnClick = true };
             programs.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "PlanBMenuItemContainerStyle");
             var control = new ProgramsMenu { Context = context };
             programs.Items.Add(new MenuItem { Header = control, StaysOpenOnClick = true });
-            var places = new MenuItem { Header = DisplayString.sPlacesMenu, FontWeight = FontWeights.SemiBold };
+            var places = new MenuItem { Header = DisplayString.sPlacesMenu };
             places.Items.Add(new MenuItem());
             menus = new NavigationMenus(context, app, menu, main, programs, places, control, actions, targets, running, surface);
             Refresh();

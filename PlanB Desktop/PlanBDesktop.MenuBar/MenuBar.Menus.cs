@@ -85,8 +85,7 @@ namespace PlanBDesktop.MenuBar
                 var root = defaults ? ProgramsMenu : new MenuItem
                 {
                     Style = ProgramsMenu.Style, ItemContainerStyle = ProgramsMenu.ItemContainerStyle,
-                    Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, AllowDrop = true, StaysOpenOnClick = true,
-                    FontWeight = FontWeights.SemiBold
+                    Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, AllowDrop = true, StaysOpenOnClick = true
                 };
                 var control = defaults ? programsMenuControl : new ProgramsMenu { Context = context };
                 if (!defaults)
@@ -103,7 +102,7 @@ namespace PlanBDesktop.MenuBar
             if (definition.Source == "places")
             {
                 if (defaults) { PlacesMenu.SubmenuOpened -= PlacesMenu_Opened; PlacesMenu.SubmenuOpened += PlacesMenu_Opened; return PlacesMenu; }
-                var root = new MenuItem { Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, Style = PlacesMenu.Style, FontWeight = FontWeights.SemiBold };
+                var root = new MenuItem { Header = new TextBlock { Text = MenuRenderer.Caption(definition.Caption, definition.Source) }, Style = PlacesMenu.Style };
                 root.Items.Add(new MenuItem()); root.SubmenuOpened += PlacesMenu_Opened;
                 root.Visibility = _settings.EnablePlacesMenu ? Visibility.Visible : Visibility.Collapsed;
                 return root;

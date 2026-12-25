@@ -43,6 +43,42 @@ namespace PlanBDesktop.Tests
         });
 
         [Fact]
+        public Task MenuHeadersShareTheSystemFontAndUpdateTogether() => MenuSourcesTests.OnSta(() =>
+        {
+            var (root, programs) = Surface();
+            var documentsText = new TextBlock { Text = "Documents" };
+            var documents = new MenuItem { Header = documentsText };
+            ((Menu)root.Child).Items.Add(documents);
+            Layout(root);
+            var programsText = Descendants<TextBlock>(programs).First(text => text.Text == "Programs");
+            CheckFonts(SystemFonts.MessageFontFamily, SystemFonts.MessageFontWeight, SystemFonts.MessageFontStyle);
+
+            var selectedFont = new FontFamily("Courier New");
+            root.Resources["DesktopFontFamily"] = selectedFont;
+            root.Resources["DesktopFontWeight"] = FontWeights.Bold;
+            root.Resources["DesktopFontStyle"] = FontStyles.Italic;
+            Layout(root);
+            CheckFonts(selectedFont, FontWeights.Bold, FontStyles.Italic);
+
+            root.Resources.Remove("DesktopFontFamily");
+            root.Resources.Remove("DesktopFontWeight");
+            root.Resources.Remove("DesktopFontStyle");
+            Layout(root);
+            CheckFonts(SystemFonts.MessageFontFamily, SystemFonts.MessageFontWeight, SystemFonts.MessageFontStyle);
+            return Task.CompletedTask;
+
+            void CheckFonts(FontFamily family, FontWeight weight, FontStyle style)
+            {
+                foreach (var header in new[] { programsText, documentsText })
+                {
+                    Assert.Equal(family.Source, header.FontFamily.Source);
+                    Assert.Equal(weight, header.FontWeight);
+                    Assert.Equal(style, header.FontStyle);
+                }
+            }
+        });
+
+        [Fact]
         public Task RenderedTextProbeDetectsTheLegacyFixedHeightClip() => MenuSourcesTests.OnSta(() =>
         {
             var prior = AppearanceConfigurationState.Current;
