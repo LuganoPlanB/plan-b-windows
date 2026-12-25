@@ -106,6 +106,7 @@ namespace PlanBDesktop.Tests
                 }
 
                 File.Move(oldPath, newPath);
+                Assert.NotNull(new DesktopSearchCache(cache, root).Read(CancellationToken.None));
                 using var second = new DesktopSearchIndex(root, new[] { downloads }, cacheDirectory: cache);
                 await second.RestoreAsync();
                 Assert.True(second.IsBuilt);

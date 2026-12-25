@@ -82,7 +82,13 @@ namespace PlanBDesktop.MenuBarExtensions
                 string pending = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
                 try
                 {
-                    using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024))
+                    var permissions = new FileSecurity();
+                    permissions.SetOwner(identity.User);
+                    permissions.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                    permissions.AddAccessRule(new FileSystemAccessRule(identity.User, FileSystemRights.FullControl,
+                        AccessControlType.Allow));
+                    using (var stream = new FileInfo(pending).Create(FileMode.CreateNew, FileSystemRights.Write,
+                        FileShare.None, 128 * 1024, FileOptions.SequentialScan, permissions))
                     using (var writer = new BinaryWriter(stream))
                     {
                         writer.Write(Format);
